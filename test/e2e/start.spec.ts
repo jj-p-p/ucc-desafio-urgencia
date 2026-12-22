@@ -67,7 +67,9 @@ test('empezar otro turno permite arrepentirse y volver al que estaba abierto', a
   await page.getByRole('button', { name: 'Empezar otro turno' }).click();
   await expect(board.startTitle).toBeFocused();
 
-  await page.getByRole('button', { name: 'Volver al turno abierto' }).click();
+  const back = page.getByRole('button', { name: 'Volver al turno abierto' });
+  await expect(back).toBeInViewport();
+  await back.click();
   await expect(board.queueTitle).toBeFocused();
   await board.expectTime('07:00');
 });

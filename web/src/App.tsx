@@ -42,7 +42,8 @@ export function App({ api, session, storage }: AppProps) {
   useEffect(() => {
     if (shownStart.current === showStart) return;
     shownStart.current = showStart;
-    // Cambió la pantalla completa y con ella se fue lo que tenía el foco.
+    // Cambió la pantalla completa: se fue lo que tenía el foco, y lo desplazado era de la otra.
+    window.scrollTo(0, 0);
     const title = document.getElementById(showStart ? 'titulo-inicio' : 'cola');
     title?.focus({ preventScroll: true });
   }, [showStart]);

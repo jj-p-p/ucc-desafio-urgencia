@@ -88,6 +88,11 @@ export function StartScreen({ expired, onCreate, onBack }: StartScreenProps) {
         Quién sigue y a quién se le pasó el tiempo
       </h2>
       <p>Abre un turno para ver su cola. Cada turno es independiente de los demás.</p>
+      {onBack && (
+        <button type="button" className="button" onClick={onBack}>
+          Volver al turno abierto
+        </button>
+      )}
       {error && <ErrorState message={error} />}
       <div className="start-options">
         <section>
@@ -138,11 +143,6 @@ export function StartScreen({ expired, onCreate, onBack }: StartScreenProps) {
         </label>
       </details>
       <Legend />
-      {onBack && (
-        <button type="button" className="button" onClick={onBack}>
-          Volver al turno abierto
-        </button>
-      )}
     </main>
   );
 }
