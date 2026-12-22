@@ -76,7 +76,11 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 | Secuencias al azar con cortes | Eventos, camas, reloj, fallas al guardar y reinicios: tras cada paso, el tablero es igual al reconstruido desde el diario | Publicar antes de guardar |
 | Orden de los avisos | Cinco pendientes de C1 a C5: la banda nombra primero a quien sigue | Ordenar por hora |
 | Corte con la pantalla abierta | Se mata y se revive el servicio: el tablero avisa, se reconecta y conserva a todos | No reconectar |
-| Vista de sala | Los códigos no abren nada ni hay cómo pedir box | Mostrar botones en sala |
+| Pantalla del personal | No tiene un solo control | Mostrar botones |
+| Dos sistemas | Camas responde, y sabe quién está en cada box, con el tablero apagado. Al revés, la cola sigue con camas apagado | Avisar a camas antes de que esté al día |
+| Un box, una persona | Desde el tablero no se pasa a nadie a un box en uso: 409. Una C1 puede compartir si no queda ninguno vacío | Quitar la revisión |
+| Un box vacío, una oferta | Cada box vacío se ofrece solo a la primera persona que lo necesita | Ofrecerlo a todas |
+| Teléfono | A 360, 768 y 1280 px ninguna tarjeta queda sobre otra, y nada obliga a desplazarse de lado | Fijar el alto de las filas |
 | Reenvío desde el formulario | Tras un rechazo, el siguiente envío lleva otro código; si falló la red, conserva el mismo | Conservar siempre el código |
 | Segundo servicio sobre el mismo diario | No parte y no escribe nada | Quitar el bloqueo |
 | Guardado durable | La conexión usa `synchronous=FULL` | Pasar a `NORMAL` |
@@ -90,7 +94,7 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 
 - Cobertura del dominio: 100 % de líneas y 95 % de ramas. Resto del servidor: 90 % y 85 %. Interfaz, sin navegador: 70 % y 60 %; lo interactivo se comprueba en `test/e2e`.
 - Mutación: 80 % o más en el dominio y 80 % o más en el conector, medidas por separado. Cada mutante vivo se corrige o se explica.
-- axe sin faltas en tema claro, oscuro y pantalla de sala.
+- axe sin faltas en tema claro, oscuro y pantalla del personal.
 
 La cobertura indica qué no se probó, no que lo probado esté bien. Por eso la meta exigente es la de mutación.
 

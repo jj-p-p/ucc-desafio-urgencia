@@ -25,8 +25,9 @@ Cómo se repartió el trabajo y qué cambió respecto de lo previsto.
 | | Tablero | Lista de excedidos, tamaños según la distancia y filas más cortas en teléfono | `web` |
 | 3. Integración | G. Aceptación | Seis criterios, jornada completa, reinicio, aislamiento y medición de carga | `test/acceptance` |
 | | I. Navegador | Recorridos, teclado, foco, axe y anchos | `test/e2e` |
-| | Unión | El servicio completo en un proceso | `src/service.ts`, `src/main.ts` |
+| | Unión | El servicio completo | `src/service.ts`, `src/main.ts` |
 | 4. Cierre | En paralelo, un frente por grupo de archivos | Documentos contrastados con el código, operación y revisión de lo integrado | `README.md`, `docs/` y lo que cada frente corrige |
+| 5. Uso real | Una sola pista | Órdenes desde el tablero, turno simulado, vistas por uso, camas como sistema aparte y una segunda pasada para simplificar | Todo |
 
 Dentro de una fase, las pistas avanzan en paralelo; una fase parte de lo integrado en la anterior.
 
@@ -37,6 +38,8 @@ Dentro de una fase, las pistas avanzan en paralelo; una fase parte de lo integra
 - **La segunda vuelta** tampoco. Al ampliar las pruebas de mutación a todas las capas quedaron casos sin cubrir.
 - **El tope de 100 turnos** se midió y se mantuvo ([ADR-0007](decisiones/ADR-0007-aislamiento-y-limites.md)).
 - **Contenedor e integración continua** pasaron de la integración al cierre.
+- **El uso real cambió más que el plan.** La primera interfaz mostraba todo y ayudaba poco a decidir. Se rehizo por vistas, se quitó lo que no respondía las dos preguntas del problema y cada paso quedó en un clic que se puede deshacer.
+- **El sistema de camas partió dentro del mismo proceso.** Así no era un sistema aparte, y su caída era fingida. Ahora corre en su propio contenedor.
 
 ## Criterios de término
 

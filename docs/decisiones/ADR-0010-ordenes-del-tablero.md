@@ -8,7 +8,7 @@ Hasta ahora el tablero solo podía pedir box. Para registrar que alguien pasó, 
 
 ## Decisión
 
-1. **Una orden es algo que una persona dice en el tablero:** llegada, triage, paso a box, salida, anular, aclarar, llamar y extender. `POST /eventos` queda para otros sistemas y para cargar archivos. Los dos caminos terminan en el mismo motor, con las mismas reglas.
+1. **Una orden es algo que una persona dice en el tablero:** llegada, triage, paso a box, salida, anular, aclarar, confirmar que sigue en su box y extender. `POST /eventos` queda para otros sistemas y para cargar archivos. Los dos caminos terminan en el mismo motor, con las mismas reglas.
 2. **El servicio pone el código y la hora.** El código es `tablero-` y un identificador al azar; la hora, la del turno. Si la pusiera la pantalla, llegaría atrasada, y un código fijo haría chocar a dos pantallas. `hora` se indica solo para algo que ya ocurrió, y nunca es posterior al reloj.
 3. **El origen se deduce del código.** `tablero-` y `SIM-` están reservados: `POST /eventos` los rechaza, sin distinguir mayúsculas. No se guarda otro dato.
 4. **Todo o nada.** Una orden ocurre en una transacción. Si el motor no acepta el evento, o si dejaría sin efecto otro registro, no se guarda nada.

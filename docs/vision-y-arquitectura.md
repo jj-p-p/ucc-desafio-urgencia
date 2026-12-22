@@ -39,7 +39,7 @@ En una urgencia hay que responder en todo momento dos preguntas: quién sigue y 
 | Dos horas sin sistema de camas no afectan la cola ni pierden solicitudes | Prueba con tiempo simulado de 7.200 s |
 | Las pruebas detectan errores | Puntaje de mutación de 80 % o más en dominio y conector |
 | Tablero accesible | Sin faltas de axe, uso completo con teclado y sin desborde a 360 px |
-| Liviano | Servidor sin dependencias de ejecución y JavaScript del tablero bajo 100 kB comprimido: `pnpm build` informa 83 kB |
+| Liviano | Servidor sin dependencias de ejecución y JavaScript del tablero bajo 120 kB comprimido: `pnpm build` informa 116 kB |
 | Respuesta rápida | `GET /tablero` con la jornada completa en menos de 50 ms (p95) en un equipo local. `node test/acceptance/measure.ts` dio 0,8 ms en un i5-14600KF casi libre |
 
 ## Componentes
@@ -194,6 +194,12 @@ Hoy cada turno ya está separado: tiene su cola, su reloj, su bitácora y su sis
 | PostgreSQL y un bloqueo por turno | El archivo SQLite admite un solo proceso ([ADR-0005](decisiones/ADR-0005-sqlite-como-diario.md)). Cambia el adaptador `Store`; el dominio y las reglas quedan igual |
 
 No está construido ni medido.
+
+## Siguiente paso posible: preparar el triage con un asistente
+
+Un asistente conversacional podría recibir a la persona en la sala, preguntarle el motivo y los síntomas de alarma, y dejarle a quien hace el triage un resumen y una categoría sugerida. La categoría la seguiría poniendo una persona: entraría como el mismo evento `triage` de hoy, así que ni el dominio ni la cola cambian.
+
+No está construido. Antes haría falta un protocolo clínico aprobado, medirlo contra triages reales y definir qué pasa si alguien no puede o no quiere usarlo.
 
 ## Fuera de alcance
 

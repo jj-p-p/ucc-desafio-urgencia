@@ -14,7 +14,10 @@ prioridades, y responde por el resultado.
    trabajaba en su propia copia.
 3. **Quien construye no se revisa solo.** Otro agente recibió cada parte con el encargo de romperla y
    de reproducir cada defecto antes de darlo por cierto.
-4. **Nada se acepta por el informe.** Al integrar se volvieron a correr los controles completos, y el
+4. **La persona usó el producto y lo devolvió varias veces.** De ahí salieron los cambios más grandes:
+   camas como sistema aparte, un box por persona, un clic por paso y menos cosas en pantalla. Esa etapa
+   la hizo un solo agente, porque repartirla había dejado partes que no calzaban entre sí.
+5. **Nada se acepta por el informe.** Al integrar se volvieron a correr los controles completos, y el
    resultado se comparó con la cola, los rechazos y las alertas oficiales.
 
 ## Cómo se comprobó
@@ -35,7 +38,10 @@ con personas o equipos reales, en [verificacion-manual.md](verificacion-manual.m
 | Un solo evento podía detener el servicio unos 700 ms. El informe decía 17 ms en el peor caso | La medición no incluía muchas visitas en un mismo minuto; se agregó ese caso | Se cambió el cálculo. Después se rehízo también la cuenta de saturación, que crecía con la cola |
 | Quien volvía durante su propia atención desaparecía de las listas si el alta llegaba tarde | Al revisar secuencias desordenadas. El código cumplía la definición escrita: la definición estaba mal | Se cambió la definición y la persona pasa a «Por aclarar» |
 | El conector podía enviar dos solicitudes creyendo que era una | Un servidor de prueba contó los envíos para cada código de respuesta: `fetch` repite los 421 | Se reemplazó por `node:http` |
-| Los excedidos quedaban repartidos por la cola y fuera de la pantalla: a las 18:37 no se veían 32 de 40 | Al medir la primera pantalla con la jornada de ejemplo | Una lista «Excedidos» bajo quien sigue |
+| El sistema de camas simulado corría dentro del mismo proceso, y la cola le decía qué box estaba ocupado | Lo vio la persona: un sistema aparte no comparte proceso | Dos contenedores que solo se hablan por HTTP. La cola pide y camas indica |
+| El tablero dejaba pasar a dos personas al mismo box, y seguía mostrando a quien ya había pasado | Lo vio la persona al usarlo | Un box en uso no se puede elegir, y quien pasa se va solo de la lista |
+| La interfaz creció con avisos y vistas que no respondían las dos preguntas del problema | Lo dijo la persona: «sobrecomplicaste la necesidad» | Se quitó la mitad de la pantalla, la sala de espera y los llamados |
+| En teléfono, las tarjetas de «En atención» se encimaban y el menú aparecía dos veces | Al poner al día las pruebas de navegador, después de simplificar | Se corrigió y se agregó una prueba para tres anchos |
 | No se podía teclear una hora en «Avanzar hasta»: el campo se corregía mientras se escribía | Al usar el tablero en un navegador | El campo respeta lo escrito y la hora se valida al enviar |
 | Varias pruebas pasaban por la razón equivocada o fallaban solo con el equipo ocupado | Al romper el código a propósito y repetir la suite con carga | Se reescribieron para esperar el hecho y no un tiempo |
 
