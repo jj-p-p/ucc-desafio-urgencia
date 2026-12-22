@@ -1,5 +1,8 @@
 import { expect, isUncovered, test } from './support.ts';
 
+/** Entero, salvo el redondeo de medio píxel que hace Chromium en Linux. */
+const FULLY = 0.99;
+
 test('sin conexión avisa pegado abajo, aunque la cola esté desplazada, y no la mueve', async ({
   board,
   newTurn,
@@ -11,7 +14,7 @@ test('sin conexión avisa pegado abajo, aunque la cola esté desplazada, y no la
 
   await board.goOffline();
   const notice = board.connectionNotice();
-  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(notice).toBeInViewport({ ratio: FULLY });
   expect(await isUncovered(notice)).toBe(true);
   await expect(notice).toContainText('Datos de hace menos de 1 min. Reconectando.');
   await expect(board.header.getByRole('status')).toHaveText('Sin conexión');
@@ -28,7 +31,7 @@ test('sin conexión el aviso también se ve dentro del panel', async ({ board, n
   await board.goOffline();
 
   const notice = board.connectionNotice(board.panel);
-  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(notice).toBeInViewport({ ratio: FULLY });
   expect(await isUncovered(notice)).toBe(true);
   await expect(notice.getByRole('button', { name: 'Reintentar' })).toBeEnabled();
   await expect(board.panel).toContainText('245 min');
