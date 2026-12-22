@@ -40,7 +40,7 @@ En una urgencia hay que responder en todo momento dos preguntas: quién sigue y 
 | Las pruebas detectan errores | Puntaje de mutación de 80 % o más en dominio y conector |
 | Tablero accesible | Sin faltas de axe, uso completo con teclado y sin desborde a 360 px |
 | Liviano | Servidor sin dependencias de ejecución y JavaScript del tablero bajo 120 kB comprimido: `pnpm build` informa 116 kB |
-| Respuesta rápida | `GET /tablero` con la jornada completa en menos de 50 ms (p95) en un equipo local. `node test/acceptance/measure.ts` dio 0,8 ms en un i5-14600KF casi libre |
+| Respuesta rápida | `GET /tablero` con la jornada completa en menos de 50 ms (p95) en un equipo local. `node test/acceptance/measure.ts` dio 0,9 ms en un i5-14600KF casi libre |
 
 ## Componentes
 

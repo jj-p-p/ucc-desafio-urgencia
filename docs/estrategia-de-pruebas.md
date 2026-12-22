@@ -110,7 +110,23 @@ Medida el 2026-12-22 en el commit `19e83d5`, etiqueta `linea-base`, antes de agr
 | `node test/acceptance/measure.ts` | `GET /tablero`: p50 0,5 ms, p95 0,8 ms, máximo 3,1 ms. Lote de 2.000 eventos: 1.813 ms. Con 100 turnos a 15 min por segundo y una pantalla en cada uno: p95 32,2 ms |
 | `pnpm test:mutation` | 96,49 %: 4.597 detectados y 330 por tiempo, 153 vivos y 26 sin cobertura. Dominio 99,26 %. Tardó 38 minutos |
 
-Los archivos que fijan los resultados oficiales no cambian desde esa etiqueta: `test/fixtures`, la jornada oficial en `test/domain` y `test/acceptance`, el cálculo de referencia y los criterios de aceptación.
+## Resultado final
+
+Medido el 2026-12-22 en el mismo equipo, con la versión que se entrega.
+
+| Comprobación | Resultado |
+|---|---|
+| `pnpm check` | En verde: 3.291 pruebas, cobertura de líneas 85 % |
+| Interfaz comprimida | 116 kB de JavaScript |
+| `pnpm test:e2e` | 212 casos: 210 pasan, 1 se omite y 1 falló por medir antes de que cargara la letra. Se corrigió la prueba y pasó al repetirla |
+| `node test/acceptance/measure.ts` | `GET /tablero`: p50 0,5 ms, p95 0,9 ms, máximo 4,8 ms. Lote de 1.000 eventos: entre 546 y 568 ms. Con 100 turnos a 15 min por segundo y una pantalla en cada uno: p95 entre 75 y 88 ms |
+| `pnpm test:mutation` | 86,60 % en total. Dominio 96,76 %, servidor completo 92,22 %, textos y lógica de la interfaz 69,12 %. Tardó 3 h 49 min, con otras pruebas corriendo a la vez |
+
+Después de esa corrida se reforzaron las pruebas de cuatro archivos y se repitió solo en ellos: los avisos leídos en voz alta subieron de 45 a 88 %, el encabezado de 65 a 82 % y la conexión con camas de 78 a 83 %; lo que se puede deshacer quedó en 79 %. Lo que sigue sin detectarse en la interfaz es, sobre todo, la redacción exacta de textos.
+
+La carga extrema es más lenta que en la línea base porque ahora cada movimiento de pacientes se envía también al sistema de camas, que es otro proceso. Un turno normal no lo nota.
+
+Los archivos que fijan los resultados oficiales no cambian desde la etiqueta `linea-base`: `test/fixtures`, la jornada oficial en `test/domain` y `test/acceptance`, el cálculo de referencia y los criterios de aceptación.
 
 ## Verificación manual
 

@@ -37,7 +37,7 @@ Al llegar a un tope que se libera solo se responde 429 o 503 con `Retry-After`. 
 
 ## Consecuencias
 
-- El tope de turnos se midió con `node test/acceptance/measure.ts` y el equipo casi libre: 100 turnos a 15 minutos por segundo, con una pantalla en cada uno, dieron 32 ms de p95 en `GET /tablero` y 66 ms de atraso máximo del ciclo de eventos. Con el equipo ocupado, otra corrida dio 260 y 867 ms.
+- El tope de turnos se midió con `node test/acceptance/measure.ts` y el equipo casi libre: 100 turnos a 15 minutos por segundo, con una pantalla en cada uno, dieron entre 75 y 88 ms de p95 en `GET /tablero` y hasta 172 ms de atraso del ciclo de eventos.
 - Los demás topes son estimaciones. Falta medir 200 pantallas a la vez y otros equipos.
 - El plazo de 24 horas evita perder una solicitud en una caída larga, o la cola de un turno en vivo sin conexión. Solo, dejaría que una dirección llenara los 100 cupos en menos de 2 horas y los retuviera un día: por eso cede cuando faltan. El costo es que, con el servicio lleno, un turno real sin conexión por más de 2 horas puede eliminarse. El tope de turnos sale del costo de guardar ([ADR-0005](ADR-0005-sqlite-como-diario.md)).
 - El identificador va en las rutas del API y, para compartir un turno, en `#turno=`, que el tablero quita de la dirección al abrir. Por eso no se escribe en los registros y la página no envía su dirección a otros sitios.
