@@ -2,8 +2,7 @@ import type {
   AssignmentView,
   BedSystemView,
   Board,
-  BoardSummary,
-  CategoryNumber,
+  CareRow,
   ClockView,
   QueueRow,
   SimulatorView,
@@ -11,16 +10,17 @@ import type {
 } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
-import { RULES } from '../domain/rules.ts';
 import type { Minute } from '../domain/types.ts';
 import { alertsOf } from './alerts.ts';
-import { isOpen, pendingSince, visitOf } from './assignments.ts';
+import { isOpen, visitOf } from './assignments.ts';
+import { boxViews } from './boxes.ts';
 import { BACKGROUND } from './limits.ts';
 import type { AssignmentRecord } from './ports.ts';
+import { summaryOf } from './summary.ts';
 import { endOf, isRunning, type TurnState } from './turn-state.ts';
 import { unresolvedRows } from './unresolved.ts';
 import { assignmentView, recentEventView } from './views.ts';
-import { visitToken } from './visits.ts';
+import { currentlyIn, visitToken } from './visits.ts';
 
 const RECENT_EVENTS = 50;
 
@@ -42,8 +42,8 @@ export function boardOf(
     cola,
     esperando_triage,
     por_aclarar,
-    en_atencion: [],
-    boxes: [],
+    en_atencion: careRows(state),
+    boxes: boxViews(state),
     alertas: alertsOf(state, cola, por_aclarar, resumen.saturacion.esperando_c3),
     sistema_camas: bedSystemView(state),
     simulador: simulatorView(state, timeScale),
@@ -99,57 +99,31 @@ function assignmentsInQueue(state: TurnState): Map<string, AssignmentView> {
   }
 }
 
-/** Personas cuya visita actual está en esa etapa. */
-function currentlyIn({ projection }: TurnState, stage: 'arrived' | 'in_care') {
-  return [...projection.episodes.values()].flatMap((visits) =>
-    visits.slice(-1).filter((episode) => episode.stage === stage),
-  );
+function untriagedRows(state: TurnState): UntriagedRow[] {
+  return currentlyIn(state, 'arrived').map((visit) => ({
+    paciente_id: visit.patientId,
+    hora_llegada: parser.formatTime(visit.arrivedAt),
+    espera_min: state.turn.clock - visit.arrivedAt,
+    visita: visitToken(visit),
+    evento_anulable: null,
+  }));
 }
 
-function untriagedRows(state: TurnState): UntriagedRow[] {
-  return currentlyIn(state, 'arrived')
-    .sort((a, b) => a.arrivedAt - b.arrivedAt || (a.patientId < b.patientId ? -1 : 1))
-    .map((visit) => ({
-      paciente_id: visit.patientId,
-      hora_llegada: parser.formatTime(visit.arrivedAt),
-      espera_min: state.turn.clock - visit.arrivedAt,
+function careRows(state: TurnState): CareRow[] {
+  const { clock } = state.turn;
+  return currentlyIn(state, 'in_care').flatMap((visit) => {
+    const { patientId, careStart, triage } = visit;
+    if (!careStart || !triage) return [];
+    return {
+      paciente_id: patientId,
       visita: visitToken(visit),
       evento_anulable: null,
-    }));
-}
-
-function summaryOf(
-  state: TurnState,
-  queue: readonly QueueRow[],
-  untriaged: number,
-  unresolved: number,
-): BoardSummary {
-  const { category, threshold } = RULES.saturation;
-  const isOverdue = ({ excedido_min }: QueueRow) => excedido_min > 0;
-  const inCategory = (categoria: CategoryNumber) =>
-    queue.filter(({ categoria_efectiva }) => categoria_efectiva === categoria);
-  const waiting = inCategory(category).length;
-  return {
-    esperando: queue.length,
-    sin_triage: untriaged,
-    por_aclarar: unresolved,
-    en_atencion: currentlyIn(state, 'in_care').length,
-    excedidos: queue.filter(isOverdue).length,
-    pendientes_de_box: [...state.assignments.values()].filter(
-      (record) => pendingSince(record.state) !== null,
-    ).length,
-    por_categoria: ([1, 2, 3, 4, 5] as const).map((categoria) => ({
-      categoria,
-      esperando: inCategory(categoria).length,
-      excedidos: inCategory(categoria).filter(isOverdue).length,
-    })),
-    por_triage: [],
-    saturacion: {
-      esperando_c3: waiting,
-      umbral: threshold,
-      sobre_umbral: waiting >= threshold,
-    },
-  };
+      box: careStart.box,
+      categoria_triage: triage.category,
+      desde: parser.formatTime(careStart.at),
+      minutos: clock - careStart.at,
+    };
+  });
 }
 
 function clockView(state: TurnState, scriptLength: number): ClockView {

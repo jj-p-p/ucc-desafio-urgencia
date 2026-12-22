@@ -1,0 +1,34 @@
+import type { BoxView } from '../contract.ts';
+import type { TurnState } from './turn-state.ts';
+import { currentlyIn } from './visits.ts';
+
+/** Los que se muestran siempre. Es una lista de nombres, no de cupos: nadie sabe si están libres. */
+const LISTED_BOXES = Array.from({ length: 8 }, (_, index) => `BOX-${index + 1}`);
+
+const byName = new Intl.Collator('es', { numeric: true });
+
+/** Qué figura en cada box, según los eventos y las respuestas del sistema de camas. */
+export function boxViews(state: TurnState): BoxView[] {
+  const views = new Map<string, BoxView>();
+  /** El mismo box, aunque cambien las mayúsculas. Conserva el primer nombre visto. */
+  const viewOf = (box: string): BoxView => {
+    const key = box.toUpperCase();
+    const known = views.get(key);
+    if (known) return known;
+    const view = { box, en_atencion: [], asignado_a: [], sin_uso: [], paso_por_registrar: null };
+    views.set(key, view);
+    return view;
+  };
+
+  LISTED_BOXES.forEach(viewOf);
+  for (const { patientId, careStart } of currentlyIn(state, 'in_care')) {
+    if (careStart) viewOf(careStart.box).en_atencion.push(patientId);
+  }
+  for (const { key, patientId, state: request } of state.assignments.values()) {
+    if (request.status === 'assigned') viewOf(request.box).asignado_a.push(patientId);
+    if (request.status === 'orphaned') {
+      viewOf(request.box).sin_uso.push({ paciente_id: patientId, clave: key });
+    }
+  }
+  return [...views.values()].sort((a, b) => byName.compare(a.box, b.box));
+}

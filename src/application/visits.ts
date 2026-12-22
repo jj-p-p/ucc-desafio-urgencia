@@ -1,4 +1,5 @@
 import type { Episode } from '../domain/types.ts';
+import type { TurnState } from './turn-state.ts';
 
 /**
  * Marca opaca de una visita: su llegada y cuántas anulaciones lleva esa persona. Un `event_id` no
@@ -6,4 +7,12 @@ import type { Episode } from '../domain/types.ts';
  */
 export function visitToken({ arrivalId }: Episode): string {
   return `${arrivalId}:0`;
+}
+
+/** Personas cuya visita actual está en esa etapa, desde la que lleva más tiempo en ella. */
+export function currentlyIn({ projection }: TurnState, stage: 'arrived' | 'in_care'): Episode[] {
+  const since = ({ arrivedAt, careStart }: Episode) => careStart?.at ?? arrivedAt;
+  return [...projection.episodes.values()]
+    .flatMap((visits) => visits.slice(-1).filter((visit) => visit.stage === stage))
+    .sort((a, b) => since(a) - since(b) || (a.patientId < b.patientId ? -1 : 1));
 }

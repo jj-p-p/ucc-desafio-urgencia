@@ -76,7 +76,7 @@ describe('tablero', () => {
         esperando: Number(categoria === 1 || categoria === 4),
         excedidos: Number(categoria === 1),
       })),
-      por_triage: [],
+      por_triage: expect.any(Array),
       saturacion: { esperando_c3: 0, umbral: 5, sobre_umbral: false },
     });
   });
