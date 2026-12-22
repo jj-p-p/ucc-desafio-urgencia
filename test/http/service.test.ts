@@ -8,7 +8,7 @@ import { expect, onTestFinished, test } from 'vitest';
 import { readConfig } from '../../src/config.ts';
 import type { Board } from '../../src/contract.ts';
 import { startService } from '../../src/service.ts';
-import { finish, get, open, sendJson, temporaryDirectory } from './support.ts';
+import { finish, get, open, sendJson, temporaryDirectory, until } from './support.ts';
 
 const main = fileURLToPath(new URL('../../src/main.ts', import.meta.url));
 
@@ -24,7 +24,8 @@ function onDisk(directory: string) {
 function run(variables: Record<string, string>) {
   // Windows no entrega señales a otro proceso: la prueba las pide por la entrada estándar.
   const signals =
-    "process.stdin.on('data', (name) => process.emit(String(name))); process.stdin.unref();";
+    "process.stdin.on('data', (name) => process.emit(String(name))); process.stdin.unref();" +
+    "process.on('aviso', () => process.emitWarning('Otra función', 'ExperimentalWarning'));";
   const child = spawn(process.execPath, ['--import', `data:text/javascript,${signals}`, main], {
     env: { ...process.env, URGENCIA_DB: ':memory:', URGENCIA_PORT: '0', ...variables },
   });
@@ -92,6 +93,14 @@ test.each(['SIGTERM', 'SIGINT'])(
     expect(await once(child, 'close')).toEqual([0, null]);
   },
 );
+
+test('calla el aviso de SQLite y deja pasar los demás', async () => {
+  const { child, output } = run({});
+  await once(child.stdout, 'data');
+  child.stdin.write('aviso');
+  await until(() => output.errors.includes('ExperimentalWarning: Otra función'));
+  expect(output.errors).not.toContain('SQLite');
+});
 
 test('un segundo servicio sobre el mismo diario no parte ni altera lo que está en curso', async () => {
   const files = onDisk(temporaryDirectory());
