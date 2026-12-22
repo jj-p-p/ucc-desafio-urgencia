@@ -1,0 +1,25 @@
+name: urgencia-sol1
+
+services:
+  app:
+    build: .
+    image: urgencia-sol1
+    # Sin esto, una señal que llega mientras el servicio parte se ignora.
+    init: true
+    # Al cerrar, el servicio da hasta 5 segundos a lo que está en curso.
+    stop_grace_period: 15s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    ports: ['127.0.0.1:8080:8080']
+    volumes: ['datos:/data']
+    # `docker compose up --watch` reconstruye la misma imagen al guardar un cambio.
+    develop:
+      watch:
+        - { action: rebuild, path: src }
+        - { action: rebuild, path: web }
+        - { action: rebuild, path: package.json }
+        - { action: rebuild, path: pnpm-lock.yaml }
+
+volumes:
+  datos:

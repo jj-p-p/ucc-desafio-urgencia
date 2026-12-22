@@ -17,16 +17,16 @@ El tablero queda en `http://127.0.0.1:8080`. Se detiene con Ctrl+C.
 ## En contenedor
 
 ```
-docker build -t urgencia-sol1 .
-docker run -d --name urgencia-sol1 --init --stop-timeout 15 --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v urgencia-sol1-datos:/data urgencia-sol1
-docker inspect -f "{{.State.Health.Status}}" urgencia-sol1
-docker logs urgencia-sol1
+docker compose up -d --build --wait
+docker compose logs
+docker compose down
 ```
 
-La imagen corre como el usuario `node` y solo escribe en `/data`. No trae npm ni `node_modules`.
+El tablero queda en `http://127.0.0.1:8080`. `down` detiene y conserva los datos, que están en el volumen `datos`.
 
-- `--init`: sin él, una señal que llegue mientras el servicio parte se ignora, y Docker termina matándolo.
-- `--stop-timeout 15`: al cerrar, el servicio da hasta 5 segundos a lo que está en curso. Docker 29.9.3 en Docker Desktop lo cortó antes de eso con el plazo por defecto.
+Para desarrollar, `docker compose up --watch` reconstruye la imagen cada vez que se guarda un cambio en `src` o `web`. Es la misma que se entrega: no hay una de desarrollo.
+
+La imagen corre como el usuario `node`, con el sistema de archivos en solo lectura: solo escribe en `/data`. No trae npm ni `node_modules`. El detalle de cada opción está en `compose.yaml`.
 
 ## Variables
 
@@ -49,11 +49,11 @@ Todo está en dos archivos SQLite. Mientras el servicio corre, lo último escrit
 Este respaldo no detiene el servicio. Copia primero el diario: si después se reserva otro box, el diario lo pide de nuevo con la misma clave y recibe el mismo.
 
 ```
-docker exec urgencia-sol1 node --no-warnings -e "const { DatabaseSync } = require('node:sqlite'); for (const n of ['urgencia', 'camas']) new DatabaseSync('/data/' + n + '.sqlite').prepare('VACUUM INTO ?').run('/data/respaldo-' + n + '.sqlite')"
+docker compose exec app node --no-warnings -e "const { DatabaseSync } = require('node:sqlite'); for (const n of ['urgencia', 'camas']) new DatabaseSync('/data/' + n + '.sqlite').prepare('VACUUM INTO ?').run('/data/respaldo-' + n + '.sqlite')"
 mkdir respaldo
-docker cp urgencia-sol1:/data/respaldo-urgencia.sqlite respaldo/urgencia.sqlite
-docker cp urgencia-sol1:/data/respaldo-camas.sqlite respaldo/camas.sqlite
-docker exec urgencia-sol1 rm /data/respaldo-urgencia.sqlite /data/respaldo-camas.sqlite
+docker compose cp app:/data/respaldo-urgencia.sqlite respaldo/urgencia.sqlite
+docker compose cp app:/data/respaldo-camas.sqlite respaldo/camas.sqlite
+docker compose exec app rm /data/respaldo-urgencia.sqlite /data/respaldo-camas.sqlite
 ```
 
 En local, el mismo `node -e` sirve cambiando `/data/` por `data/`. Guarda el respaldo como información reservada: contiene los identificadores de turno, que dan acceso.
@@ -61,22 +61,20 @@ En local, el mismo `node -e` sirve cambiando `/data/` por `data/`. Guarda el res
 Para restaurar, usa un volumen nuevo. Así el anterior queda intacto y no se mezclan auxiliares viejos.
 
 ```
-docker run --rm -v urgencia-sol1-restaurado:/data -v "${PWD}/respaldo:/respaldo:ro" urgencia-sol1 cp /respaldo/urgencia.sqlite /respaldo/camas.sqlite /data/
-docker stop urgencia-sol1
-docker rm urgencia-sol1
+docker compose down
+docker compose -p urgencia-restaurado run --rm -v "${PWD}/respaldo:/respaldo:ro" app cp /respaldo/urgencia.sqlite /respaldo/camas.sqlite /data/
+docker compose -p urgencia-restaurado up -d --wait
 ```
-
-Después repite el `docker run` de arriba con `-v urgencia-sol1-restaurado:/data`.
 
 **Cambio de versión del diario.** La versión 2 agrega las órdenes hechas en el tablero. Un diario de la versión 1 se abre con todo lo suyo y queda marcado como 2 en ese momento. Un servicio anterior ya no lo abre: volver atrás exige el respaldo hecho antes de actualizar.
 
 ## Reinicio
 
-`docker restart urgencia-sol1`, o `stop`, `rm` y `run` con el mismo volumen para cambiar de versión. Los turnos, la bitácora y las solicitudes de box se conservan, también si el proceso muere sin aviso.
+`docker compose restart`, o `docker compose up -d --build` para cambiar de versión. Los turnos, la bitácora y las solicitudes de box se conservan, también si el proceso muere sin aviso.
 
 - Al volver, un reloj a ritmo real recupera los minutos que pasaron. Los demás parten en pausa.
 - Las rondas cortadas se repiten con la misma clave. Las pantallas se reconectan solas.
-- Código de salida: 0 es un cierre ordenado; 1, un error al partir o al cerrar, explicado en `docker logs`; 143, detenido antes de terminar de partir; 137, terminado a la fuerza.
+- Código de salida: 0 es un cierre ordenado; 1, un error al partir o al cerrar, explicado en `docker compose logs`; 143, detenido antes de terminar de partir; 137, terminado a la fuerza.
 
 ## Si el sistema de camas cae
 
