@@ -110,8 +110,9 @@ function ClockControls({ api, board, onBoard }: Omit<DemoControlsProps, 'onNewTu
               key={time}
               type="button"
               className="button"
-              disabled={time <= reloj.hora}
-              onClick={() => send({ accion: 'avanzar', hasta: time })}
+              // Con `disabled` perdería el foco justo al usarlo.
+              aria-disabled={time <= reloj.hora}
+              onClick={() => time > reloj.hora && send({ accion: 'avanzar', hasta: time })}
             >
               Ir a las {time.slice(11)}
             </button>

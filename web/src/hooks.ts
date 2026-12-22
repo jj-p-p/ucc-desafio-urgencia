@@ -1,12 +1,28 @@
-import { type FocusEvent, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  type FocusEvent,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { Board } from '../../src/contract.ts';
 import { errorText } from './lib/api.ts';
 import { createRefresher } from './lib/refresher.ts';
+
+/** Si la pantalla recibe datos del servicio. */
+export const ConnectedContext = createContext(true);
 
 /** Una orden al servicio: evita el doble envío y guarda el mensaje si falla. */
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const connected = useContext(ConnectedContext);
+  // Al volver la conexión, «No hay conexión» junto a un botón ya no es cierto.
+  useEffect(() => {
+    if (connected) setError(null);
+  }, [connected]);
   const run = useCallback(async (work: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     setError(null);
@@ -27,6 +43,7 @@ export function useAction() {
 export function useDetail<T>(load: () => Promise<T>, version: string) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const connected = useContext(ConnectedContext);
   const refresher = useRef<ReturnType<typeof createRefresher<T>> | null>(null);
 
   useEffect(() => {
@@ -41,8 +58,8 @@ export function useDetail<T>(load: () => Promise<T>, version: string) {
     return () => refresher.current?.stop();
   }, [load]);
 
-  // `version` no se usa dentro: es la señal para volver a pedir.
-  useEffect(() => refresher.current?.request(), [load, version]);
+  // `version` y `connected` no se usan dentro: son la señal para volver a pedir.
+  useEffect(() => refresher.current?.request(), [load, version, connected]);
 
   return { data, error, retry: () => refresher.current?.request() };
 }
@@ -61,10 +78,10 @@ const queueRows = () => document.querySelectorAll<HTMLElement>('.queue tbody tr'
  * o en el título de la sección. Nunca en un botón, para que un Enter ya en camino no actúe sobre
  * otra persona. React no avisa la pérdida de foco de lo que él mismo quita, así que `place` sigue.
  */
-export function useKeptFocus(board: Board) {
+export function useKeptFocus(board: Board, staleSince: number | null) {
   const place = useRef<FocusPlace | null>(null);
 
-  // `board` no se usa dentro: solo un tablero nuevo puede quitar filas.
+  // No se usan dentro: un tablero nuevo puede quitar filas; la vuelta de la conexión, su aviso.
   useEffect(() => {
     const last = place.current;
     if (!last) return;
@@ -80,7 +97,7 @@ export function useKeptFocus(board: Board) {
       (last.section?.isConnected && last.section.querySelector<HTMLElement>('h2[tabindex]')) ||
       document.getElementById('cola');
     target?.focus({ preventScroll: true });
-  }, [board]);
+  }, [board, staleSince]);
 
   return {
     onFocus({ target }: FocusEvent) {

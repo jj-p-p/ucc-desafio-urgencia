@@ -37,6 +37,17 @@ test('sin conexión el aviso también se ve dentro del panel', async ({ board, n
   await expect(board.panel.getByRole('heading', { name: 'Historial' })).toBeVisible();
 });
 
+test('un panel abierto sin conexión se completa solo cuando vuelve', async ({ board, newTurn }) => {
+  await board.open(await newTurn('11:05'));
+  await board.goOffline();
+  await board.row('PAC-104').getByRole('button', { name: 'PAC-104', exact: true }).click();
+  await expect(board.panel.getByRole('alert')).toContainText('No hay conexión con el servicio.');
+
+  await board.goOnline();
+  await expect(board.panel.getByRole('heading', { name: 'Historial' })).toBeVisible();
+  await expect(board.panel.getByRole('alert')).toHaveCount(0);
+});
+
 test('al volver la red muestra lo que cambió durante el corte', async ({ board, newTurn }) => {
   const turn = await newTurn('09:50');
   await board.open(turn);

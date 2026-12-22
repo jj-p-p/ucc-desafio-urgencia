@@ -26,6 +26,43 @@ test('si la persona con foco sale de la cola, el foco queda en la fila que tomó
   expect((await turn.board()).cola.every((row) => row.asignacion === null)).toBe(true);
 });
 
+test('«Reintentar» no pierde el foco cuando vuelve la conexión y el aviso se va', async ({
+  board,
+  newTurn,
+}) => {
+  await board.open(await newTurn('11:05'));
+  await board.goOffline();
+  await board.connectionNotice().getByRole('button', { name: 'Reintentar' }).focus();
+  await board.goOnline();
+  await expect(board.queueTitle).toBeFocused();
+
+  await board.openPatient('PAC-104');
+  await board.goOffline();
+  await board.connectionNotice(board.panel).getByRole('button', { name: 'Reintentar' }).focus();
+  await board.goOnline();
+  await expect(board.panel.getByRole('heading', { name: 'PAC-104' })).toBeFocused();
+});
+
+test('ir a una hora no pierde el foco, tampoco cuando el botón deja de servir', async ({
+  page,
+  board,
+  newTurn,
+}) => {
+  await board.open(await newTurn('09:50'));
+  const morning = board.demo.getByRole('button', { name: 'Ir a las 11:05' });
+  await morning.focus();
+  await page.keyboard.press('Enter');
+  await board.expectTime('11:05');
+  await expect(morning).toHaveAttribute('aria-disabled', 'true');
+  await expect(morning).toBeFocused();
+
+  // Tras la última hora los botones desaparecen.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await board.expectTime('12:00');
+  await expect(board.demo.getByRole('heading', { name: 'Demostración' })).toBeFocused();
+});
+
 test('si cambia quien sigue, el foco pasa al título de la tarjeta', async ({
   page,
   board,

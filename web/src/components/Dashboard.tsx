@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Board } from '../../../src/contract.ts';
-import { useKeptFocus } from '../hooks.ts';
+import { ConnectedContext, useKeptFocus } from '../hooks.ts';
 import type { Api } from '../lib/api.ts';
 import type { View } from '../lib/preferences.ts';
 import { AlertBand } from './AlertBand.tsx';
@@ -65,7 +65,7 @@ export function Dashboard(props: DashboardProps) {
   const turnId = board.turno.turno_id;
   const room = view === 'sala';
   const now = board.reloj.hora;
-  const keptFocus = useKeptFocus(board);
+  const keptFocus = useKeptFocus(board, staleSince);
   const requestBox = (patientId: string) => api.requestBox(turnId, patientId);
   // La pantalla de sala la mira gente que pasa: ahí los códigos no abren nada.
   const open = room ? undefined : setSelected;
@@ -81,7 +81,7 @@ export function Dashboard(props: DashboardProps) {
   }
 
   return (
-    <>
+    <ConnectedContext value={staleSince === null}>
       <div {...keptFocus}>
         <AlertBand alerts={board.alertas} queue={board.cola} onOpen={open} />
         {!room && <SectionNav board={board} />}
@@ -157,6 +157,6 @@ export function Dashboard(props: DashboardProps) {
           onClose={closePanel}
         />
       )}
-    </>
+    </ConnectedContext>
   );
 }

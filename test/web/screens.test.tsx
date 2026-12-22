@@ -225,8 +225,8 @@ describe('tablero', () => {
     const passed = render({ reloj: { ...reloj, hora: '2026-12-16T11:05' } });
     const goTo = (time: string) =>
       elements(passed, 'button').find((button) => text(button) === `Ir a las ${time}`);
-    expect(goTo('11:05')).toContain('disabled=""');
-    expect(goTo('12:00')).not.toContain('disabled=""');
+    expect(goTo('11:05')).toContain('aria-disabled="true"');
+    expect(goTo('12:00')).toContain('aria-disabled="false"');
     expect(text(render({ turno: { ...turno, datos: 'vacio' } }))).not.toContain('Ir a las');
   });
 });

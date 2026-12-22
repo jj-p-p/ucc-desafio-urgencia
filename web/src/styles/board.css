@@ -897,7 +897,7 @@
     display: none;
   }
 
-  .cell-box .assign {
+  .cell-box .assign:not(:has(.error-text)) {
     flex-wrap: nowrap;
     column-gap: 0;
   }

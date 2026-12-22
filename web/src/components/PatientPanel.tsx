@@ -211,6 +211,13 @@ export function PatientPanel(props: PatientPanelProps) {
     if (!dialog.current?.open) dialog.current?.showModal();
   }, []);
 
+  // Al volver la conexión desaparece su aviso, quizá con el foco en «Reintentar».
+  useEffect(() => {
+    if (staleSince === null && document.activeElement === document.body) {
+      document.getElementById('panel-titulo')?.focus();
+    }
+  }, [staleSince]);
+
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: con teclado se cierra con Escape o con el botón.
     <dialog
