@@ -74,3 +74,25 @@ test('el recorrido completo se puede hacer solo con el teclado', async ({ page, 
   await press('Enter');
   await expect(board.code('PAC-901', board.untriaged)).toBeAttached();
 });
+
+test('una lista se abre con el estilo del tablero y se elige con el teclado', async ({
+  page,
+  board,
+  newTurn,
+}) => {
+  await board.open(await newTurn('11:05'));
+  if (await board.isNarrow()) await page.goto('/historial/relevo');
+  const list = page.locator('select:visible').first();
+  const chosen = await list.inputValue();
+  await list.focus();
+  await page.keyboard.press('Space');
+  const option = list.locator('option').nth(1);
+  // La lista del navegador no está en la página: ahí las opciones no miden nada.
+  await expect.poll(async () => (await option.boundingBox())?.height ?? 0).toBeGreaterThan(40);
+  await expect(option).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(list).toHaveValue((await option.getAttribute('value')) ?? '');
+  expect(await list.inputValue()).not.toBe(chosen);
+});
