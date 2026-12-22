@@ -92,6 +92,13 @@ El color dice qué hace.
 
 Pasar a alguien y darle el alta son un clic, sin pregunta. Durante 6 segundos la fila dice qué pasó y ofrece «Deshacer»; después se puede corregir desde la ficha. El mismo botón no puede mover a dos personas: tras el clic la fila queda en su lugar hasta que se va.
 
+## Campos
+
+Son los del navegador, con el estilo del tablero en `base.css`: así el teclado, el lector de pantalla y el teclado del teléfono funcionan sin código propio.
+
+- **Listas:** la que se abre también lleva los colores, la letra y las esquinas del tablero, con una marca en lo elegido (`appearance: base-select`). Un navegador que no lo admite muestra la suya y funciona igual.
+- **Fecha y hora:** el calendario que se abre es el del navegador, que no deja cambiarlo; sigue el tema claro u oscuro.
+
 ## Qué interrumpe
 
 1. **En el encabezado, en todas las vistas:** C1 esperando, alguien por aclarar con triage C1 o C2, una C2 que acaba de pasar su plazo, camas que no responde, alguien pendiente de box y cuántas C2 van atrasadas, en ese orden. Sin conexión, eso va primero. Se ve el primero; los demás se cuentan.
