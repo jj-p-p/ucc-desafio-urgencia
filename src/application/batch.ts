@@ -4,9 +4,9 @@ import type { ClinicalEvent, Parsed } from '../domain/types.ts';
 import type { TurnDraft } from './draft.ts';
 import { ApplicationError } from './errors.ts';
 import { refuseExternal } from './external-events.ts';
-import { hasRoomFor, receiveEvent } from './intake.ts';
+import { receiveEvent } from './intake.ts';
 import { LIMITS } from './limits.ts';
-import { FULL_TURN_TEXT } from './texts.ts';
+import { refuseWithoutRoom } from './room.ts';
 import type { TurnSession } from './turn-session.ts';
 
 interface Line {
@@ -53,11 +53,11 @@ export async function receiveLines(
   let position = 0;
   while (position < lines.length) {
     const group = lines.slice(position, position + LIMITS.batchGroupLines);
-    const done = turn.commit((draft) => receiveGroup(draft, group, batch, now));
+    const { done, noRoom } = turn.commit((draft) => receiveGroup(draft, group, batch, now));
     position += done;
     const next = lines[position];
     if (!next) break;
-    const obstacle = done === 0 ? FULL_TURN_TEXT : await yieldControl();
+    const obstacle = noRoom ?? (await yieldControl());
     if (obstacle !== null) {
       batch.sin_procesar = {
         desde_linea: next.number,
@@ -70,13 +70,13 @@ export async function receiveLines(
   return batch;
 }
 
-/** Devuelve cuántas líneas quedaron resueltas: todas, salvo que se acabe el tiempo o el lugar. */
+/** Cuántas líneas quedaron resueltas: todas, salvo que se acabe el tiempo o una no quepa. */
 function receiveGroup(
   draft: TurnDraft,
   lines: readonly Line[],
   batch: BatchReceipt,
   now: () => number,
-): number {
+): { readonly done: number; readonly noRoom: string | null } {
   const startedAt = now();
   let done = 0;
   for (const { number, text } of lines) {
@@ -84,17 +84,17 @@ function receiveGroup(
     const problem = event.ok ? refuseExternal(draft, event.value) : event.issues.join('; ');
     if (!event.ok || problem !== null) {
       batch.invalidos.push({ linea: number, mensaje: problem ?? '' });
-    } else if (hasRoomFor(draft, event.value)) {
+    } else {
+      const noRoom = refuseWithoutRoom(draft, event.value);
+      if (noRoom !== null) return { done, noRoom };
       const receipt = receiveEvent(draft, event.value);
       batch[COUNTER[receipt.resultado]] += 1;
       batch.resultados.push(receipt);
-    } else {
-      break;
     }
     done += 1;
     if (now() - startedAt >= LIMITS.batchGroupMs) break;
   }
-  return done;
+  return { done, noRoom: null };
 }
 
 function splitLines(text: string): Line[] {

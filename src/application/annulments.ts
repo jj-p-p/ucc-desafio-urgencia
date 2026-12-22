@@ -22,6 +22,7 @@ import { answer, notAllowed, type OrderRequest, receive } from './orders.ts';
 import { originOf } from './origin.ts';
 import type { OrderResult } from './ports.ts';
 import { fieldsOf, invalid } from './requests.ts';
+import { requireRoomToUndo } from './room.ts';
 import type { TurnSession } from './turn-session.ts';
 import { annulmentsIn, type TurnState } from './turn-state.ts';
 import { undoableEvents } from './undoable.ts';
@@ -61,6 +62,7 @@ export function annul(turn: TurnSession, eventId: string, command: unknown): Ord
     throw notAllowed(requestedBoxText(patientId));
   }
   turn.commit((draft) => {
+    requireRoomToUndo(draft, target, null);
     withdraw(draft, target, motivo, null);
     const now = engine.currentEpisode(draft.state.projection, patientId);
     const detail = isWorsening
@@ -102,6 +104,7 @@ export function correct(request: OrderRequest, corrected: unknown, wanted: Clini
   }
   const event = { ...wanted, at: target.at };
   turn.commit((draft) => {
+    requireRoomToUndo(draft, target, event);
     withdraw(draft, target, null, event.id);
     const detail = correctedText(target, event, draft.clock);
     draft.log({ type: 'anulacion', patientId, detail });

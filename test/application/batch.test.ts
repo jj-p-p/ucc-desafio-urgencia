@@ -5,6 +5,8 @@ import { FakeTimers } from '../support/fake-timers.ts';
 import { officialEvents, readFixture } from '../support/fixtures.ts';
 import {
   arrival,
+  careStart,
+  discharge,
   emptyTurn,
   errorCode,
   faultyStore,
@@ -111,7 +113,9 @@ describe('topes del turno', () => {
     expect(receipt.sin_procesar).toMatchObject({
       desde_linea: LIMITS.maxEventsPerTurn + 2,
       cantidad: 3,
-      mensaje: 'El turno llegó a su tope de eventos y no admite más.',
+      mensaje: expect.stringMatching(
+        /^No se registró la llegada de P2000\. Este turno llegó a su tope de registros/,
+      ),
     });
     const [last, extra] = events.slice(LIMITS.maxEventsPerTurn - 1);
     if (!last || !extra) throw new Error('Faltan eventos.');
@@ -119,17 +123,22 @@ describe('topes del turno', () => {
     expect(turn.send(last)).toMatchObject([{ resultado: 'duplicado' }]);
   }, 30_000);
 
-  test('6.000 recepciones y ninguna más, contando las repetidas', async () => {
+  test('6.000 recepciones, contando las repetidas: las últimas son de quien ya está', async () => {
     const turn = emptyTurn();
     const line = JSON.stringify(arrival('L', '07:00'));
     turn.send(arrival('L', '07:00'));
     const text = Array(LIMITS.maxReceiptsPerTurn).fill(line).join('\n');
+    // Falta su triage, su paso, su salida y cuatro veces que podría empeorar.
+    const free = LIMITS.maxReceiptsPerTurn - 1 - 7;
     expect(await sendBatch(turn, text)).toMatchObject({
       aceptados: 0,
-      duplicados: LIMITS.maxReceiptsPerTurn - 1,
-      sin_procesar: { desde_linea: LIMITS.maxReceiptsPerTurn, cantidad: 1 },
+      duplicados: free,
+      sin_procesar: { desde_linea: free + 1, cantidad: 8 },
     });
     expect(errorCode(() => turn.send(arrival('L', '07:00')))).toBe('limite_del_turno');
+    expect(errorCode(() => turn.clarify(['X']))).toBe('estado_no_permite');
+    turn.send(triage('T', '07:05', 1), careStart('I', '07:10'), discharge('A', '07:20'));
+    expect(turn.board().turno.registros).toEqual({ estado: 'sin_llegadas', quedan: 0 });
   }, 30_000);
 
   test('lo que llega de afuera no le quita lugar a la jornada pendiente', async () => {
@@ -143,10 +152,11 @@ describe('topes del turno', () => {
     const turn = officialTurn();
     const line = JSON.stringify(arrival('X', '06:00', 'X'));
     const text = Array(LIMITS.maxReceiptsPerTurn).fill(line).join('\n');
-    const pending = officialEvents().length;
+    // Más los 7 registros que puede necesitar X.
+    const pending = officialEvents().length + 7;
     expect((await sendBatch(turn, text)).sin_procesar).toMatchObject({ cantidad: pending });
     expect(turn.advanceTo('19:00').reloj.eventos_por_reproducir).toBe(0);
-    expect(turn.app.metrics(turn.turnId).eventos.recibidos).toBe(LIMITS.maxReceiptsPerTurn);
+    expect(turn.app.metrics(turn.turnId).eventos.recibidos).toBe(LIMITS.maxReceiptsPerTurn - 7);
   }, 30_000);
 
   test('la jornada ya entregada deja de reservar lugar', async () => {
@@ -154,7 +164,10 @@ describe('topes del turno', () => {
     turn.advanceTo('19:00');
     const receipt = await sendBatch(turn, toLines(outsideWindow(LIMITS.maxEventsPerTurn)));
     const distinct = new Set(officialEvents().map(({ event_id }) => event_id)).size;
-    expect(receipt.rechazados).toBe(LIMITS.maxEventsPerTurn - distinct);
+    // Ahora se guarda el lugar de las 64 personas que siguen en el turno.
+    const { cola, en_atencion } = turn.board();
+    const kept = cola.reduce((total, row) => total + 1 + row.categoria_triage, en_atencion.length);
+    expect(receipt.rechazados).toBe(LIMITS.maxEventsPerTurn - distinct - kept);
   }, 30_000);
 });
 

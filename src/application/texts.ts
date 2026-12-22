@@ -3,8 +3,6 @@ import type { ClinicalEvent, Episode, Minute } from '../domain/types.ts';
 
 /** Frases que leen las personas, en el tablero y en la bitácora. */
 
-export const FULL_TURN_TEXT = 'El turno llegó a su tope de eventos y no admite más.';
-
 const MINUTES_PER_DAY = 1_440;
 
 /** La hora sola si es del mismo día que `reference`; si no, también la fecha. */

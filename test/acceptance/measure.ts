@@ -16,6 +16,8 @@ import type { LoopDelay } from './measured-service.ts';
 
 const BOARD_GOAL_MS = 50;
 const PLAYBACK_MS = 6_000;
+/** Con más, no cabrían los pasos que faltan de quienes quedan en la cola y el lote se detendría. */
+const BATCH_EVENTS = 1_000;
 
 const print = (text: string) => void process.stdout.write(`${text}\n`);
 const ms = (value: number) => `${value.toFixed(1)} ms`;
@@ -124,7 +126,7 @@ async function measureTransactions(url: string): Promise<void> {
 async function measureBatch(url: string, loop: LoopMeter): Promise<void> {
   const other = await fullDayTurn(createClient(url));
   const turn = await createClient(url).createTurn({ datos: 'vacio', inicio: '2026-12-16T06:00' });
-  const lines = crowdedDay(LIMITS.maxEventsPerTurn)
+  const lines = crowdedDay(BATCH_EVENTS)
     .map((event) => JSON.stringify(event))
     .join('\n');
 
@@ -135,7 +137,7 @@ async function measureBatch(url: string, loop: LoopMeter): Promise<void> {
       const receipt = await turn.sendBatch(lines).finally(() => {
         isDone = true;
       });
-      if (receipt.recibidos !== LIMITS.maxEventsPerTurn || receipt.sin_procesar) {
+      if (receipt.recibidos !== BATCH_EVENTS || receipt.sin_procesar) {
         throw new Error(`El lote quedó incompleto: ${JSON.stringify(receipt.sin_procesar)}`);
       }
     }),
@@ -146,7 +148,7 @@ async function measureBatch(url: string, loop: LoopMeter): Promise<void> {
   ]);
   const { max } = await loop.read();
   print(
-    `Lote de ${LIMITS.maxEventsPerTurn} eventos (${kb(Buffer.byteLength(lines))}): ${ms(elapsed)}, atraso máximo del ciclo ${ms(max)}`,
+    `Lote de ${BATCH_EVENTS} eventos (${kb(Buffer.byteLength(lines))}): ${ms(elapsed)}, atraso máximo del ciclo ${ms(max)}`,
   );
   print(`  GET /tablero de otro turno mientras tanto: ${summary(waits)}`);
   const full = await turn.board();

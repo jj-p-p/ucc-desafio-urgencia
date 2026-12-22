@@ -3,7 +3,7 @@ import { parser } from '../domain/parse.ts';
 import type { ClinicalEvent, Episode, Minute, RejectionReason } from '../domain/types.ts';
 import type { TurnDraft } from './draft.ts';
 import { ApplicationError } from './errors.ts';
-import { hasRoomFor, receiveEvent } from './intake.ts';
+import { receiveEvent } from './intake.ts';
 import {
   changedText,
   displacesText,
@@ -16,7 +16,7 @@ import { FROM_BOARD } from './origin.ts';
 import type { OrderResult } from './ports.ts';
 import { contextOf, rejectionText } from './refusals.ts';
 import { invalid, readEvent, readTime } from './requests.ts';
-import { FULL_TURN_TEXT } from './texts.ts';
+import { refuseWithoutRoom } from './room.ts';
 import type { TurnSession } from './turn-session.ts';
 import { endedAt, endOf, type TurnState } from './turn-state.ts';
 import { undoableEvents } from './undoable.ts';
@@ -128,7 +128,8 @@ export function receive(
   const { projection, turn } = draft.state;
   const end = endedAt(draft.state);
   if (end !== null && event.at >= endOf(draft.state)) throw notAllowed(endedText(event, end));
-  if (!hasRoomFor(draft, event)) throw new ApplicationError('limite_del_turno', FULL_TURN_TEXT);
+  const noRoom = refuseWithoutRoom(draft, event);
+  if (noRoom !== null) throw new ApplicationError('limite_del_turno', noRoom);
   check?.();
   const { resultado, motivo, invalidados } = receiveEvent(draft, event);
   if (resultado !== expects) throw notAllowed(motivo ?? '');

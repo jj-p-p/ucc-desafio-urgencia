@@ -10,6 +10,7 @@ import { openWrongSteps } from './missing-steps.ts';
 import { answer, notAllowed, type OrderRequest } from './orders.ts';
 import type { OrderResult } from './ports.ts';
 import { fieldsOf, invalid } from './requests.ts';
+import { requireRoomForOrder } from './room.ts';
 import type { TurnState } from './turn-state.ts';
 import { clearedEvents, clearedKey, unresolvedRows } from './unresolved.ts';
 
@@ -38,6 +39,7 @@ export function clarify(request: OrderRequest): OrderResult {
     throw notAllowed(changedNoticeText(patientId, visit, state.turn.clock));
   }
   turn.commit((draft) => {
+    requireRoomForOrder(draft, patientId);
     draft.addOrder({ type: 'clarification', patientId, eventIds: eventos });
     draft.log({ type: 'aclaracion', patientId, detail });
   });

@@ -5,24 +5,9 @@ import { settleCareStarts } from './assignments.ts';
 import { keepPace } from './clock.ts';
 import type { TurnDraft } from './draft.ts';
 import { recordFacts } from './journal.ts';
-import { LIMITS } from './limits.ts';
 import { conflictReason, isReusedCode } from './refusals.ts';
 import { NOT_RECORDED } from './turn-state.ts';
 import { receiptOf } from './views.ts';
-
-/**
- * Si el turno todavía puede guardar este evento. La jornada de ejemplo pendiente tiene su lugar
- * reservado: nada que llegue de afuera puede dejarla a medias.
- */
-export function hasRoomFor({ state, script }: TurnDraft, event: ClinicalEvent): boolean {
-  const { projection, receipts, turn } = state;
-  const reserved = script.length - turn.scriptPosition;
-  if (receipts.length + reserved >= LIMITS.maxReceiptsPerTurn) return false;
-  return (
-    projection.events.length + reserved < LIMITS.maxEventsPerTurn ||
-    projection.events.some(({ id }) => id === event.id)
-  );
-}
 
 /**
  * Recibe un evento externo. Solo si se acepta contra lo ya recibido adelanta el reloj, y antes

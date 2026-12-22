@@ -12,7 +12,7 @@ import { pause, play } from './clock.ts';
 import { ApplicationError } from './errors.ts';
 import { extendByHand } from './extensions.ts';
 import { refuseExternal } from './external-events.ts';
-import { advanceClock, hasRoomFor, receiveEvent } from './intake.ts';
+import { advanceClock, receiveEvent } from './intake.ts';
 import { LIMITS } from './limits.ts';
 import { isLive, requireFreeClock } from './live-turn.ts';
 import { metricsOf } from './metrics.ts';
@@ -26,8 +26,9 @@ import {
   readSimulatorCommand,
   readTime,
 } from './requests.ts';
+import { refuseWithoutRoom } from './room.ts';
 import { endCare, registerArrival, registerTriage, startCare } from './steps.ts';
-import { FULL_TURN_TEXT, timeText } from './texts.ts';
+import { timeText } from './texts.ts';
 import { openTurnSession, type TurnSession } from './turn-session.ts';
 import {
   endedAt,
@@ -199,9 +200,8 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
         const receipt = turn.commit((draft) => {
           const refusal = refuseExternal(draft, parsed);
           if (refusal !== null) return refusal;
-          if (!hasRoomFor(draft, parsed)) {
-            throw new ApplicationError('limite_del_turno', FULL_TURN_TEXT);
-          }
+          const noRoom = refuseWithoutRoom(draft, parsed);
+          if (noRoom !== null) throw new ApplicationError('limite_del_turno', noRoom);
           return receiveEvent(draft, parsed);
         });
         if (typeof receipt === 'string') throw new ApplicationError('solicitud_invalida', receipt);

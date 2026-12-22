@@ -1,4 +1,4 @@
-import type { Board, Instant } from '../contract.ts';
+import type { Board, Instant, RecordsView } from '../contract.ts';
 import type { ClinicalEvent } from '../domain/types.ts';
 import { type BedDesk, createBedDesk, type RoundCounter } from './bed-desk.ts';
 import { type BoardContent, boardOf } from './board.ts';
@@ -9,12 +9,11 @@ import { LIMITS } from './limits.ts';
 import { isLive } from './live-turn.ts';
 import { createPacer, type Pacer } from './pacer.ts';
 import type { ApplicationDependencies, BoardListener } from './ports.ts';
+import { recordsView } from './room.ts';
 import type { TurnState } from './turn-state.ts';
 import { hasPeople } from './visits.ts';
 
 const MS_PER_MINUTE = 60_000;
-/** Personas que caben en un turno recién abierto. */
-const ROOM_WHEN_EMPTY = 237;
 
 /** Turno abierto: su estado, quién lo mira y lo que ocurre sin que nadie lo pida. */
 export interface TurnSession {
@@ -55,6 +54,7 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
   let state = options.state;
   let version = 1;
   let content: BoardContent | null = null;
+  let records: RecordsView | null = null;
   let lastUsedAt = wallClock().getTime();
   /** Desde cuándo no hay pantallas, en tiempo del proceso. */
   let unwatchedSince = timers.now();
@@ -92,6 +92,7 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
         state = draft.state;
         version += 1;
         content = null;
+        records = null;
         pacer.sync();
         desk.sync();
         publish();
@@ -101,6 +102,7 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
 
     board() {
       content ??= boardOf(state, { scriptLength: script.length, timeScale: beds.timeScale });
+      records ??= recordsView(state, script);
       const { id, source, createdAt } = state.turn;
       return {
         arranque: bootId,
@@ -112,7 +114,7 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
           expira_en: expiresAt(),
           decide: null,
           codigo_llamados: '',
-          registros: { estado: 'con_lugar', quedan: ROOM_WHEN_EMPTY },
+          registros: records,
         },
         ...content,
       };

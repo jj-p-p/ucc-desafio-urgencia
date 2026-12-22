@@ -27,7 +27,9 @@ Los topes están en `src/application/limits.ts`:
 | Cuerpo | 16 KiB; lote de 512 KiB y 6.000 líneas |
 | Reloj sin pantallas conectadas | Se pausa a los 5 minutos, salvo a ritmo `real` |
 
-Al llegar a un tope que se libera solo se responde 429 o 503 con `Retry-After`. El de eventos por turno no se libera: responde 403 `limite_del_turno`, sin `Retry-After`. Si se alcanza a mitad de un lote, la respuesta dice desde qué línea no se guardó nada.
+Al llegar a un tope que se libera solo se responde 429 o 503 con `Retry-After`. El de eventos por turno no se libera: responde 403 `limite_del_turno`, sin `Retry-After`. Un lote se detiene en la primera línea que no cabe y la respuesta dice cuál.
+
+**Siempre hay lugar para quienes ya están.** De cada tope se reserva lo que puede necesitar cada persona hasta salir: 7 registros si espera triage (triage, paso, salida y empeorar de C5 a C1), el paso, la salida y lo que le falte por empeorar si está en la cola, y 1 si está en atención. Otros 100 quedan para correcciones, repetidos y rechazados. Cuando no cabe otra persona completa se dejan de aceptar llegadas (237 si nadie sale), y quienes ya están siguen con normalidad. Lo que necesitaría el lugar de otros, como anular el paso de alguien con el margen gastado, se rechaza sin cambiar nada. `turno.registros` dice en qué estado está cada turno y avisa con 400 registros libres.
 
 **Qué es usar un turno.** Una pantalla conectada lo mantiene vivo mientras siga conectada, aunque no pida nada más; en ese caso `expira_en` es null. Sin pantallas, el plazo cuenta desde la última solicitud válida al turno o desde que se fue la última pantalla, lo que haya sido después. El avance del reloj no cuenta como uso. El tiempo con el servicio detenido tampoco corre: al partir, el plazo empieza de nuevo. Nunca se elimina un turno en uso para hacer lugar.
 
