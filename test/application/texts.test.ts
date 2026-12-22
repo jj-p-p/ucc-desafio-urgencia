@@ -107,21 +107,60 @@ test('cada rechazo explica qué falta', () => {
   );
   const rejected = turn.log().filter(({ tipo }) => tipo === 'evento_rechazado');
   expect(rejected.map(({ detalle }) => detalle)).toEqual([
-    'R1: P no tiene una llegada registrada.',
-    'R2: P todavía no tiene triage.',
-    'R3: P no tiene un inicio de atención.',
-    'R4: P ya pasó por esta etapa.',
-    'R5: La última visita de P ya se cerró. Falta una llegada nueva.',
-    'R6: La hora del evento de P no corresponde a este turno.',
+    'R1: No se registró el triage C3 de P: falta su llegada. Regístrala primero, con su hora.',
+    'R2: No se registró el paso a BOX-9 de P: todavía no tiene triage. Registra primero su triage.',
+    'R3: No se registró el alta de P: todavía no pasa a un box. Registra primero ese paso.',
+    'R4: No se registró el triage C3 de P: ya tiene triage C3 de las 07:03. Si empeoró o se anotó mal, usa Cambiar categoría.',
+    'R5: No se registró el alta de P: ya salió a las 07:07. Si volvió, registra su llegada.',
+    'R6: No se registró la llegada de P: la hora 07:00 del 16-12 queda fuera de este turno. Regístralo otra vez con la hora correcta.',
   ]);
 });
 
-test('un conflicto dice cuál se conserva', () => {
+test('lo que ya figuraba se dice con su hora y su lugar, según la visita de esa hora', () => {
   const turn = emptyTurn();
-  turn.send(arrival('L', '07:00'), arrival('L', '07:05'));
-  expect(details(turn).at(-1)).toBe(
-    'L llegó otra vez con otro contenido, para P. Se conserva el primero.',
+  const hospital = (id: string, hour: string) =>
+    ({ ...discharge(id, hour), tipo: 'hospitalizacion' }) as const;
+  const receipts = turn.send(
+    ...waiting('P', '07:00', 3),
+    arrival('X1', '07:05'),
+    careStart('I', '07:10', 'P', 'BOX-2'),
+    careStart('X2', '07:15', 'P', 'BOX-3'),
+    triage('X3', '07:16', 1),
+    discharge('A', '07:20'),
+    hospital('X4', '07:25'),
+    arrival('L2', '08:00'),
+    // Atrasado: a esa hora la visita vigente era la primera.
+    careStart('X5', '07:17', 'P', 'BOX-4'),
   );
+  expect(receipts.flatMap(({ motivo }) => motivo ?? [])).toEqual([
+    'No se registró la llegada de P: ya figura desde las 07:00. Si es otra persona, usa otro código.',
+    'No se registró el paso a BOX-3 de P: figura en BOX-2 desde las 07:10. Revisa en qué box está.',
+    'No se registró el triage C1 de P: está en atención. Avisa al equipo de BOX-2.',
+    'No se registró la hospitalización de P: ya salió a las 07:20. Si volvió, registra su llegada.',
+    'No se registró el paso a BOX-4 de P: figura en BOX-2 desde las 07:10. Revisa en qué box está.',
+  ]);
+});
+
+test('con el turno terminado, un evento posterior al fin no pide cambiar su hora', () => {
+  const turn = emptyTurn();
+  const late = '2026-12-17T06:20';
+  expect(turn.send(arrival('L', late))[0]?.motivo).toBe(
+    'No se registró la llegada de P: la hora 06:20 del 17-12 queda fuera de este turno. Regístralo otra vez con la hora correcta.',
+  );
+  turn.advanceTo('2026-12-17T06:00');
+  const message =
+    'No se registró la llegada de P, de las 06:20: es posterior al fin del turno. Extiende el turno y regístralo otra vez con esa misma hora.';
+  expect(turn.send(arrival('L2', late))[0]?.motivo).toBe(message);
+  expect(turn.board().por_aclarar).toMatchObject([{ causa: 'fuera_de_ventana', mensaje: message }]);
+});
+
+test('un conflicto dice cuál se conserva, a quien lo envía y en la bitácora', () => {
+  const turn = emptyTurn();
+  const [, repeated] = turn.send(arrival('L', '07:00'), arrival('L', '07:05'));
+  const message =
+    'L llegó otra vez con otros datos de P. Se conserva lo primero: revisa cuál es correcto.';
+  expect(details(turn).at(-1)).toBe(message);
+  expect(repeated).toMatchObject({ conflicto: true, codigo_rechazo: null, motivo: message });
 });
 
 test('un triage rechazado más urgente se muestra con su hora', () => {
@@ -130,7 +169,9 @@ test('un triage rechazado más urgente se muestra con su hora', () => {
   expect(turn.board().por_aclarar).toMatchObject([
     {
       causa: 'triage_mas_urgente',
-      mensaje: 'P está en la cola como C4, pero se rechazó un triage C2 de las 07:10.',
+      mensaje: expect.stringContaining(
+        'P sigue como C4: el triage C2 de las 07:10 no cambió nada.',
+      ),
     },
   ]);
 });

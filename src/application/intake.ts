@@ -6,6 +6,8 @@ import { keepPace } from './clock.ts';
 import type { TurnDraft } from './draft.ts';
 import { recordFacts } from './journal.ts';
 import { LIMITS } from './limits.ts';
+import { conflictReason, isReusedCode } from './refusals.ts';
+import { NOT_RECORDED } from './turn-state.ts';
 import { receiptOf } from './views.ts';
 
 /**
@@ -81,13 +83,19 @@ function reachAccepted(draft: TurnDraft): void {
 }
 
 function record(draft: TurnDraft, event: ClinicalEvent, result: IngestResult): EventReceipt {
-  const receipt = receiptOf(event, result);
+  const receipt = receiptOf(event, result, draft.clock);
   draft.addReceipt(event, receipt);
   if (result.conflict) {
+    const { projection } = draft.state;
+    const isLost = isReusedCode(
+      event,
+      projection.events.find(({ id }) => id === event.id),
+    );
     draft.log({
       type: 'evento_en_conflicto',
       patientId: event.patientId,
-      detail: `${event.id} llegó otra vez con otro contenido, para ${event.patientId}. Se conserva el primero.`,
+      to: isLost ? NOT_RECORDED : null,
+      detail: conflictReason(event, projection),
     });
   }
   if (result.outcome !== 'duplicate') {

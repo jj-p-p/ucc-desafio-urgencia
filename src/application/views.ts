@@ -15,13 +15,14 @@ import type {
   Episode,
   IngestResult,
   Minute,
+  Projection,
   RejectionReason,
 } from '../domain/types.ts';
 import { pendingSince, STATUS_NAME } from './assignments.ts';
 import { STAGE_NAME } from './journal.ts';
 import { originOf } from './origin.ts';
 import type { AssignmentRecord, LogRecord, ReceiptRecord } from './ports.ts';
-import { rejectionText } from './texts.ts';
+import { conflictReason, contextOf, rejectionText } from './refusals.ts';
 import type { TurnState } from './turn-state.ts';
 import { visitToken } from './visits.ts';
 
@@ -43,10 +44,15 @@ function formatOptional(at: Minute | undefined | null): string | null {
 }
 
 /** Código y motivo de un rechazo, o ambos en null. */
-function rejectionView(reason: RejectionReason | null, patientId: string) {
+function rejectionView(
+  reason: RejectionReason | null,
+  event: ClinicalEvent,
+  projection: Projection,
+  now: Minute,
+) {
   return {
     codigo_rechazo: reason && REJECTION_CODE[reason],
-    motivo: reason && rejectionText(reason, patientId),
+    motivo: reason && rejectionText(reason, event, contextOf(projection, event, now)),
   };
 }
 
@@ -56,19 +62,26 @@ const OUTCOME_NAME = {
   rejected: 'rechazado',
 } as const;
 
-export function receiptOf(event: ClinicalEvent, result: IngestResult): EventReceipt {
+export function receiptOf(event: ClinicalEvent, result: IngestResult, now: Minute): EventReceipt {
+  const { projection, reason, conflict } = result;
+  const rejection = rejectionView(reason, event, projection, now);
   return {
     event_id: event.id,
     resultado: OUTCOME_NAME[result.outcome],
     atrasado: result.late,
-    conflicto: result.conflict,
-    ...rejectionView(result.reason, event.patientId),
+    conflicto: conflict,
+    ...rejection,
+    // Lo que se envió no es lo que se conserva: el motivo del original no le sirve a quien envía.
+    motivo: conflict ? conflictReason(event, projection) : rejection.motivo,
     reconsiderados: [...result.reconsidered],
     invalidados: [...result.invalidated],
   };
 }
 
-export function recentEventView({ projection }: TurnState, record: ReceiptRecord): RecentEvent {
+export function recentEventView(
+  { projection, turn }: TurnState,
+  record: ReceiptRecord,
+): RecentEvent {
   const { event, receipt } = record;
   const reason = projection.rejections.get(event.id) ?? null;
   return {
@@ -76,7 +89,7 @@ export function recentEventView({ projection }: TurnState, record: ReceiptRecord
     evento: incomingEventOf(event),
     vigente: {
       aceptado: reason === null,
-      ...rejectionView(reason, event.patientId),
+      ...rejectionView(reason, event, projection, turn.clock),
       anulado: false,
     },
     origen: originOf(event.id),

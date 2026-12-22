@@ -182,7 +182,7 @@ describe('avisos', () => {
     const { send, board } = emptyTurn();
     send(triage('T', '07:05', 5));
     expect(alerts(board(), 'evento_rechazado')).toMatchObject([
-      { nivel: 3, vigente: true, mensaje: 'T: P no tiene una llegada registrada.' },
+      { nivel: 3, vigente: true, mensaje: expect.stringContaining('T: No se registró') },
     ]);
     send(arrival('L', '07:00'));
     expect(alerts(board(), 'evento_rechazado')).toMatchObject([{ vigente: false }]);
@@ -283,16 +283,21 @@ describe('avisos', () => {
     expect(board.alertas[0]).toMatchObject({ tipo: 'por_aclarar', paciente_id: 'X', nivel: 1 });
   });
 
-  test('un conflicto que se repite es el mismo aviso; con otra persona es otro', () => {
+  test('un conflicto que se repite es el mismo aviso; con otra persona no es un aviso', () => {
     const { send, board } = emptyTurn();
     send(arrival('L', '07:00'), arrival('L', '08:00'), arrival('L', '08:00'));
     send(arrival('L', '07:00', 'Q'));
+    const message =
+      'L llegó otra vez con otros datos de P. Se conserva lo primero: revisa cuál es correcto.';
     expect(
       alerts(board(), 'evento_en_conflicto').map(({ mensaje, vigente }) => [mensaje, vigente]),
     ).toEqual([
-      ['L llegó otra vez con otro contenido, para Q. Se conserva el primero.', true],
-      ['L llegó otra vez con otro contenido, para P. Se conserva el primero.', true],
-      ['L llegó otra vez con otro contenido, para P. Se conserva el primero.', false],
+      [message, true],
+      [message, false],
+    ]);
+    // Q no quedó registrada: es una persona por aclarar, no un dato distinto.
+    expect(board().por_aclarar).toMatchObject([
+      { paciente_id: 'Q', causa: 'evento_no_registrado' },
     ]);
   });
 
@@ -371,7 +376,7 @@ describe('por aclarar', () => {
       {
         causa: 'fuera_de_ventana',
         mensaje:
-          'P tiene un evento con hora 07:00 del 2062-12-16, que no corresponde a este turno. Falta enviarlo de nuevo con la hora correcta y otro identificador.',
+          'No se registró la llegada de P: la hora 07:00 del 16-12 queda fuera de este turno. Regístralo otra vez con la hora correcta.',
       },
     ]);
   });
@@ -413,7 +418,7 @@ describe('por aclarar', () => {
     const { send, board } = emptyTurn();
     send(arrival('L', '07:00', 'OTRA'), triage('T', '07:05', 3));
     expect(board().por_aclarar).toMatchObject([
-      { mensaje: 'P tiene triage C3 de las 07:05, pero no su llegada.' },
+      { mensaje: expect.stringMatching(/^P tiene triage C3 de las 07:05 y falta su llegada/) },
     ]);
   });
 
@@ -426,7 +431,7 @@ describe('por aclarar', () => {
         causa: 'falta_llegada',
         eventos: ['L2', 'T2'],
         mensaje:
-          'P volvió a llegar a las 08:00 y tiene triage C2, pero su visita anterior seguía abierta. Falta enviar su llegada con una hora posterior al cierre.',
+          'P volvió a las 08:00 con triage C2, pero su salida anterior figura a las 08:30. Si salió antes de volver, registra esa salida con su hora real: su llegada y su triage quedarán registrados.',
       },
     ]);
   });

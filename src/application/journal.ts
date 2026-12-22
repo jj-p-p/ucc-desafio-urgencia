@@ -1,9 +1,10 @@
 import type { PatientStage } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
 import { RULES } from '../domain/rules.ts';
-import type { Fact, Stage } from '../domain/types.ts';
+import type { ClinicalEvent, Fact, Stage } from '../domain/types.ts';
 import type { NewEntry, TurnDraft } from './draft.ts';
-import { overdueText, rejectionText, transitionText } from './texts.ts';
+import { contextOf, rejectionText } from './refusals.ts';
+import { overdueText, transitionText } from './texts.ts';
 
 export const STAGE_NAME: Readonly<Record<Stage, PatientStage>> = {
   arrived: 'esperando_triage',
@@ -45,22 +46,23 @@ export function recordFacts(draft: TurnDraft): void {
 
 function describe(draft: TurnDraft, fact: Fact): NewEntry {
   switch (fact.type) {
-    case 'transition': {
-      const event = draft.state.projection.events.find(({ id }) => id === fact.eventId);
+    case 'transition':
       return {
         type: 'cambio_de_estado',
         patientId: fact.patientId,
         from: fact.from && STAGE_NAME[fact.from],
         to: STAGE_NAME[fact.to],
-        detail: event ? transitionText(event) : fact.eventId,
+        detail: transitionText(eventOf(draft, fact.eventId)),
       };
-    }
-    case 'rejection':
+    case 'rejection': {
+      const { projection } = draft.state;
+      const event = eventOf(draft, fact.eventId);
       return {
         type: 'evento_rechazado',
         patientId: fact.patientId,
-        detail: `${fact.eventId}: ${rejectionText(fact.reason, fact.patientId)}`,
+        detail: `${event.id}: ${rejectionText(fact.reason, event, contextOf(projection, event, draft.clock))}`,
       };
+    }
     case 'overdue':
       return {
         type: 'tiempo_excedido',
@@ -83,6 +85,12 @@ function describe(draft: TurnDraft, fact: Fact): NewEntry {
       };
     }
   }
+}
+
+function eventOf({ state }: TurnDraft, eventId: string): ClinicalEvent {
+  const event = state.projection.events.find(({ id }) => id === eventId);
+  if (!event) throw new Error('El hecho no corresponde a un evento guardado.');
+  return event;
 }
 
 /** Un evento atrasado puede cambiar la hora calculada, pero quien ya recibió el aviso no lo olvida. */

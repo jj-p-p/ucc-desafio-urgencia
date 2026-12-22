@@ -46,7 +46,6 @@ export const BED_SYSTEM_UP = 'disponible';
 
 const NOTICE_TYPES: ReadonlySet<LogType> = new Set([
   'evento_rechazado',
-  'evento_en_conflicto',
   'tiempo_excedido',
   'escalamiento',
   'saturacion',
@@ -58,7 +57,11 @@ const NOTICE_STATUSES: ReadonlySet<string | null> = new Set([
   BED_SYSTEM_DOWN,
 ]);
 
+/** Estado de un conflicto que dejó algo sin guardar: se ve «Por aclarar», no como aviso. */
+export const NOT_RECORDED = 'evento_no_registrado';
+
 export function isNotice({ type, from, to }: LogRecord): boolean {
+  if (type === 'evento_en_conflicto') return to !== NOT_RECORDED;
   return (
     NOTICE_TYPES.has(type) || (type === 'asignacion' && from !== to && NOTICE_STATUSES.has(to))
   );

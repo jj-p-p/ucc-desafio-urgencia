@@ -108,7 +108,7 @@ test('un triage sin llegada queda «Por aclarar» hasta que llega el evento que 
 
   const pending = board.unresolved.getByRole('listitem').filter({ hasText: 'PAC-902' });
   await expect(pending).toContainText('tiene triage C2');
-  await expect(pending).toContainText('pero no su llegada');
+  await expect(pending).toContainText('y falta su llegada');
   await expect(pending).toContainText('EV-TRIAGE-PAC-902');
   await expect(board.band).toContainText('Por aclarar');
   await expect(board.row('PAC-902')).toHaveCount(0);

@@ -1,12 +1,6 @@
 import type { AttemptResult } from '../contract.ts';
 import { parser } from '../domain/parse.ts';
-import type {
-  AssignmentState,
-  ClinicalEvent,
-  Minute,
-  RejectionReason,
-  Unresolved,
-} from '../domain/types.ts';
+import type { AssignmentState, ClinicalEvent, Episode, Minute } from '../domain/types.ts';
 
 /** Frases que leen las personas, en el tablero y en la bitácora. */
 
@@ -18,24 +12,35 @@ const MINUTES_PER_DAY = 1_440;
 export function timeText(at: Minute, reference: Minute): string {
   const [date = '', time = ''] = parser.formatTime(at).split('T');
   const isSameDay = Math.floor(at / MINUTES_PER_DAY) === Math.floor(reference / MINUTES_PER_DAY);
-  return isSameDay ? time : `${time} del ${date}`;
+  const [, month, day] = date.split('-');
+  return isSameDay ? time : `${time} del ${day}-${month}`;
 }
 
-export function rejectionText(reason: RejectionReason, patientId: string): string {
-  switch (reason) {
-    case 'no_arrival':
-      return `${patientId} no tiene una llegada registrada.`;
-    case 'no_triage':
-      return `${patientId} todavía no tiene triage.`;
-    case 'no_care_start':
-      return `${patientId} no tiene un inicio de atención.`;
-    case 'stage_already_recorded':
-      return `${patientId} ya pasó por esta etapa.`;
-    case 'episode_closed':
-      return `La última visita de ${patientId} ya se cerró. Falta una llegada nueva.`;
-    case 'outside_window':
-      return `La hora del evento de ${patientId} no corresponde a este turno.`;
+/** `{hecho}` en las frases: «No se registró el triage C2 de PAC-204». */
+export function factText(event: ClinicalEvent): string {
+  switch (event.kind) {
+    case 'arrival':
+      return 'la llegada';
+    case 'triage':
+      return `el triage C${event.category}`;
+    case 'care_start':
+      return `el paso a ${event.box}`;
+    case 'discharge':
+      return 'el alta';
+    case 'hospitalization':
+      return 'la hospitalización';
   }
+}
+
+/** Dónde está la persona ahora. Depende del momento, así que no se guarda. */
+export function whereText(patientId: string, visit: Episode | null, now: Minute): string {
+  if (!visit) return `No figura una llegada de ${patientId}.`;
+  const { stage, careStart, closedAt } = visit;
+  if (closedAt !== null) return `${patientId} ya salió a las ${timeText(closedAt, now)}.`;
+  if (careStart) {
+    return `${patientId} figura en atención en ${careStart.box} desde las ${timeText(careStart.at, now)}.`;
+  }
+  return stage === 'arrived' ? `${patientId} espera triage.` : `${patientId} está en la cola.`;
 }
 
 export function transitionText(event: ClinicalEvent): string {
@@ -57,37 +62,6 @@ export function overdueText(patientId: string, category: number, target: number)
   return target === 0
     ? `${patientId} sigue esperando en C${category}, que es de atención inmediata.`
     : `${patientId} superó los ${target} min de espera de C${category}.`;
-}
-
-/** `events` son los que explican el caso, en orden canónico; `current`, la situación vigente. */
-export function unresolvedText(
-  { patientId, cause, category, since }: Unresolved,
-  events: readonly ClinicalEvent[],
-  current: { readonly careStartedAt: Minute | null; readonly category: number | null },
-  now: Minute,
-): string {
-  const from = timeText(since, now);
-  const urgent = events.find((event) => event.kind === 'triage' && event.category === category);
-  const urgentAt = timeText(urgent?.at ?? since, now);
-  switch (cause) {
-    case 'duplicated_code':
-      return `No se registró otra llegada de ${patientId}, a las ${from}, con triage C${category}. Si es otra persona, regístrala con otro código y las mismas horas.`;
-    case 'uncounted_triage':
-      return `${patientId} ya llegó, pero no está en la cola: no se registró su triage C${category} de las ${urgentAt}. Regístralo otra vez.`;
-    case 'missing_arrival':
-      return events.some(({ kind }) => kind === 'arrival')
-        ? `${patientId} volvió a llegar a las ${from} y tiene triage C${category}, pero su visita anterior seguía abierta. Falta enviar su llegada con una hora posterior al cierre.`
-        : `${patientId} tiene triage C${category} de las ${from}, pero no su llegada.`;
-    case 'missing_close': {
-      const careStartedAt =
-        current.careStartedAt === null ? '' : ` desde las ${timeText(current.careStartedAt, now)}`;
-      return `${patientId} volvió a llegar a las ${from}, pero figura en atención${careStartedAt}. Falta el alta anterior.`;
-    }
-    case 'more_urgent_triage':
-      return `${patientId} está en la cola como C${current.category}, pero se rechazó un triage C${category} de las ${urgentAt}.`;
-    case 'outside_window':
-      return `${patientId} tiene un evento con hora ${from}, que no corresponde a este turno. Falta enviarlo de nuevo con la hora correcta y otro identificador.`;
-  }
 }
 
 export function assignmentText(state: AssignmentState, patientId: string, key: string): string {

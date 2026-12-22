@@ -230,7 +230,7 @@ describe('eventos atrasados', () => {
         desde: time('10:00'),
         eventos: ['L2', 'T2'],
         mensaje:
-          'P volvió a llegar a las 10:00, pero figura en atención desde las 07:30. Falta el alta anterior.',
+          'P volvió a llegar a las 10:00, con triage C2, pero figura en atención en BOX-1 desde las 07:30. Falta registrar su salida anterior.',
         visita: 'L1:0',
         hora_categoria: time('10:05'),
         origen: 'sistema',
@@ -255,7 +255,8 @@ describe('eventos atrasados', () => {
     expect(alerts(board(), 'por_aclarar')).toMatchObject([
       {
         nivel: 1,
-        mensaje: 'P está en la cola como C5, pero se rechazó un triage C2 de las 08:10.',
+        mensaje:
+          'P sigue como C5: el triage C2 de las 08:10 no cambió nada. Ve a verla: si empeoró, elige un box; si es otra persona, registra su llegada con otro código.',
       },
     ]);
   });
@@ -264,7 +265,11 @@ describe('eventos atrasados', () => {
     const { send, board } = emptyTurn();
     send(triage('T', '06:30', 3));
     expect(alerts(board(), 'por_aclarar')).toMatchObject([
-      { nivel: 2, mensaje: 'P tiene triage C3 de las 06:30, pero no su llegada.' },
+      {
+        nivel: 2,
+        mensaje:
+          'P tiene triage C3 de las 06:30 y falta su llegada. Regístrala con hora 06:30 o anterior; si es posterior, hay que repetir el triage.',
+      },
     ]);
   });
 

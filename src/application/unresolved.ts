@@ -1,0 +1,103 @@
+import type { UnresolvedRow } from '../contract.ts';
+import { engine } from '../domain/engine.ts';
+import { parser } from '../domain/parse.ts';
+import type { ClinicalEvent, UnresolvedCause } from '../domain/types.ts';
+import { originOf } from './origin.ts';
+import { isReusedCode } from './refusals.ts';
+import { endOf, type TurnState } from './turn-state.ts';
+import { lostText, unresolvedText } from './unresolved-texts.ts';
+import { visitToken } from './visits.ts';
+
+const CAUSE_NAME: Readonly<Record<UnresolvedCause, UnresolvedRow['causa']>> = {
+  duplicated_code: 'codigo_repetido',
+  uncounted_triage: 'triage_sin_vigencia',
+  missing_arrival: 'falta_llegada',
+  missing_close: 'falta_cierre',
+  more_urgent_triage: 'triage_mas_urgente',
+  outside_window: 'fuera_de_ventana',
+};
+
+/** Para ordenar: quien no tiene triage va después de C5. */
+const NO_CATEGORY = 6;
+
+/** Una fila por persona, la más urgente: al resolverla aparece la otra, si había. */
+export function unresolvedRows(state: TurnState): UnresolvedRow[] {
+  const rows = [...rejectedRows(state), ...lostRows(state)].sort(
+    (a, b) => urgency(a) - urgency(b) || compare(a.desde, b.desde),
+  );
+  const seen = new Set<string>();
+  return rows.filter(({ paciente_id }) => {
+    const isFirst = !seen.has(paciente_id);
+    seen.add(paciente_id);
+    return isFirst;
+  });
+}
+
+const urgency = ({ categoria }: UnresolvedRow) => categoria ?? NO_CATEGORY;
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+function rejectedRows({ projection, turn }: TurnState): UnresolvedRow[] {
+  return engine.unresolved(projection).map((person) => {
+    const visit = engine.currentEpisode(projection, person.patientId);
+    const ids = new Set(person.eventIds);
+    const events = projection.events.filter(({ id }) => ids.has(id));
+    const decisive = events.find(
+      (event) => event.kind === 'triage' && event.category === person.category,
+    );
+    return {
+      paciente_id: person.patientId,
+      causa: CAUSE_NAME[person.cause],
+      categoria: person.category,
+      desde: parser.formatTime(person.since),
+      eventos: [...person.eventIds],
+      mensaje: unresolvedText(person, { events, visit, end: endOf(turn), now: turn.clock }),
+      visita: visit && visitToken(visit),
+      hora_categoria: decisive ? parser.formatTime(decisive.at) : null,
+      origen: originOf((decisive ?? events[0])?.id ?? ''),
+    };
+  });
+}
+
+/**
+ * Eventos que no se guardaron porque su código ya era de otra persona o de otro hecho. Salen cuando
+ * esa persona tiene un registro aceptado del mismo tipo, de esa hora o posterior.
+ */
+function lostRows({ projection, receipts, turn }: TurnState): UnresolvedRow[] {
+  const conflicts = receipts.filter(({ receipt }) => receipt.conflicto);
+  if (conflicts.length === 0) return [];
+  const known = new Map(projection.events.map((event) => [event.id, event]));
+  const subject = ({ kind, patientId }: ClinicalEvent) => `${kind}:${patientId}`;
+  // En orden de hora: queda la última de cada persona y tipo.
+  const latest = new Map(
+    projection.events
+      .filter(({ id }) => !projection.rejections.has(id))
+      .map((event) => [subject(event), event.at]),
+  );
+  const wasRecorded = (event: ClinicalEvent) =>
+    (latest.get(subject(event)) ?? -Infinity) >= event.at;
+  const lost = conflicts
+    .map(({ event }) => event)
+    .filter((event) => isReusedCode(event, known.get(event.id)) && !wasRecorded(event));
+
+  return [...Map.groupBy(lost, ({ patientId }) => patientId)].map(([patientId, events]) => {
+    const oldest = events.reduce((a, b) => (b.at < a.at ? b : a));
+    const triage = events
+      .filter((event) => event.kind === 'triage')
+      .reduce<(ClinicalEvent & { kind: 'triage' }) | null>(
+        (a, b) => (a === null || b.category < a.category ? b : a),
+        null,
+      );
+    const visit = engine.currentEpisode(projection, patientId);
+    return {
+      paciente_id: patientId,
+      causa: 'evento_no_registrado',
+      categoria: triage?.category ?? null,
+      desde: parser.formatTime(oldest.at),
+      eventos: [...new Set(events.map(({ id }) => id))],
+      mensaje: lostText(triage ?? oldest, visit, turn.clock),
+      visita: visit && visitToken(visit),
+      hora_categoria: triage && parser.formatTime(triage.at),
+      origen: 'sistema',
+    };
+  });
+}

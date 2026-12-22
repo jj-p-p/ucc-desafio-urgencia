@@ -7,33 +7,22 @@ import type {
   ClockView,
   QueueRow,
   SimulatorView,
-  UnresolvedRow,
   UntriagedRow,
 } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
 import { RULES } from '../domain/rules.ts';
-import type { Minute, UnresolvedCause } from '../domain/types.ts';
+import type { Minute } from '../domain/types.ts';
 import { alertsOf } from './alerts.ts';
 import { isOpen, pendingSince, visitOf } from './assignments.ts';
 import { BACKGROUND } from './limits.ts';
-import { originOf } from './origin.ts';
 import type { AssignmentRecord } from './ports.ts';
-import { unresolvedText } from './texts.ts';
 import { endOf, isRunning, type TurnState } from './turn-state.ts';
+import { unresolvedRows } from './unresolved.ts';
 import { assignmentView, recentEventView } from './views.ts';
 import { visitToken } from './visits.ts';
 
 const RECENT_EVENTS = 50;
-
-const CAUSE_NAME: Readonly<Record<UnresolvedCause, UnresolvedRow['causa']>> = {
-  duplicated_code: 'codigo_repetido',
-  uncounted_triage: 'triage_sin_vigencia',
-  missing_arrival: 'falta_llegada',
-  missing_close: 'falta_cierre',
-  more_urgent_triage: 'triage_mas_urgente',
-  outside_window: 'fuera_de_ventana',
-};
 
 /** Todo lo que se deduce del estado. Lo demás depende de quién mira y de cuándo. */
 export type BoardContent = Omit<Board, 'arranque' | 'version' | 'turno'>;
@@ -127,32 +116,6 @@ function untriagedRows(state: TurnState): UntriagedRow[] {
       visita: visitToken(visit),
       evento_anulable: null,
     }));
-}
-
-function unresolvedRows({ projection, turn }: TurnState): UnresolvedRow[] {
-  return engine.unresolved(projection).map((person) => {
-    const episode = engine.currentEpisode(projection, person.patientId);
-    const ids = new Set(person.eventIds);
-    const current = {
-      careStartedAt: episode?.careStart?.at ?? null,
-      category: episode?.triage?.category ?? null,
-    };
-    const events = projection.events.filter(({ id }) => ids.has(id));
-    const decisive = events.find(
-      (event) => event.kind === 'triage' && event.category === person.category,
-    );
-    return {
-      paciente_id: person.patientId,
-      causa: CAUSE_NAME[person.cause],
-      categoria: person.category,
-      desde: parser.formatTime(person.since),
-      eventos: [...person.eventIds],
-      mensaje: unresolvedText(person, events, current, turn.clock),
-      visita: episode ? visitToken(episode) : null,
-      hora_categoria: decisive ? parser.formatTime(decisive.at) : null,
-      origen: originOf((decisive ?? events[0])?.id ?? ''),
-    };
-  });
 }
 
 function summaryOf(
