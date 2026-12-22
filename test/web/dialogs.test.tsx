@@ -3,10 +3,10 @@ import type { Board } from '../../src/contract.ts';
 import { DemoBar } from '../../web/src/components/Demo.tsx';
 import { DemoTools } from '../../web/src/components/DemoTools.tsx';
 import { AnyDialog } from '../../web/src/dialogs/Dialogs.tsx';
-
+import { createApi } from '../../web/src/lib/api.ts';
 import type { DialogRequest } from '../../web/src/turn.ts';
-
-import { elements, text } from './html.ts';
+import { WaitingRoom } from '../../web/src/views/WaitingRoom.tsx';
+import { elements, html, text } from './html.ts';
 import { assignment, board, boxes, careRow, queueRow, untriagedRow } from './sample.ts';
 import { inTurn } from './turn.tsx';
 
@@ -192,4 +192,11 @@ describe('demonstration', () => {
     }
     expect(shown).toContain('Semilla 7.');
   });
+});
+
+test('the waiting room asks to come closer to staff until it knows something', () => {
+  const api = createApi(async () => Response.error());
+  const shown = text(html(<WaitingRoom api={api} code="llamados-1" />));
+  expect(shown).toContain('Se atiende por gravedad, no por llegada.');
+  expect(shown).not.toMatch(/PAC-|C1|triage/);
 });

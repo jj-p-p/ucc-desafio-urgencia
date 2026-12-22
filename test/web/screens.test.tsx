@@ -8,16 +8,19 @@ import { MoveDialog } from '../../web/src/dialogs/MoveDialog.tsx';
 import { PersonDetail } from '../../web/src/dialogs/PersonDialog.tsx';
 
 import { BoxesView } from '../../web/src/views/BoxesView.tsx';
-
+import { HistoryView, MetricsTables } from '../../web/src/views/HistoryView.tsx';
 import { QueueView } from '../../web/src/views/QueueView.tsx';
-
+import { StaffScreen } from '../../web/src/views/StaffScreen.tsx';
+import { StartScreen } from '../../web/src/views/StartScreen.tsx';
 import { TriageView } from '../../web/src/views/TriageView.tsx';
-import { elements, text } from './html.ts';
+import { elements, html, text } from './html.ts';
 import {
+  alert,
   assignment,
   board,
   boxes,
   careRow,
+  metrics,
   patient,
   queueRow,
   unresolvedRow,
@@ -26,6 +29,7 @@ import {
 
 import { inTurn } from './turn.tsx';
 
+const nothing = () => {};
 const { reloj, turno } = board();
 const RUNNING = { ...reloj, estado: 'en_marcha', velocidad: 'real' } as const;
 const ENDED = { ...RUNNING, hora: reloj.fin };
@@ -57,6 +61,9 @@ const VIEWS: [string, ReactElement][] = [
   ['Cola', <QueueView key="cola" />],
   ['Triage', <TriageView key="triage" />],
   ['Boxes', <BoxesView key="boxes" />],
+  ['Relevo', <HistoryView key="relevo" section="relevo" />],
+  ['Avisos', <HistoryView key="avisos" section="avisos" />],
+  ['Personal', <StaffScreen key="personal" />],
 ];
 
 const buttons = (markup: string) => elements(markup, 'button');
@@ -67,6 +74,39 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('start', () => {
+  const start = (props: Partial<Parameters<typeof StartScreen>[0]> = {}) =>
+    html(
+      <StartScreen
+        expired={false}
+        arrived={false}
+        onCreate={async () => {}}
+        onBack={undefined}
+        {...props}
+      />,
+    );
+
+  test('offers its three ways and says that the data is made up', () => {
+    const shown = text(start());
+    expect(shown).toContain('Ver la jornada de ejemplo');
+    expect(shown).toContain('Probar un turno simulado');
+    expect(shown).toContain('Abrir un turno sin datos');
+    expect(shown).toContain('Prototipo con datos ficticios');
+    expect(shown).not.toContain('Volver al turno abierto');
+    expect(elements(start(), 'h2').map(text)).toEqual([
+      'Jornada de ejemplo',
+      'Turno simulado',
+      'Turno sin datos',
+      'Qué vas a ver',
+    ]);
+  });
+
+  test('says when the turn is gone, and lets go back to one that is open', () => {
+    expect(text(start({ expired: true }))).toContain('No encontramos el turno');
+    expect(text(start({ onBack: nothing }))).toContain('Volver al turno abierto');
+  });
 });
 
 describe('frame', () => {
@@ -255,6 +295,25 @@ test('once ended, a fact with its hour is offered once: in the rows of Boxes, in
   };
   expect(inCard(<QueueView />)).toBe(3);
   expect(inCard(<BoxesView />)).toBe(2);
+});
+
+describe('history', () => {
+  test('counts the standing notices and tells apart the ones that are over', () => {
+    const alertas = [
+      alert({ alerta_id: 'a', mensaje: 'PAC-1 superó su objetivo.' }),
+      alert({ alerta_id: 'b', mensaje: 'PAC-2 superó su objetivo.', vigente: false }),
+    ];
+    const shown = text(inTurn(<HistoryView section="avisos" />, { reloj: RUNNING, alertas }));
+    expect(shown).toContain('1 vigente');
+    expect(shown).toContain('PAC-1 superó su objetivo.');
+  });
+
+  test('without anybody seen, a median is not a misleading zero', () => {
+    const shown = text(html(<MetricsTables metrics={metrics()} />));
+    expect(shown).toContain('Sin datos');
+    expect(shown).toContain('42 min');
+    expect(shown).toContain('97 min');
+  });
 });
 
 describe('panel of a person', () => {

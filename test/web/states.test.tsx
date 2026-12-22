@@ -10,9 +10,9 @@ import { spokenNews } from '../../web/src/lib/news.ts';
 import { noticeKeys } from '../../web/src/lib/session.ts';
 import type { Turn } from '../../web/src/turn.ts';
 import { BoxesView } from '../../web/src/views/BoxesView.tsx';
-
+import { HistoryView } from '../../web/src/views/HistoryView.tsx';
 import { QueueView } from '../../web/src/views/QueueView.tsx';
-
+import { StaffScreen } from '../../web/src/views/StaffScreen.tsx';
 import { TriageView } from '../../web/src/views/TriageView.tsx';
 import { elements, text } from './html.ts';
 import {
@@ -186,6 +186,10 @@ const SCREENS: [string, ReactElement][] = [
   ['cola', <QueueView key="cola" />],
   ['triage', <TriageView key="triage" />],
   ['boxes', <BoxesView key="boxes" />],
+  ...(['relevo', 'avisos', 'recibido', 'cambios', 'metricas', 'corte'] as const).map(
+    (section): [string, ReactElement] => [section, <HistoryView key={section} section={section} />],
+  ),
+  ['personal', <StaffScreen key="personal" />],
   ...['PAC-10', 'PAC-12', 'PAC-13', 'PAC-203', 'PAC-300', 'PAC-41', 'PAC-999'].flatMap((paciente) =>
     (
       ['persona', 'pasar', 'triage', 'categoria', 'corregir', 'salida', 'otra_persona'] as const
