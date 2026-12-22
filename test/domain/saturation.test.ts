@@ -57,6 +57,22 @@ describe('quién cuenta', () => {
     const later = [arrival('L-R', '07:00', 'R'), triage('T-R', '10:01', 3, 'R')];
     expect(alerts(project(...inC3(4, '08:00'), ...later))).toEqual([]);
   });
+
+  test('cuenta a quien escaló aunque el límite no sea un minuto entero', () => {
+    // El límite de C4 queda en 240,48 minutos: se supera a los 241, a las 12:01.
+    const rules: Rules = { ...RULES, escalationFactor: 2.004 };
+    const events = [
+      arrival('L-Q', '07:00', 'Q'),
+      triage('T-Q', '08:00', 4, 'Q'),
+      ...inC3(4, '12:00'),
+      arrival('X', '12:01', 'X'),
+    ];
+    const projection = engine.project(rules, WINDOW, events);
+    expect(alerts(projection)).toEqual(['12:01 5']);
+    expect(engine.queueAt(projection, at('12:01')).find((e) => e.patientId === 'Q')).toMatchObject({
+      escalation: { crossedAt: at('12:01') },
+    });
+  });
 });
 
 describe('salir de la cola antes o después de escalar', () => {

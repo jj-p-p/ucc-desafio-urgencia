@@ -22,7 +22,7 @@ export function escalationOf(rules: Rules, episode: Episode, at: Minute): Escala
   return {
     from: triage.category,
     to: (triage.category - 1) as Category,
-    crossedAt: triage.at + limit + 1,
+    crossedAt: triage.at + Math.floor(limit) + 1,
   };
 }
 
