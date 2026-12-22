@@ -9,7 +9,11 @@ import type { Health } from '../../web/src/lib/health.ts';
 import { spokenNews } from '../../web/src/lib/news.ts';
 import { noticeKeys } from '../../web/src/lib/session.ts';
 import type { Turn } from '../../web/src/turn.ts';
+import { BoxesView } from '../../web/src/views/BoxesView.tsx';
 
+import { QueueView } from '../../web/src/views/QueueView.tsx';
+
+import { TriageView } from '../../web/src/views/TriageView.tsx';
 import { elements, text } from './html.ts';
 import {
   alert,
@@ -179,6 +183,9 @@ const SCREENS: [string, ReactElement][] = [
     </>,
   ],
   ['demo', <DemoBar key="demo" />],
+  ['cola', <QueueView key="cola" />],
+  ['triage', <TriageView key="triage" />],
+  ['boxes', <BoxesView key="boxes" />],
   ...['PAC-10', 'PAC-12', 'PAC-13', 'PAC-203', 'PAC-300', 'PAC-41', 'PAC-999'].flatMap((paciente) =>
     (
       ['persona', 'pasar', 'triage', 'categoria', 'corregir', 'salida', 'otra_persona'] as const

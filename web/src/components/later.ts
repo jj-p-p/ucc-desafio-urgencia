@@ -52,4 +52,6 @@ const later = <Name extends keyof More>(name: Name) =>
   };
 
 export const AnyDialog = later('AnyDialog');
+export const BoxesView = later('BoxesView');
 export const DemoTools = later('DemoTools');
+export const TriageView = later('TriageView');

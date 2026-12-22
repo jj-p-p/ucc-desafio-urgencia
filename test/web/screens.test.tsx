@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Board } from '../../src/contract.ts';
 
@@ -6,6 +7,11 @@ import { Strip } from '../../web/src/components/Strip.tsx';
 import { MoveDialog } from '../../web/src/dialogs/MoveDialog.tsx';
 import { PersonDetail } from '../../web/src/dialogs/PersonDialog.tsx';
 
+import { BoxesView } from '../../web/src/views/BoxesView.tsx';
+
+import { QueueView } from '../../web/src/views/QueueView.tsx';
+
+import { TriageView } from '../../web/src/views/TriageView.tsx';
 import { elements, text } from './html.ts';
 import {
   assignment,
@@ -20,7 +26,7 @@ import {
 
 import { inTurn } from './turn.tsx';
 
-const { reloj } = board();
+const { reloj, turno } = board();
 const RUNNING = { ...reloj, estado: 'en_marcha', velocidad: 'real' } as const;
 const ENDED = { ...RUNNING, hora: reloj.fin };
 const holding = (box: string) => assignment({ estado: 'asignado', box, clave: `k-${box}` });
@@ -46,6 +52,12 @@ const BUSY: Partial<Board> = {
     'BOX-6': { sin_uso: [{ paciente_id: 'PAC-90', clave: 'k' }] },
   }),
 };
+
+const VIEWS: [string, ReactElement][] = [
+  ['Cola', <QueueView key="cola" />],
+  ['Triage', <TriageView key="triage" />],
+  ['Boxes', <BoxesView key="boxes" />],
+];
 
 const buttons = (markup: string) => elements(markup, 'button');
 const names = (markup: string) => buttons(markup).map(text);
@@ -88,7 +100,131 @@ describe('frame', () => {
   });
 });
 
+describe('queue', () => {
+  test('keeps the order of the service, even if it looks wrong', () => {
+    const cola = ['PAC-9', 'PAC-1', 'PAC-5'].map((paciente_id, index) =>
+      queueRow({ paciente_id, posicion: index + 1, espera_min: index * 7 }),
+    );
+    const [body = ''] = elements(inTurn(<QueueView />, { reloj: RUNNING, cola }), 'table');
+    const rows = [...body.matchAll(/data-row="([^"]+)"/g)].map(([, code]) => code);
+    expect(rows).toEqual(['PAC-9', 'PAC-1', 'PAC-5']);
+  });
+
+  test('is a table: every row has its header, and every button says for whom it is', () => {
+    const [table = ''] = elements(inTurn(<QueueView />, BUSY), 'table');
+    expect(table.match(/scope="col"/g)?.length).toBeGreaterThan(4);
+    expect(table.match(/scope="row"/g)).toHaveLength(3);
+    for (const button of buttons(table)) {
+      expect(`${text(button)} ${button.match(/aria-label="([^"]*)"/)?.[1] ?? ''}`).toMatch(
+        /PAC-\d/,
+      );
+    }
+  });
+
+  test('tells the wait and the excess of whoever is over the goal, in words', () => {
+    const [table = ''] = elements(inTurn(<QueueView />, BUSY), 'table');
+    expect(text(table)).toMatch(/41 min Excedida por \+ ?31 min/);
+  });
+
+  test('has a single filled button', () => {
+    const markup = inTurn(<QueueView />, BUSY);
+    const filled = buttons(markup).filter((button) => /class="[^"]*\bprimary\b/.test(button));
+    expect(filled.map(text)).toEqual(['Pasar a BOX-3']);
+  });
+
+  test('offers to call only when the service can: without a code for the wall, it cannot', () => {
+    const calls = (codigo_llamados: string) =>
+      names(inTurn(<QueueView />, { ...BUSY, turno: { ...turno, codigo_llamados } }));
+    expect(calls('llamados-1').filter((name) => name.startsWith('Llamar'))).not.toEqual([]);
+    expect(calls('').filter((name) => name.startsWith('Llamar'))).toEqual([]);
+  });
+
+  test('nobody within the goal is a fact of the data shown, also in pause', () => {
+    const paused = { ...BUSY, reloj: { ...RUNNING, estado: 'en_pausa' } } as const;
+    expect(text(inTurn(<QueueView />, paused))).toContain('Próxima en excederse Nadie en plazo');
+  });
+
+  test('empty, it says that only if the board is up to date', () => {
+    const claims = /Nadie en la cola\.|Nadie en la cola /;
+    expect(text(inTurn(<QueueView />, { reloj: RUNNING }))).toMatch(claims);
+    const stale = text(inTurn(<QueueView />, { reloj: RUNNING }, { health: 'sin_datos' }));
+    expect(stale).toContain('Datos de las 07:05. Sin conexión.');
+    expect(stale).not.toMatch(/Nadie en la cola\.(?! Datos)/);
+  });
+});
+
+/** Phrases that claim something is fine now. */
+const CLAIMS = [
+  'Sin avisos urgentes',
+  'Nadie figura aquí.',
+  'Nadie espera triage.',
+  'Nada por aclarar.',
+  'Nada pendiente.',
+  'No hay avisos vigentes.',
+  'Nadie en la cola.',
+];
+
+describe.each(VIEWS)('%s', (_, view) => {
+  test.each(['sin_datos', 'en_pausa', 'no_avanza', 'fin_de_jornada'] as const)(
+    'with the board %s, no claim goes without the hour of its data',
+    (health) => {
+      const shown = text(
+        inTurn(view, { reloj: { ...RUNNING, hora: '2026-12-16T09:41' } }, { health }),
+      );
+      for (const claim of CLAIMS) {
+        const at = shown.indexOf(claim);
+        if (at >= 0) expect(shown.slice(at)).toMatch(new RegExp(`^${claim} Datos de las 09:41`));
+      }
+    },
+  );
+
+  test('an ended turn has no button for what happens now', () => {
+    const shown = names(inTurn(view, { ...BUSY, reloj: ENDED })).join('|');
+    expect(shown).not.toMatch(
+      /Pasar a|Pedir box|Reintentar|Llamar|Registrar (triage|llegada|salida)\b/,
+    );
+  });
+
+  test('without connection, no order can be sent', () => {
+    const markup = inTurn(view, BUSY, { health: 'sin_datos' });
+    const orders = buttons(markup).filter((button) =>
+      /^(Pasar a|Pedir box|Reintentar|Registrar|Llamar|Marcar)/.test(text(button)),
+    );
+    for (const button of orders) expect(button).toContain('aria-disabled="true"');
+  });
+});
+
+describe('triage', () => {
+  test('whoever is urgent and unclear goes first, with what to do', () => {
+    const other = unresolvedRow({
+      paciente_id: 'PAC-302',
+      categoria: 4,
+      mensaje: 'PAC-302 tiene un triage C4 sin su llegada.',
+    });
+    const por_aclarar = [other, unresolvedRow()];
+    const shown = text(inTurn(<TriageView />, { ...BUSY, por_aclarar }));
+    expect(shown.indexOf('PAC-301')).toBeLessThan(shown.indexOf('PAC-302'));
+    expect(shown).toContain('PAC-301 tiene un triage C2 sin su llegada.');
+    expect(shown).toContain('Registrar su llegada de las 06:40');
+  });
+
+  test('a turn that takes no more arrivals does not offer them', () => {
+    const full = { ...turno, registros: { estado: 'sin_llegadas', quedan: 0 } } as const;
+    const markup = inTurn(<TriageView />, { ...BUSY, turno: full });
+    expect(text(markup)).toContain('Este turno ya no puede guardar más llegadas.');
+    expect(names(markup)).not.toContain('Registrar llegada');
+    expect(names(markup).join('|')).toContain('Registrar triage');
+  });
+});
+
 describe('boxes', () => {
+  test('shows the eight, and none of them is ever called free', () => {
+    const shown = text(inTurn(<BoxesView />, BUSY));
+    for (let number = 1; number <= 8; number += 1) expect(shown).toContain(`BOX-${number}`);
+    expect(shown).toContain('Nadie figura aquí.');
+    expect(shown).not.toMatch(/\blibres?\b|disponibles?\b/i);
+  });
+
   test('eight busy boxes still let somebody in, and say who is there', () => {
     const full = boxes(
       Object.fromEntries(
@@ -109,6 +245,16 @@ describe('boxes', () => {
     expect(text(shown)).not.toMatch(/\blibres?\b/i);
     expect(elements(shown, 'button').map(text)).toContain('Elige un box');
   });
+});
+
+test('once ended, a fact with its hour is offered once: in the rows of Boxes, in the card elsewhere', () => {
+  const ended = { ...BUSY, reloj: ENDED };
+  const inCard = (view: ReactElement) => {
+    const card = inTurn(view, ended).match(/class="now ended.*?<\/section>/s)?.[0] ?? '';
+    return names(card).length;
+  };
+  expect(inCard(<QueueView />)).toBe(3);
+  expect(inCard(<BoxesView />)).toBe(2);
 });
 
 describe('panel of a person', () => {
