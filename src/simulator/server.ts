@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { drawAttempt } from './draws.ts';
 import { openSimulatorStore, type SimulatorStore } from './store.ts';
-import type { BoxUse, RunningSimulator, SimulatorOptions, StateBody } from './types.ts';
+import type { RunningSimulator, SimulatorOptions, StateBody } from './types.ts';
 
 const MAIN_SPACE = 'principal';
 const MAX_BODY_BYTES = 16_384;
@@ -33,7 +33,6 @@ export function receiveAssign(
     readonly id: string;
     readonly seed: number;
     readonly down: boolean;
-    readonly use?: BoxUse;
   },
   { patientId, key }: AssignRequest,
 ): { readonly reply: Reply; readonly latencyMs: number } {
@@ -45,7 +44,7 @@ export function receiveAssign(
   if (space.down || fails) {
     return { reply: failure(503, 'Sistema de camas no disponible.'), latencyMs };
   }
-  const box = store.reserve(space.id, key, space.use);
+  const box = store.reserve(space.id, key);
   return { reply: { status: 200, body: { paciente_id: patientId, box } }, latencyMs };
 }
 
@@ -92,7 +91,6 @@ export async function startSimulator(options: SimulatorOptions): Promise<Running
   store.createSpace(MAIN_SPACE, options.seed);
   // No se guarda: tras un reinicio, quien provocó la caída la vuelve a indicar.
   const down = new Set<string>();
-  const boxUse = new Map<string, BoxUse>();
   const waiting = new Set<NodeJS.Timeout>();
 
   function sendAfter(ms: number, response: ServerResponse, reply: Reply): void {
@@ -143,8 +141,7 @@ export async function startSimulator(options: SimulatorOptions): Promise<Running
       send(response, failure(404, 'No existe.'));
       return;
     }
-    const use = boxUse.get(route.space);
-    const space = { id: route.space, seed, down: down.has(route.space), ...(use && { use }) };
+    const space = { id: route.space, seed, down: down.has(route.space) };
     const { reply, latencyMs } = receiveAssign(store, space, assign);
     sendAfter(latencyMs, response, reply);
   }
@@ -181,7 +178,6 @@ export async function startSimulator(options: SimulatorOptions): Promise<Running
     removeSpace(id) {
       store.removeSpace(id);
       down.delete(id);
-      boxUse.delete(id);
     },
     setDown(id, isDown) {
       if (store.seedOf(id) === null) throw new Error('El espacio no existe.');
@@ -189,8 +185,9 @@ export async function startSimulator(options: SimulatorOptions): Promise<Running
       else down.delete(id);
     },
     isDown: (id) => down.has(id),
-    setBoxUse(id, use) {
-      boxUse.set(id, use);
+    lastHeard: (id) => (down.has(id) ? null : store.lastHeard(id)),
+    hear(id, movements) {
+      if (!down.has(id)) store.hear(id, movements);
     },
     close() {
       closing ??= shutDown();

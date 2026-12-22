@@ -5,6 +5,7 @@ import { expect, onTestFinished, test } from 'vitest';
 import { createApplication } from '../../src/application/application.ts';
 import type { Store } from '../../src/application/ports.ts';
 import { createBedGateway } from '../../src/bed-gateway.ts';
+import { sharePatientMovements } from '../../src/patient-movements.ts';
 import { openStore } from '../../src/persistence/store.ts';
 import { startSimulator } from '../../src/simulator/server.ts';
 import { assignments, until } from '../simulator/support.ts';
@@ -29,8 +30,9 @@ async function realService(store: Store, database: string, now = 0) {
     host: '127.0.0.1',
     port: 0,
   });
+  const movements = sharePatientMovements({ store, simulator, log: () => {} });
   const app = createApplication({
-    store,
+    store: movements.store,
     timers,
     wallClock: () => new Date(Date.UTC(2026, 11, 22, 14) + now + timers.now()),
     bootId: `arranque-${now}`,
@@ -38,7 +40,7 @@ async function realService(store: Store, database: string, now = 0) {
     newSeed: () => 7,
     newEventId: () => 'orden',
     officialEvents: [],
-    beds: createBedGateway({ simulator, timers, random: () => 0, timeScale: 1 }),
+    beds: createBedGateway({ simulator, movements, timers, random: () => 0, timeScale: 1 }),
     log: () => {},
   });
   return { app, timers, simulator };

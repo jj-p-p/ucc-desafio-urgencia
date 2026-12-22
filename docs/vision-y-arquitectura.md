@@ -61,18 +61,37 @@ En una urgencia hay que responder en todo momento dos preguntas: quién sigue y 
                             |                         propio archivo)
 ```
 
+### Quién le dice qué a quién
+
+```
+              eventos de pacientes (llegó, pasó a un box, salió)
+                 |                                  |
+                 v                                  v
+  +-----------------------------+    +------------------------------+
+  | cola y tablero              |    | sistema de camas             |
+  | quién sigue, a quién se le  |    | quién está en cada box, qué  |
+  | pasó el tiempo              |    | reservas siguen vigentes     |
+  +-----------------------------+    +------------------------------+
+         |  pide un box para una persona (POST /asignar)  |
+         +----------------------------------------------->|
+         |<-----------------------------------------------+
+         |                  indica cuál                   |
+```
+
+La cola pide y el sistema de camas indica. La cola nunca le informa qué box está ocupado: los eventos les llegan a los dos por separado, y cada uno lleva su cuenta en su propio archivo. Con el servicio apagado, el sistema de camas sigue respondiendo y sabe quién está en cada box (`test/acceptance/bed-autonomy.test.ts`). En la demostración, `src/patient-movements.ts` le reparte los movimientos a partir de la bitácora; en un hospital vendrían del sistema de admisión ([ADR-0006](decisiones/ADR-0006-reloj-y-simulador.md)).
+
 | Parte | Responsabilidad | No hace |
 |---|---|---|
 | `src/contract.ts` | Tipos del API HTTP | Lógica |
 | `src/domain` | Etapas, cola, tiempos excedidos, escalamiento, «Por aclarar», saturación y máquina de asignación | Leer relojes, red o disco |
 | `src/beds` | Una ronda de intentos contra el sistema de camas | Decidir a quién se le pide box |
-| `src/simulator` | Cumplir el contrato del sistema de camas, con semilla | Conocer la cola |
+| `src/simulator` | Cumplir el contrato del sistema de camas, con semilla. Llevar quién está en cada box y sus reservas | Conocer la cola |
 | `src/application` | Coordinar, guardar y publicar | Conocer HTTP o SQL |
 | `src/persistence` | Diario y bitácora en SQLite | Reglas clínicas |
 | `src/http` | Traducir HTTP, aplicar límites, servir la web | Reglas clínicas |
 | `web` | Mostrar y enviar órdenes | Recalcular reglas u ordenar la cola |
 
-Las fronteras están en `src/application/ports.ts` y en los `types.ts` del dominio, el conector y el simulador. Biome rechaza los imports que las cruzan en todas las carpetas de la tabla. Solo tres archivos sueltos de `src/` conocen varias partes, porque las unen: `bed-gateway.ts` (conector y simulador), `service.ts` (arma el servicio) y `main.ts` (lo arranca).
+Las fronteras están en `src/application/ports.ts` y en los `types.ts` del dominio, el conector y el simulador. Biome rechaza los imports que las cruzan en todas las carpetas de la tabla. Solo cuatro archivos sueltos de `src/` conocen varias partes, porque las unen: `bed-gateway.ts` (conector y simulador), `patient-movements.ts` (diario y simulador), `service.ts` (arma el servicio) y `main.ts` (lo arranca).
 
 ## Modelo de estados
 

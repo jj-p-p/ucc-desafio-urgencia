@@ -2,7 +2,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { openSimulatorStore } from '../../src/simulator/store.ts';
+import { openSimulatorStore, type SimulatorStore } from '../../src/simulator/store.ts';
+import type { Movement } from '../../src/simulator/types.ts';
 import { temporaryDirectory } from './support.ts';
 
 function memoryStore() {
@@ -35,24 +36,120 @@ test('reservar otra vez la misma clave devuelve el mismo box y no gasta un turno
   ]);
 });
 
-test('una clave conserva su box aunque después cambie lo que pasa en ellos, también al reabrir', () => {
+const entered = (sequence: number, patientId: string, box: string, at = sequence): Movement => ({
+  kind: 'entered',
+  sequence,
+  id: `I-${patientId}`,
+  patientId,
+  box,
+  at,
+});
+const left = (sequence: number, patientId: string, at = sequence): Movement => ({
+  kind: 'left',
+  sequence,
+  id: `A-${patientId}`,
+  patientId,
+  at,
+});
+const annulled = (sequence: number, id: string): Movement => ({ kind: 'annulled', sequence, id });
+
+const reserveFor = (store: SimulatorStore, patientId: string) => {
+  store.registerAttempt('a', `clave-${patientId}`, patientId);
+  return store.reserve('a', `clave-${patientId}`);
+};
+
+test('una clave conserva su box aunque después alguien ingrese ahí, también al reabrir', () => {
   const path = join(temporaryDirectory(), 'camas.sqlite');
   const first = openSimulatorStore(path);
   first.createSpace('a', 1);
-  first.registerAttempt('a', 'x', 'PAC-1');
-  const use = { occupied: ['BOX-1'], released: [] };
-  expect(first.reserve('a', 'x', use)).toBe('BOX-2');
-  const nowBusy = { occupied: ['BOX-2', 'BOX-2'], released: ['x'] };
-  expect(first.reserve('a', 'x', nowBusy)).toBe('BOX-2');
+  first.hear('a', [entered(4, 'PAC-9', 'BOX-1')]);
+  expect(reserveFor(first, 'PAC-1')).toBe('BOX-2');
+  first.hear('a', [entered(5, 'PAC-8', 'BOX-2')]);
+  expect(reserveFor(first, 'PAC-1')).toBe('BOX-2');
   first.close();
 
   const second = openSimulatorStore(path);
   onTestFinished(() => second.close());
-  expect(second.reserve('a', 'x', nowBusy)).toBe('BOX-2');
-  expect(second.assignments('a')).toEqual([{ paciente_id: 'PAC-1', clave: 'x', box: 'BOX-2' }]);
+  expect(reserveFor(second, 'PAC-1')).toBe('BOX-2');
+  // Recuerda quién está en cada box y hasta dónde escuchó.
+  expect(second.occupants('a')).toEqual([
+    { patientId: 'PAC-9', box: 'BOX-1' },
+    { patientId: 'PAC-8', box: 'BOX-2' },
+  ]);
+  expect(second.lastHeard('a')).toBe(5);
+  expect(reserveFor(second, 'PAC-2')).toBe('BOX-3');
 });
 
-test('un archivo anterior, sin la columna del box, abre con las mismas asignaciones', () => {
+test('anular un ingreso devuelve a la persona a la espera, y su box la espera otra vez', () => {
+  const store = memoryStore();
+  for (const name of ['PAC-1', 'PAC-2']) reserveFor(store, name);
+  store.hear('a', [
+    entered(1, 'PAC-1', 'BOX-7'),
+    ...[3, 4, 5, 6, 8].map((box, index) => entered(index + 2, `PAC-X${box}`, `BOX-${box}`)),
+  ]);
+  expect(store.occupants('a')).toHaveLength(6);
+  store.hear('a', [annulled(9, 'I-PAC-1')]);
+  // BOX-1 y BOX-2 esperan a su dueño: el único vacío y sin reserva es BOX-7.
+  expect(reserveFor(store, 'PAC-3')).toBe('BOX-7');
+});
+
+test('una salida o un ingreso a otro box dejan libre el que se había reservado', () => {
+  const store = memoryStore();
+  const names = Array.from({ length: 8 }, (_, index) => `PAC-${index + 1}`);
+  for (const name of names) reserveFor(store, name);
+  store.hear(
+    'a',
+    names.map((name, index) => entered(index + 1, name, `BOX-${index + 1}`)),
+  );
+  store.hear('a', [left(9, 'PAC-6')]);
+  expect(reserveFor(store, 'PAC-9')).toBe('BOX-6');
+});
+
+test('un movimiento repetido no hace nada, tampoco si después se anuló', () => {
+  const store = memoryStore();
+  const movements = [entered(1, 'PAC-1', 'BOX-1'), annulled(2, 'I-PAC-1')];
+  store.hear('a', movements);
+  store.hear('a', [entered(1, 'PAC-1', 'BOX-1')]);
+  store.hear('a', movements);
+  store.hear('a', []);
+  expect(store.occupants('a')).toEqual([]);
+  expect(store.lastHeard('a')).toBe(2);
+  // Anulado y vuelto a contar, vale otra vez.
+  store.hear('a', [entered(3, 'PAC-1', 'BOX-4')]);
+  expect(store.occupants('a')).toEqual([{ patientId: 'PAC-1', box: 'BOX-4' }]);
+});
+
+test('los movimientos se ordenan por su hora, aunque uno llegue atrasado', () => {
+  const store = memoryStore();
+  const first = { ...entered(1, 'PAC-1', 'BOX-1', 500), id: 'I-2' };
+  store.hear('a', [first]);
+  store.hear('a', [entered(2, 'PAC-1', 'BOX-3', 400), left(3, 'PAC-1', 450)]);
+  expect(store.occupants('a')).toEqual([{ patientId: 'PAC-1', box: 'BOX-1' }]);
+});
+
+test('si un movimiento no se puede guardar, no queda ninguno del grupo', () => {
+  const store = memoryStore();
+  const broken = { ...entered(2, 'PAC-2', 'BOX-2'), at: 1.5 };
+  expect(() => store.hear('a', [entered(1, 'PAC-1', 'BOX-1'), broken])).toThrow();
+  expect(store.occupants('a')).toEqual([]);
+  expect(store.lastHeard('a')).toBe(0);
+  store.hear('a', [entered(1, 'PAC-1', 'BOX-1')]);
+  expect(store.occupants('a')).toHaveLength(1);
+});
+
+test('cada espacio escucha lo suyo; uno eliminado o desconocido no guarda nada', () => {
+  const store = memoryStore();
+  store.createSpace('b', 1);
+  store.hear('a', [entered(1, 'PAC-1', 'BOX-1')]);
+  expect([store.occupants('b'), store.lastHeard('b')]).toEqual([[], 0]);
+  store.removeSpace('a');
+  expect(store.lastHeard('a')).toBeNull();
+  store.hear('a', [entered(1, 'PAC-1', 'BOX-1')]);
+  store.createSpace('a', 1);
+  expect([store.occupants('a'), store.lastHeard('a')]).toEqual([[], 0]);
+});
+
+test('un archivo anterior, sin el box ni los movimientos, abre con las mismas asignaciones', () => {
   const path = join(temporaryDirectory(), 'camas.sqlite');
   const old = new DatabaseSync(path);
   old.exec(`
@@ -81,6 +178,7 @@ test('un archivo anterior, sin la columna del box, abre con las mismas asignacio
     ['y', 'BOX-8'],
     ['z', 'BOX-1'],
   ]);
+  expect(store.lastHeard('a')).toBe(0);
   expect(store.registerAttempt('a', 'w', 'PAC-4')).toBe(3);
   expect(store.reserve('a', 'w')).toBe('BOX-2');
 });

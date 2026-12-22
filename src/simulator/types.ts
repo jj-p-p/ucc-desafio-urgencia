@@ -31,13 +31,25 @@ export interface Draw {
   readonly fails: boolean;
 }
 
-/** Lo que pasa en los boxes. En un hospital, el sistema de camas ya lo sabría. */
-export interface BoxUse {
-  /** Box de cada persona en atención. Un nombre se repite si lo comparten. */
-  readonly occupied: readonly string[];
-  /** Claves cuyo box ya no espera a nadie. */
-  readonly released: readonly string[];
-}
+/**
+ * Algo que le pasó a una persona. Es un hecho, no una instrucción: qué box queda vacío y qué reserva
+ * terminó lo deduce el sistema de camas. En un hospital los enviaría el sistema de admisión.
+ */
+export type Movement = {
+  /** Crece con cada movimiento del espacio. */
+  readonly sequence: number;
+  /** Un movimiento anulado se nombra con el mismo identificador. */
+  readonly id: string;
+} & (
+  | {
+      readonly kind: 'entered';
+      readonly patientId: string;
+      readonly box: string;
+      readonly at: number;
+    }
+  | { readonly kind: 'left'; readonly patientId: string; readonly at: number }
+  | { readonly kind: 'annulled' }
+);
 
 /** `startSimulator(options): Promise<RunningSimulator>` en src/simulator/server.ts. */
 export interface RunningSimulator {
@@ -54,9 +66,11 @@ export interface RunningSimulator {
   setDown(id: string, down: boolean): void;
   isDown(id: string): boolean;
   /**
-   * Vale para las claves que reserven desde ahora: las demás conservan su box. No sobrevive a un
-   * reinicio.
+   * Secuencia del último movimiento recibido, para saber desde dónde seguir. Null si no puede recibir:
+   * está caído o el espacio no existe.
    */
-  setBoxUse(id: string, use: BoxUse): void;
+  lastHeard(id: string): number | null;
+  /** Se guardan. Caído no recibe ninguno; repetir uno no hace nada. */
+  hear(id: string, movements: readonly Movement[]): void;
   close(): Promise<void>;
 }

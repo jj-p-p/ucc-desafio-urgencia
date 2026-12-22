@@ -149,7 +149,10 @@ test('dos solicitudes a la vez reciben boxes distintos, sin nadie adentro', asyn
   const simulator = await runSimulator();
   simulator.createSpace('a', SEED);
   simulator.createSpace('b', SEED);
-  simulator.setBoxUse('a', { occupied: ['BOX-1', 'BOX-3'], released: [] });
+  simulator.hear('a', [
+    { kind: 'entered', sequence: 1, id: 'I-1', patientId: 'PAC-1', box: 'BOX-1', at: 10 },
+    { kind: 'entered', sequence: 2, id: 'I-2', patientId: 'PAC-2', box: 'BOX-3', at: 10 },
+  ]);
   const [one, two] = [`${simulator.url}/espacios/a`, `${simulator.url}/espacios/b`];
   const key = keyWith(SEED, succeeds);
   const other = keyWith(SEED, (draw) => succeeds(draw) && draw.latencyMs > 5_000);
@@ -165,6 +168,28 @@ test('dos solicitudes a la vez reciben boxes distintos, sin nadie adentro', asyn
   simulator.removeSpace('a');
   simulator.createSpace('a', SEED);
   expect((await assignNow(one, key)).body).toMatchObject({ box: 'BOX-1' });
+});
+
+test('caído no recibe movimientos; al volver dice desde cuál seguir', async () => {
+  const simulator = await runSimulator();
+  simulator.createSpace('a', SEED);
+  expect(simulator.lastHeard('a')).toBe(0);
+  expect(simulator.lastHeard('otro')).toBeNull();
+  const entered = {
+    kind: 'entered' as const,
+    sequence: 7,
+    id: 'I',
+    patientId: 'P',
+    box: 'BOX-1',
+    at: 1,
+  };
+  simulator.setDown('a', true);
+  simulator.hear('a', [entered]);
+  expect(simulator.lastHeard('a')).toBeNull();
+  simulator.setDown('a', false);
+  expect(simulator.lastHeard('a')).toBe(0);
+  simulator.hear('a', [entered]);
+  expect(simulator.lastHeard('a')).toBe(7);
 });
 
 test('cada espacio es independiente y desaparece al eliminarlo', async () => {

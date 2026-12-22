@@ -2,7 +2,6 @@ import type { Board, Instant, RecordsView } from '../contract.ts';
 import type { ClinicalEvent } from '../domain/types.ts';
 import { type BedDesk, createBedDesk, type RoundCounter } from './bed-desk.ts';
 import { type BoardContent, boardOf } from './board.ts';
-import { boxUseOf } from './boxes.ts';
 import { pause } from './clock.ts';
 import { TurnDraft } from './draft.ts';
 import { ApplicationError } from './errors.ts';
@@ -94,7 +93,6 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
         version += 1;
         content = null;
         records = null;
-        beds.setBoxUse(state.turn.id, boxUseOf(state));
         pacer.sync();
         desk.sync();
         publish();
@@ -195,8 +193,6 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
     connector: beds.open(state.turn.id, state.turn.seed),
     rounds,
   });
-
-  beds.setBoxUse(state.turn.id, boxUseOf(state));
 
   function expiresAt(): Instant | null {
     if (listeners.size > 0) return null;

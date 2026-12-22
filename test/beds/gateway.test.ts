@@ -21,8 +21,25 @@ const TURN = 'turno-1';
 /** El conector usa un reloj manual; la latencia del simulador es real, y por eso breve o nula. */
 function open(simulator: RunningSimulator) {
   const timers = new FakeTimers();
-  const gateway = createBedGateway({ simulator, timers, random: () => 0, timeScale: 1 });
-  return { timers, gateway, ...recordingObserver(timers), signal: new AbortController().signal };
+  const delivered: string[] = [];
+  const movements = {
+    deliver: (turnId: string) => void delivered.push(turnId),
+    forget: (turnId: string) => void delivered.push(`sin ${turnId}`),
+  };
+  const gateway = createBedGateway({
+    simulator,
+    movements,
+    timers,
+    random: () => 0,
+    timeScale: 1,
+  });
+  return {
+    timers,
+    gateway,
+    delivered,
+    ...recordingObserver(timers),
+    signal: new AbortController().signal,
+  };
 }
 
 const spaceUrl = (simulator: RunningSimulator, turn = TURN) =>
@@ -115,6 +132,18 @@ test('la caída afecta solo a su turno', async () => {
 
   gateway.setDown('uno', false);
   expect(await one.lookup('x', signal)).toEqual({ kind: 'found', box: null });
+});
+
+test('al abrir un turno y al volver de una caída, el sistema de camas recibe lo que le falta', async () => {
+  const simulator = await runSimulator({ timeScale: 0 });
+  const { gateway, delivered } = open(simulator);
+  gateway.open(TURN, SEED);
+  gateway.open(TURN, SEED);
+  expect(delivered).toEqual([TURN]);
+  gateway.setDown(TURN, false);
+  expect(delivered).toEqual([TURN, TURN]);
+  gateway.close(TURN);
+  expect(delivered.at(-1)).toBe(`sin ${TURN}`);
 });
 
 test('cancelar una ronda la corta aunque el simulador siga trabajando', async () => {

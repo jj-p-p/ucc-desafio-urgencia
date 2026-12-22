@@ -1,7 +1,7 @@
 import { onTestFinished } from 'vitest';
 import { createApplication } from '../../src/application/application.ts';
 import { ApplicationError } from '../../src/application/errors.ts';
-import type { Application, BedGateway, BoxUse, Store } from '../../src/application/ports.ts';
+import type { Application, BedGateway, Store } from '../../src/application/ports.ts';
 import { createBedConnector } from '../../src/beds/connector.ts';
 import type { BedConnector, BedTransport, TransportReply } from '../../src/beds/types.ts';
 import type {
@@ -52,8 +52,6 @@ export class FakeBeds implements BedGateway {
   readonly calls: BedCall[] = [];
   readonly opened: Array<{ turnId: string; seed: number }> = [];
   readonly closed: string[] = [];
-  /** Lo último que contó cada turno. Aquí no cambia qué box se da. */
-  readonly boxUse = new Map<string, BoxUse>();
   /** Sobrevive a un reinicio del servicio, como un sistema externo. */
   readonly boxes = new Map<string, string>();
   reply: (call: BedCall) => BedReply = () => 'ok';
@@ -92,10 +90,6 @@ export class FakeBeds implements BedGateway {
   setDown(turnId: string, down: boolean): void {
     if (!this.#connectors.has(turnId)) throw new Error('El turno no está abierto.');
     this.#down.set(turnId, down);
-  }
-
-  setBoxUse(turnId: string, use: BoxUse): void {
-    this.boxUse.set(turnId, use);
   }
 
   isDown(turnId: string): boolean {

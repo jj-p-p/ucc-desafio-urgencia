@@ -2,14 +2,20 @@ import type { BedGateway } from './application/ports.ts';
 import { createBedConnector } from './beds/connector.ts';
 import { createHttpTransport } from './beds/http-transport.ts';
 import type { BedConnector, BedConnectorOptions } from './beds/types.ts';
+import type { PatientMovements } from './patient-movements.ts';
 import type { RunningSimulator } from './simulator/types.ts';
 
 export type BedGatewayOptions = Omit<BedConnectorOptions, 'transport'> & {
   readonly simulator: RunningSimulator;
+  readonly movements: Pick<PatientMovements, 'deliver' | 'forget'>;
 };
 
 /** Cada turno tiene su espacio en el simulador, con el mismo identificador, y su conector. */
-export function createBedGateway({ simulator, ...options }: BedGatewayOptions): BedGateway {
+export function createBedGateway({
+  simulator,
+  movements,
+  ...options
+}: BedGatewayOptions): BedGateway {
   const turns = new Map<string, { connector: BedConnector; closed: AbortController }>();
 
   return {
@@ -19,6 +25,7 @@ export function createBedGateway({ simulator, ...options }: BedGatewayOptions): 
       if (existing) return existing.connector;
 
       simulator.createSpace(turnId, seed);
+      movements.deliver(turnId);
       const closed = new AbortController();
       const { requestBox, lookup } = createBedConnector({
         ...options,
@@ -37,12 +44,13 @@ export function createBedGateway({ simulator, ...options }: BedGatewayOptions): 
       turns.get(turnId)?.closed.abort();
       turns.delete(turnId);
       simulator.removeSpace(turnId);
+      movements.forget(turnId);
     },
-    setDown: (turnId, down) => simulator.setDown(turnId, down),
+    setDown(turnId, down) {
+      simulator.setDown(turnId, down);
+      // Al volver recibe lo que ocurrió mientras estaba caído.
+      movements.deliver(turnId);
+    },
     isDown: (turnId) => simulator.isDown(turnId),
-    setBoxUse(turnId, use) {
-      // Un turno que se acaba de eliminar todavía puede avisar.
-      if (turns.has(turnId)) simulator.setBoxUse(turnId, use);
-    },
   };
 }

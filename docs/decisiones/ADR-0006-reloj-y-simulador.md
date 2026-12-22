@@ -21,6 +21,12 @@ A ritmo `real` se guarda desde cuándo corre. Tras un reinicio se recuperan los 
 
 **Simulador aparte.** Es un servidor HTTP propio, que parte junto al servicio o solo (`pnpm simulator`). El conector siempre lo usa por HTTP. Cada turno tiene un espacio independiente en `/espacios/{id}`; la raíz cumple el contrato tal como está escrito.
 
+**El sistema de camas es autónomo.** Lleva en su propio archivo quién está en cada box y qué reservas siguen vigentes, y con eso elige: el box con menos reservas vigentes; a igualdad, con menos personas; a igualdad, el siguiente en la rueda. La cola solo pide (`POST /asignar`) y consulta (`GET /estado`): nunca le dice qué está ocupado ni qué reserva cerrar.
+
+Se entera como en un hospital, por los **movimientos de pacientes**: ingresó a un box, salió, movimiento anulado. Son hechos, no instrucciones. De ahí deduce que una reserva terminó, porque su dueño ingresó a algún box o salió. En la demostración los reparte `src/patient-movements.ts`, que lee la bitácora ya guardada y ocupa el lugar del sistema de admisión; `src/application` y `src/domain` no saben que existe. Cada movimiento lleva la secuencia de su entrada en la bitácora: repetirlo no hace nada y, tras una caída o un reinicio, se sigue desde el último recibido.
+
+El tablero no supone que acierte: si da un box en uso, lo muestra y no deja pasar a dos personas ([ADR-0010](ADR-0010-ordenes-del-tablero.md)).
+
 **Semilla.** Demora y falla de un intento dependen solo de semilla, clave y número de intento. Así la secuencia se repite aunque haya solicitudes en paralelo.
 
 **Escala de tiempo.** Un único factor divide las demoras del simulador y también el límite y las pausas del conector. Dividir solo las demoras dejaría un máximo de 0,6 segundos y nunca habría tiempo agotado.
@@ -31,4 +37,6 @@ A ritmo `real` se guarda desde cuándo corre. Tras un reinicio se recuperan los 
 - Un evento de la jornada entregado durante el avance puede contradecir al externo que lo provocó. El recibo lo informa como rechazado y el reloj conserva el avance.
 - Al reproducir rápido, los segundos del sistema de camas equivalen a minutos clínicos. El tablero lo dice.
 - Una caída afecta también a `GET /estado`.
+- Con los ocho boxes en uso, el sistema de camas repite uno: el contrato no tiene una respuesta «no hay box», y un 503 parecería una falla.
+- Un movimiento de una visita anterior que llega cuando la persona ya pidió box para la siguiente termina esa reserva antes de tiempo. El movimiento no dice de qué visita es; en el peor caso, otra persona recibe ese box y el tablero lo muestra.
 - Provocar una caída es un control de la demostración, fuera del contrato del sistema de camas.

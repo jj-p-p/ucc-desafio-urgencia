@@ -10,6 +10,7 @@ import { parser } from './domain/parse.ts';
 import type { ClinicalEvent } from './domain/types.ts';
 import { startHttp } from './http/server.ts';
 import { loadStaticFiles } from './http/static-files.ts';
+import { sharePatientMovements } from './patient-movements.ts';
 import { openStore } from './persistence/store.ts';
 import { startSimulator } from './simulator/server.ts';
 
@@ -45,8 +46,9 @@ export async function startService(config: ServiceConfig): Promise<RunningServic
   );
   starting.defer(() => simulator.close());
 
+  const movements = sharePatientMovements({ store, simulator, log });
   const application = createApplication({
-    store,
+    store: movements.store,
     timers: systemTimers,
     wallClock: () => new Date(),
     bootId: randomUUID(),
@@ -56,6 +58,7 @@ export async function startService(config: ServiceConfig): Promise<RunningServic
     officialEvents,
     beds: createBedGateway({
       simulator,
+      movements,
       timers: systemTimers,
       random: Math.random,
       timeScale: config.bedTimeScale,
