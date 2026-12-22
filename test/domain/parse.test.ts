@@ -54,6 +54,8 @@ describe('parseTime y formatTime', () => {
     '',
     MINUTE,
     ['2026-12-16T08:00'],
+    // Llega así en un JSON válido, y convertirlo a texto lanza.
+    { toString: 1, valueOf: 1 },
     null,
     undefined,
   ])('rechaza %j', (value) => {

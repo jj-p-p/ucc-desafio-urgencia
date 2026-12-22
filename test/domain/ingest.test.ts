@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { engine } from '../../src/domain/engine.ts';
-import type { ClinicalEvent, Fact } from '../../src/domain/types.ts';
+import { RULES } from '../../src/domain/rules.ts';
+import type { ClinicalEvent, Fact, Rules } from '../../src/domain/types.ts';
 import {
   arrival,
   at,
@@ -12,6 +13,7 @@ import {
   queue,
   receive,
   triage,
+  WINDOW,
 } from './helpers.ts';
 
 const factKeys = (facts: readonly Fact[]) => facts.map(({ key }) => key);
@@ -160,6 +162,32 @@ describe('eventos atrasados', () => {
   test('un rechazo nuevo no aparece entre los invalidados', () => {
     const result = receive(triage('T0', '08:00', 3), careStart('I', '08:10'));
     expect(result).toMatchObject({ outcome: 'rejected', reason: 'no_arrival', invalidated: [] });
+  });
+
+  test('recibir algo posterior no rehace lo anterior', () => {
+    // Rehacerlo en cada evento detendría el servicio al final de un turno largo.
+    let reviewed = 0;
+    const rules: Rules = {
+      ...RULES,
+      get escalatingCategories() {
+        reviewed += 1;
+        return RULES.escalatingCategories;
+      },
+    };
+    const people = Array.from({ length: 100 }, (_, index) => `P${index}`);
+    const attended = engine.project(
+      rules,
+      WINDOW,
+      people.flatMap((patientId) => [
+        arrival(`L-${patientId}`, '08:00', patientId),
+        triage(`T-${patientId}`, '08:00', 3, patientId),
+        careStart(`I-${patientId}`, '08:01', patientId),
+      ]),
+    );
+    reviewed = 0;
+    const { projection } = engine.ingest(attended, arrival('X', '08:02', 'X'));
+    expect(projection.episodes.size).toBe(people.length + 1);
+    expect(reviewed).toBe(0);
   });
 
   test('ingest no modifica la proyección que recibe', () => {
