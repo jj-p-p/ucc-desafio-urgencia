@@ -116,7 +116,7 @@ Medido el 2026-12-22 en el mismo equipo, con la versión que se entrega.
 
 | Comprobación | Resultado |
 |---|---|
-| `pnpm check` | En verde: 3.291 pruebas, cobertura de líneas 85 % |
+| `pnpm check` | En verde: 3.292 pruebas, cobertura de líneas 85 % |
 | Interfaz comprimida | 116 kB de JavaScript |
 | `pnpm test:e2e` | 214 casos: 212 pasan, 1 se omite y 1 falló por medir antes de que cargara la letra. Se corrigió la prueba y pasó al repetirla |
 | `node test/acceptance/measure.ts` | `GET /tablero`: p50 0,5 ms, p95 0,9 ms, máximo 4,8 ms. Lote de 1.000 eventos: entre 546 y 568 ms. Con 100 turnos a 15 min por segundo y una pantalla en cada uno: p95 entre 75 y 88 ms |
