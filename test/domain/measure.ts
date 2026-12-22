@@ -40,7 +40,7 @@ function crowdedDay(): ClinicalEvent[] {
   }).sort((a, b) => a.at - b.at);
 }
 
-/** Lo peor para el conteo de saturación: 1.000 personas esperando a la vez y nunca 5 en C3. */
+/** 1.000 personas esperando a la vez y nunca 5 en C3: la saturación se revisa en cada evento. */
 function everyoneWaiting(sameMinute: boolean): ClinicalEvent[] {
   const people = Array.from({ length: LIMIT / 2 }, (_, index) => index);
   const at = (step: number) => WINDOW.from + (sameMinute ? 0 : 1 + Math.floor(step / 2));
@@ -60,7 +60,7 @@ function everyoneWaiting(sameMinute: boolean): ClinicalEvent[] {
   ];
 }
 
-/** Lo peor para los reintentos: 400 personas esperando y otra con 300 visitas en un minuto. */
+/** 400 personas esperando y otra con 300 visitas en un minuto, que obligan a reintentar. */
 function visitsInOneMinute(): ClinicalEvent[] {
   const at = WINDOW.from + 1;
   const visits = Array.from({ length: 300 }, (_, n): ClinicalEvent[] => {
@@ -90,16 +90,18 @@ for (const [name, events] of [
   ['1.000 esperando', everyoneWaiting(false)],
   ['1.000 esperando, un solo minuto', everyoneWaiting(true)],
   ['300 visitas en un minuto', visitsInOneMinute()],
+  ['1.000 esperando, al revés', everyoneWaiting(false).reverse()],
+  ['300 visitas en un minuto, al revés', visitsInOneMinute().reverse()],
 ] as const) {
   const full = receiveAll(events);
-  const last = events.at(-1) as ClinicalEvent;
+  const lastAt = Math.max(...events.map((event) => event.at));
   const late: ClinicalEvent = { id: 'X', patientId: 'X', kind: 'arrival', at: WINDOW.from };
   const now = { ...late, at: WINDOW.to };
   measure(`${name}: rehacer 2.000 eventos`, () => engine.project(RULES, WINDOW, events));
   measure(`${name}: recibir uno al final`, () => engine.ingest(full, now));
   measure(`${name}: recibir uno atrasado`, () => engine.ingest(full, late));
-  measure(`${name}: consultar la cola`, () => engine.queueAt(full, last.at));
-  measure(`${name}: calcular los hechos`, () => engine.factsAt(full, last.at));
+  measure(`${name}: consultar la cola`, () => engine.queueAt(full, lastAt));
+  measure(`${name}: calcular los hechos`, () => engine.factsAt(full, lastAt));
   measure(`${name}: por aclarar`, () => engine.unresolved(full));
   measure(`${name}: recibir los 2.000 de a uno`, () => receiveAll(events), 3);
 }

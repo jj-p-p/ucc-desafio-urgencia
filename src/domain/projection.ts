@@ -1,3 +1,4 @@
+import { settleMinute } from './minute.ts';
 import { saturationCount } from './saturation.ts';
 import { advance, compareEvents } from './stages.ts';
 import type {
@@ -93,7 +94,10 @@ export function episodeOf(projection: Projection, arrivalId: string): Episode | 
 /** Agrega eventos en orden canónico, todos de minutos posteriores a los que `base` ya tiene. */
 function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
   const { rules, window } = base;
-  const episodes = new Map(base.episodes);
+  // Listas propias de este cálculo: así se pueden modificar sin tocar las de `base`.
+  const episodes = new Map<string, Episode[]>(
+    Array.from(base.episodes, ([patientId, list]) => [patientId, [...list]]),
+  );
   const rejections = new Map(base.rejections);
   const saturationAlerts = [...base.saturationAlerts];
 
@@ -102,14 +106,15 @@ function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
   for (const list of episodes.values()) count.enter(list.at(-1));
 
   const apply = (event: ClinicalEvent): boolean => {
-    const previous = episodes.get(event.patientId) ?? [];
-    const current = previous.at(-1);
+    const list = episodes.get(event.patientId) ?? [];
+    const current = list.at(-1);
     const result = advance(current, event);
     if (typeof result === 'string') return false;
     count.leave(current);
     count.enter(result);
-    const closed = event.kind === 'arrival' ? previous : previous.slice(0, -1);
-    episodes.set(event.patientId, [...closed, result]);
+    if (event.kind !== 'arrival') list.pop();
+    list.push(result);
+    episodes.set(event.patientId, list);
     return true;
   };
 
@@ -126,20 +131,13 @@ function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
       continue;
     }
     count.moveTo(at);
-    // Los rechazados se reintentan mientras alguno avance: un alta y una llegada del mismo minuto
-    // valen ambas, aunque la llegada se ordene antes.
-    let pending = sameMinute;
-    let attempted: number;
-    do {
-      attempted = pending.length;
-      pending = pending.filter((event) => {
-        const accepted = apply(event);
-        // Se evalúa una vez por evento y otra al aceptarse. Un reintento rechazado no cambia nada.
-        if (accepted || pending === sameMinute) checkSaturation(at);
-        return !accepted;
-      });
-    } while (pending.length < attempted);
-    for (const event of pending) {
+    const refused = settleMinute(sameMinute, (event, isRetry) => {
+      const accepted = apply(event);
+      // Se evalúa una vez por evento y otra al aceptarse, no en cada reintento.
+      if (accepted || !isRetry) checkSaturation(at);
+      return accepted;
+    });
+    for (const event of refused) {
       const reason = advance(episodes.get(event.patientId)?.at(-1), event);
       if (typeof reason === 'string') rejections.set(event.id, reason);
     }
