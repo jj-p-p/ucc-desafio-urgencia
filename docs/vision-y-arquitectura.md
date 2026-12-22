@@ -32,7 +32,7 @@ En una urgencia hay que responder en todo momento dos preguntas: quién sigue y 
 |---|---|
 | Resultado oficial exacto: colas de las 11:05 y las 12:00, 161 eventos, 5 duplicados, 4 rechazos y 11 alertas | Prueba del dominio y prueba por HTTP contra `ejemplos_aceptacion.json` |
 | El orden de recepción no cambia el resultado | Propiedad con al menos 200 barajados de la jornada |
-| Nadie desaparece: toda llegada aceptada está esperando triage, en la cola, en atención o cerrada; toda llegada rechazada posterior al último evento aceptado de esa persona está a la vista en una lista | Propiedad con secuencias al azar, incluso con el sistema de camas caído |
+| Nadie desaparece: toda llegada aceptada está esperando triage, en la cola, en atención o cerrada; toda llegada rechazada posterior al último evento aceptado, y toda llegada con triage posterior a la última atención, está a la vista en una lista | Propiedad con secuencias al azar, incluso con el sistema de camas caído |
 | Una clave recibe como máximo un box, y una ronda hace como máximo 3 intentos | Propiedad sobre conector y simulador con muchas semillas |
 | Tras un reinicio se recuperan cola, bitácora y solicitudes a medias, con la misma clave | Prueba que cierra y vuelve a abrir sobre el mismo archivo |
 | Dos horas sin sistema de camas no afectan la cola ni pierden solicitudes | Prueba con tiempo simulado de 7.200 s |

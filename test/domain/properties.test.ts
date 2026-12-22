@@ -227,8 +227,11 @@ describe('nadie desaparece', () => {
               event.patientId === patientId &&
               projection.rejections.get(event.id) !== 'outside_window',
           );
-          const lastAccepted = own.findLastIndex(({ id }) => !projection.rejections.has(id));
-          const hidden = own.slice(lastAccepted + 1).some(({ kind }) => kind === 'arrival');
+          // Un inicio de atención, aunque se rechace, dice que ya no espera.
+          const last = own.findLastIndex(
+            ({ id, kind }) => !projection.rejections.has(id) || kind === 'care_start',
+          );
+          const hidden = own.slice(last + 1).some(({ kind }) => kind === 'arrival');
           const stage = engine.currentEpisode(projection, patientId)?.stage;
           if (hidden && stage !== 'arrived' && stage !== 'waiting') {
             expect(unresolved).toContain(patientId);
@@ -236,6 +239,34 @@ describe('nadie desaparece', () => {
         }
       }),
     );
+  });
+
+  test('llegar y tener triage después de la última atención siempre deja a la vista', () => {
+    let found = 0;
+    check(
+      fc.property(events, (list) => {
+        const projection = project(list);
+        const queued = engine.queueAt(projection, WINDOW.to).map(({ patientId }) => patientId);
+        const unresolved = engine.unresolved(projection).map(({ patientId }) => patientId);
+        for (const patientId of PATIENTS) {
+          const own = projection.events.filter(
+            (event) =>
+              event.patientId === patientId &&
+              projection.rejections.get(event.id) !== 'outside_window',
+          );
+          const attendedAt = own.findLast(({ kind }) => kind === 'care_start')?.at ?? -1;
+          const arrival = own.find(({ kind, at }) => kind === 'arrival' && at > attendedAt);
+          if (!arrival) continue;
+          const triaged = own.some(({ kind, at }) => kind === 'triage' && at >= arrival.at);
+          // Si la llegada valió y el triage era anterior a ella, espera un triage nuevo.
+          const stage = engine.currentEpisode(projection, patientId)?.stage;
+          if (!triaged || stage === 'arrived') continue;
+          found += 1;
+          expect([...queued, ...unresolved]).toContain(patientId);
+        }
+      }),
+    );
+    expect(found).toBeGreaterThan(100);
   });
 
   test('toda llegada dentro de la ventana encuentra su episodio', () => {

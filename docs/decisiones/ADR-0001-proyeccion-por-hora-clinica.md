@@ -16,12 +16,14 @@ Cada resultado se expresa como un hecho con una clave estable: transición, rech
 
 | Causa | Cuándo |
 |---|---|
-| Falta la llegada | Triage rechazado de alguien sin episodio abierto |
+| Falta la llegada | Triage rechazado de alguien sin episodio abierto. También una llegada **y** su triage rechazados durante una atención que ya se cerró |
 | Falta el cierre | Llegada rechazada de alguien que figura en atención |
-| Triage más urgente | Está en la cola, pero se rechazó un triage de categoría más urgente |
-| Fuera de ventana | Llegada o triage con una hora imposible, de alguien sin episodios |
+| Triage más urgente | Está en la cola, pero desde su llegada se rechazó un triage de categoría más urgente |
+| Fuera de ventana | Llegada o triage con una hora imposible, de alguien sin episodios o posterior a su último cierre |
 
-Se avisa con nivel 1 si hay un triage C1 o C2 y con nivel 2 si no. La persona sale de la lista cuando llega el evento que falta.
+Se avisa con nivel 1 si hay un triage C1 o C2 y con nivel 2 si no. La persona sale de la lista cuando llega el evento que falta o un inicio de atención, aunque ese inicio también se rechace: dice que ya la atienden.
+
+Una llegada **sola** durante la atención deja de mostrarse al cerrarse esa atención, porque puede ser un registro repetido. Si la persona de verdad volvió, su triage la muestra de nuevo. Llegada y triage juntos son dos señales de otra visita y no se esconden, aunque el alta anterior se haya registrado tarde.
 
 ## Alternativas
 
@@ -38,5 +40,5 @@ Se avisa con nivel 1 si hay un triage C1 o C2 y con nivel 2 si no. La persona sa
 - Sí puede dejar rechazado un evento que ya se había aceptado. Ejemplo: alguien espera con llegada 10:00 y triage C2 10:05, y llegan atrasados la llegada, el triage y el inicio de una visita de las 07:00. Mientras no llegue el alta de esa visita, figura en atención. Por eso la respuesta informa los `invalidados` y la persona pasa a «Por aclarar» con aviso de nivel 1.
 - Una alerta ya emitida puede quedar corregida. No se borra.
 - Un evento fuera de la ventana del turno se registra como rechazado y no participa en ningún cálculo.
-- Rehacer la proyección cuesta en proporción a los eventos del turno, con un tope de 2.000. No se guardan instantáneas intermedias; se revisa si la medición de la fase 3 lo pide.
+- Rehacer la proyección cuesta en proporción a los eventos del turno, con un tope de 2.000. No se guardan instantáneas intermedias; `node test/domain/measure.ts` repite la medición.
 - Con el mismo `event_id` y distinto contenido gana el primero recibido. Es el único caso en que importa el orden de llegada.

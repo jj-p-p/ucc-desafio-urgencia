@@ -122,6 +122,15 @@ describe('falta la llegada', () => {
     expect(unresolved(discharge('A', '09:00'), careStart('I', '09:00', 'Q'))).toEqual([]);
   });
 
+  test('un inicio de atención rechazado saca de la lista solo lo anterior', () => {
+    const attended = [triage('T1', '09:00', 2), careStart('I', '09:10')];
+    expect(unresolved(...attended)).toEqual([]);
+    expect(unresolved(triage('T1', '09:10', 2), careStart('I', '09:10'))).toEqual([]);
+    expect(unresolved(...attended, triage('T2', '09:11', 3))).toMatchObject([
+      { category: 3, eventIds: ['T2'] },
+    ]);
+  });
+
   test('al llegar lo que faltaba sale de la lista', () => {
     const early = triage('T', '09:00', 2);
     expect(engine.unresolved(receive(early).projection)).toHaveLength(1);
@@ -132,7 +141,7 @@ describe('falta la llegada', () => {
 });
 
 describe('falta el cierre', () => {
-  const inCare = previousVisit.slice(0, 3);
+  const inCare = [previousVisit[0], previousVisit[1], previousVisit[2]] as const;
 
   test('llegada rechazada de alguien que figura en atención desde antes', () => {
     expect(unresolved(...inCare, arrival('L', '07:31'))).toEqual([
@@ -146,8 +155,35 @@ describe('falta el cierre', () => {
     ]);
   });
 
-  test('una llegada del minuto en que empezó la atención es de esa misma espera', () => {
+  test('una llegada sola del minuto en que empezó la atención es de esa misma espera', () => {
     expect(unresolved(...inCare, arrival('L', '07:30'))).toEqual([]);
+  });
+
+  test('esa misma llegada, con su triage, es otra visita', () => {
+    expect(unresolved(...inCare, arrival('L', '07:30'), triage('T', '07:35', 1))).toMatchObject([
+      { cause: 'missing_close', category: 1, eventIds: ['L', 'T'] },
+    ]);
+  });
+
+  test('una llegada repetida mientras esperaba no convierte una reevaluación en otra visita', () => {
+    expect(unresolved(...inCare, arrival('L', '07:10'), triage('T', '08:00', 1))).toEqual([]);
+  });
+
+  test('una llegada posterior cuenta aunque otra sea del minuto del inicio', () => {
+    expect(unresolved(...inCare, arrival('L', '07:30'), arrival('M', '07:31'))).toMatchObject([
+      { cause: 'missing_close', eventIds: ['L', 'M'] },
+    ]);
+  });
+
+  test('una reevaluación anterior a la nueva llegada no cuenta para la nueva visita', () => {
+    expect(
+      unresolved(...inCare, triage('REEVALUADO', '08:00', 1), arrival('L', '10:00')),
+    ).toMatchObject([{ category: null, since: at('10:00'), eventIds: ['L'] }]);
+  });
+
+  test('sale de la lista cuando llega el inicio de la segunda atención, aunque se rechace', () => {
+    const { projection } = receive(...inCare, ...currentVisit, careStart('I2', '10:20'));
+    expect(engine.unresolved(projection)).toEqual([]);
   });
 
   test('un triage solo, durante la atención, es una reevaluación', () => {
@@ -157,6 +193,51 @@ describe('falta el cierre', () => {
   test('solo cuentan los eventos posteriores al inicio de la atención', () => {
     const list = unresolved(...inCare, triage('ANTES', '07:20', 1), ...currentVisit);
     expect(list).toMatchObject([{ category: 2, eventIds: ['L2', 'T2'] }]);
+  });
+});
+
+describe('el cierre de la visita anterior se registra después de la nueva llegada', () => {
+  const inCare = [previousVisit[0], previousVisit[1], previousVisit[2]] as const;
+  const lateDischarge = discharge('A1', '10:06');
+
+  test('no esconde a quien ya tenía llegada y triage', () => {
+    expect(unresolved(...inCare, ...currentVisit, lateDischarge)).toEqual([
+      {
+        patientId: 'P',
+        cause: 'missing_arrival',
+        category: 2,
+        since: at('10:00'),
+        eventIds: ['L2', 'T2'],
+      },
+    ]);
+  });
+
+  test('una llegada sola no basta, pero su triage la vuelve a mostrar', () => {
+    const [l2] = currentVisit;
+    expect(unresolved(...inCare, l2, lateDischarge)).toEqual([]);
+    expect(unresolved(...inCare, l2, lateDischarge, triage('T2', '10:10', 1))).toMatchObject([
+      { cause: 'missing_arrival', category: 1, eventIds: ['L2', 'T2'] },
+    ]);
+  });
+
+  test('si la segunda visita ya tuvo su atención, no queda nada por aclarar', () => {
+    expect(
+      unresolved(...inCare, ...currentVisit, careStart('I2', '10:20'), discharge('A2', '11:00')),
+    ).toEqual([]);
+  });
+
+  test('una nueva llegada la devuelve a la vista, a la espera de triage', () => {
+    const { projection } = receive(
+      ...inCare,
+      ...currentVisit,
+      lateDischarge,
+      arrival('L3', '10:07'),
+    );
+    expect(engine.unresolved(projection)).toEqual([]);
+    expect(engine.currentEpisode(projection, 'P')).toMatchObject({
+      arrivalId: 'L3',
+      stage: 'arrived',
+    });
   });
 });
 
@@ -215,9 +296,23 @@ describe('fuera de la ventana', () => {
     ]);
   });
 
+  test('de alguien con una visita cerrada, solo si es posterior al cierre', () => {
+    const next = [arrival('L-2027', '2027-12-16T09:00'), triage('T-2027', '2027-12-16T09:05', 1)];
+    const old = [arrival('L-2025', '2025-12-16T09:00'), triage('T-2025', '2025-12-16T09:05', 1)];
+    expect(unresolved(...previousVisit, ...next, ...old)).toMatchObject([
+      { cause: 'outside_window', category: 1, eventIds: ['L-2027', 'T-2027'] },
+    ]);
+    expect(unresolved(...previousVisit, ...old)).toEqual([]);
+  });
+
+  test('un inicio de atención con hora imposible no esconde a nadie', () => {
+    expect(unresolved(triage('T', '09:00', 1), careStart('I', '2027-12-16T09:00'))).toMatchObject([
+      { cause: 'missing_arrival', eventIds: ['T'] },
+    ]);
+  });
+
   test('no se mezcla con lo que sí está dentro de la ventana', () => {
     const far = [arrival('LEJOS', '2027-12-16T09:00'), triage('T-LEJOS', '2027-12-16T09:05', 1)];
-    expect(unresolved(...previousVisit, ...far)).toEqual([]);
     expect(unresolved(...previousVisit.slice(0, 3), ...far)).toEqual([]);
     expect(unresolved(...previousVisit.slice(0, 2), ...far)).toEqual([]);
   });

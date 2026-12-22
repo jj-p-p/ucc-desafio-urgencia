@@ -154,7 +154,10 @@ export interface IngestResult {
   readonly reason: RejectionReason | null;
   /** Mismo identificador con otro contenido. Siempre va con `duplicate`. */
   readonly conflict: boolean;
-  /** Su hora es anterior a la del último evento de la proyección. */
+  /**
+   * Su hora es anterior a la del último evento de la proyección, sin contar los posteriores a la
+   * ventana: un año mal escrito no puede hacer pasar por atrasado todo lo que llegue después.
+   */
   readonly late: boolean;
   /** Eventos que estaban rechazados y ahora se aceptan. */
   readonly reconsidered: readonly string[];
@@ -163,18 +166,25 @@ export interface IngestResult {
 }
 
 export type UnresolvedCause =
-  /** Triage rechazado, posterior al último evento aceptado, de alguien sin episodio abierto. */
+  /**
+   * Triage rechazado de alguien sin episodio abierto, desde el minuto del último cierre. También
+   * una llegada con su triage rechazados durante una atención que ya se cerró.
+   */
   | 'missing_arrival'
-  /** Llegada rechazada de alguien que figura en atención desde antes. */
+  /**
+   * Llegada rechazada de alguien que figura en atención desde antes. En el mismo minuto del inicio
+   * solo cuenta si además hay un triage rechazado.
+   */
   | 'missing_close'
-  /** Está en la cola, pero se rechazó un triage más urgente que el vigente. */
+  /** Está en la cola, pero desde su llegada se rechazó un triage más urgente que el vigente. */
   | 'more_urgent_triage'
-  /** Llegada o triage fuera de la ventana, de alguien sin ningún episodio. */
+  /** Llegada o triage fuera de la ventana, de alguien sin episodios o posterior a su último cierre. */
   | 'outside_window';
 
 /**
  * Persona con un evento rechazado que indica que puede estar esperando sin que la cola lo muestre
- * bien. Sale sola de la lista cuando llega el evento que falta o cuando empieza la atención.
+ * bien. Sale sola de la lista cuando llega el evento que falta o un inicio de atención, aunque ese
+ * inicio también se rechace.
  */
 export interface Unresolved {
   readonly patientId: string;
@@ -240,8 +250,8 @@ export interface Parser {
   formatTime(at: Minute): string;
   /**
    * Valida forma, tipos, largos y campos obligatorios de un evento externo. Los identificadores
-   * tienen de 1 a 64 letras sin tilde, números, puntos, guiones o guiones bajos: así caben en una
-   * clave separada por dos puntos y en una URL.
+   * y el box tienen de 1 a 64 letras sin tilde, números, puntos, guiones o guiones bajos, con al
+   * menos una letra o número: así caben en una clave separada por dos puntos y en una URL.
    */
   parseEvent(value: unknown): Parsed<ClinicalEvent>;
 }

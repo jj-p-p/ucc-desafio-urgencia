@@ -2,6 +2,7 @@ import type {
   Category,
   ClinicalEvent,
   Episode,
+  Minute,
   Projection,
   Unresolved,
   UnresolvedCause,
@@ -12,14 +13,22 @@ const NO_CATEGORY = 6;
 
 export function unresolved(projection: Projection): readonly Unresolved[] {
   const { events, rejections, episodes } = projection;
-  const suspects = events.filter(
-    ({ id, kind }) => rejections.has(id) && (kind === 'arrival' || kind === 'triage'),
-  );
+  const allRejected = events.filter(({ id }) => rejections.has(id));
 
   const people: Unresolved[] = [];
-  for (const [patientId, rejected] of Map.groupBy(suspects, (event) => event.patientId)) {
-    const inWindow = rejected.filter(({ id }) => rejections.get(id) !== 'outside_window');
-    const explanation = explain(episodes.get(patientId)?.at(-1), rejected, inWindow);
+  for (const [patientId, rejected] of Map.groupBy(allRejected, (event) => event.patientId)) {
+    const isInWindow = ({ id }: ClinicalEvent) => rejections.get(id) !== 'outside_window';
+    // Un inicio de atención también dice que ya no espera, aunque se haya rechazado.
+    const attended = rejected.findLast((event) => event.kind === 'care_start' && isInWindow(event));
+    const suspects = rejected.filter(
+      ({ kind, at }) =>
+        (kind === 'arrival' || kind === 'triage') && (!attended || at > attended.at),
+    );
+    const explanation = explain(
+      episodes.get(patientId)?.at(-1),
+      suspects,
+      suspects.filter(isInWindow),
+    );
     const first = explanation?.events[0];
     if (!explanation || !first) continue;
     people.push({
@@ -55,17 +64,23 @@ function explain(
       : { cause: 'outside_window', events: rejected };
   }
   const { arrivedAt, triage, careStart, closedAt } = episode;
+  const visit = careStart ? laterVisit(inWindow, careStart.at) : [];
+  // Llegar y tener triage son dos señales de otra visita. Una llegada sola puede ser un registro
+  // repetido, y si es real, su triage la confirma.
+  const isConfirmed = visit.some(({ kind }) => kind === 'triage');
   if (closedAt !== null) {
+    // El cierre pudo registrarse tarde: no puede esconder a quien ya había vuelto.
+    if (isConfirmed) return { cause: 'missing_arrival', events: visit };
     // Incluye el minuto del cierre: no se sabe qué ocurrió primero y callar puede ocultar a
-    // alguien. Una llegada nunca aparece aquí, porque después de un cierre siempre se acepta.
-    return { cause: 'missing_arrival', events: inWindow.filter(({ at }) => at >= closedAt) };
+    // alguien.
+    const events = inWindow.filter(({ at }) => at >= closedAt);
+    return events.length > 0
+      ? { cause: 'missing_arrival', events }
+      : { cause: 'outside_window', events: rejected.filter(({ at }) => at >= closedAt) };
   }
   if (careStart) {
-    const events = inWindow.filter(({ at }) => at > careStart.at);
-    // Un triage solo puede ser una reevaluación durante la atención.
-    return events.some(({ kind }) => kind === 'arrival')
-      ? { cause: 'missing_close', events }
-      : null;
+    const isLater = visit.some(({ at }) => at > careStart.at);
+    return isConfirmed || isLater ? { cause: 'missing_close', events: visit } : null;
   }
   if (triage) {
     // Lo anterior a esta llegada es una evaluación más antigua que la vigente.
@@ -76,6 +91,15 @@ function explain(
     return { cause: 'more_urgent_triage', events };
   }
   return null;
+}
+
+/**
+ * Lo rechazado desde la primera llegada posterior al inicio de la atención. Un triage anterior es
+ * una reevaluación de la visita vigente.
+ */
+function laterVisit(events: readonly ClinicalEvent[], careStartedAt: Minute) {
+  const start = events.findIndex(({ kind, at }) => kind === 'arrival' && at >= careStartedAt);
+  return start === -1 ? [] : events.slice(start);
 }
 
 function mostUrgent(events: readonly ClinicalEvent[]): Category | null {
