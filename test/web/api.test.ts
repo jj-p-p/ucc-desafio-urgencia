@@ -102,17 +102,39 @@ describe('errores', () => {
     );
   });
 
-  test('sin red, o con un intermediario que responde por el servicio, no hay conexión', async () => {
-    const offline = apiWith(() => Promise.reject(new TypeError('Failed to fetch')));
-    const gateway = apiWith(() => new Response('<h1>Bad Gateway</h1>', { status: 502 }));
-    for (const { api } of [offline, gateway]) {
-      expect((await failure(api.board('t'))).code).toBe('sin_conexion');
-    }
+  test.each<[string, () => Response | Promise<Response>]>([
+    ['sin red', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['con una página de un intermediario', () => new Response('<h1>x</h1>', { status: 500 })],
+    ['con un texto JSON de un intermediario', () => json(502, 'Bad Gateway')],
+  ])('%s, no hay conexión', async (_, answer) => {
+    const error = await failure(apiWith(answer).api.board('t'));
+    expect(error.code).toBe('sin_conexion');
+    expect(errorText(error)).toContain('No hay conexión');
   });
 
-  test('una respuesta correcta que no es JSON no pasa por buena', async () => {
-    const { api } = apiWith(() => new Response('<!doctype html>', { status: 200 }));
-    expect((await failure(api.board('t'))).code).toBe('respuesta_invalida');
+  test.each([
+    ['correcta que no es JSON', () => new Response('<!doctype html>', { status: 200 })],
+    ['404 con otro formato', () => json(404, { message: 'no route' })],
+  ])('una respuesta %s no pasa por buena', async (_, answer) => {
+    const error = await failure(apiWith(answer).api.board('t'));
+    expect(error.code).toBe('respuesta_invalida');
+    expect(errorText(error)).toContain('inesperado');
+  });
+
+  test('si el servicio no contesta deja de esperar, y a un lote le da más tiempo', async () => {
+    const limits: number[] = [];
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
+      limits.push(milliseconds);
+      return AbortSignal.abort();
+    });
+    const api = createApi(async (_, init) => {
+      init?.signal?.throwIfAborted();
+      return json(200, {});
+    });
+    expect((await failure(api.board('t'))).code).toBe('sin_conexion');
+    expect((await failure(api.sendBatch('t', ''))).code).toBe('sin_conexion');
+    const [normal = 0, batch = 0] = limits;
+    expect(batch).toBeGreaterThan(normal);
   });
 
   test('si la respuesta se corta a la mitad, no hay conexión', async () => {
@@ -126,7 +148,9 @@ describe('errores', () => {
   });
 
   test('una falla del propio tablero no muestra detalles internos', () => {
-    expect(errorText(new TypeError('x is undefined'))).not.toContain('undefined');
+    const message = errorText(new TypeError('x is undefined'));
+    expect(message).toContain('Recarga la página');
+    expect(message).not.toContain('undefined');
   });
 });
 

@@ -30,8 +30,12 @@ test.each<[EventType, object]>([
 
 describe('respuesta a un evento', () => {
   test('aceptado, con los otros eventos que cambiaron', () => {
-    const text = receiptText(receipt({ reconsiderados: ['EV-2', 'EV-3'], invalidados: ['EV-4'] }));
-    expect(text).toBe('EV-1: aceptado. Ahora se aceptan: EV-2, EV-3. Dejaron de valer: EV-4.');
+    const text = receiptText(
+      receipt({ reconsiderados: ['EV-2', 'EV-3'], invalidados: ['EV-4', 'EV-5'] }),
+    );
+    expect(text).toBe(
+      'EV-1: aceptado. Ahora se aceptan: EV-2, EV-3. Dejaron de valer: EV-4, EV-5.',
+    );
   });
 
   test('rechazado con su motivo, y repetido en conflicto', () => {
@@ -45,7 +49,7 @@ describe('respuesta a un evento', () => {
 });
 
 describe('respuesta a un lote', () => {
-  const summary = { recibidos: 6, aceptados: 4, duplicados: 1, rechazados: 1, resultados: [] };
+  const summary = { recibidos: 3, aceptados: 1, duplicados: 1, rechazados: 1, resultados: [] };
 
   test('concuerda los números', () => {
     const counts = { recibidos: 1, aceptados: 0, duplicados: 2, rechazados: 3, resultados: [] };
@@ -61,7 +65,7 @@ describe('respuesta a un lote', () => {
 
   test('completo', () => {
     expect(batchText({ ...summary, invalidos: [], sin_procesar: null })).toBe(
-      '6 eventos recibidos: 4 aceptados, 1 repetido y 1 rechazado.',
+      '3 eventos recibidos: 1 aceptado, 1 repetido y 1 rechazado.',
     );
   });
 
@@ -104,6 +108,11 @@ describe('qué cambió desde la respuesta', () => {
       'aceptado que dejó de valer',
       { vigente: rejected },
       'Después dejó de valer. Falta la llegada.',
+    ],
+    [
+      'aceptado que dejó de valer, sin motivo',
+      { vigente: { ...rejected, motivo: null } },
+      'Después dejó de valer.',
     ],
   ])('%s', (_, part, expected) => {
     expect(laterChange(recentEvent(part))).toBe(expected);

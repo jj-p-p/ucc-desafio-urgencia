@@ -49,10 +49,9 @@ describe('motivo del escalamiento', () => {
   });
 
   test('si el motivo tiene otra forma, lo muestra entero', () => {
-    expect(escalationParts('revisión manual')).toEqual({
-      label: 'Escalada',
-      detail: 'revisión manual',
-    });
+    for (const reason of ['revisión manual', 'a mano, escalada de C4 a C3: por fiebre']) {
+      expect(escalationParts(reason)).toEqual({ label: 'Escalada', detail: reason });
+    }
     expect(escalationParts(null)).toEqual({ label: 'Escalada', detail: null });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import type { Board } from '../../src/contract.ts';
+import type { Board, ClockSpeed } from '../../src/contract.ts';
 import { App } from '../../web/src/App.tsx';
 import { ConnectionNotice } from '../../web/src/components/ConnectionNotice.tsx';
 import { Dashboard } from '../../web/src/components/Dashboard.tsx';
@@ -73,11 +73,11 @@ describe('aplicación', () => {
   test('dice si el reloj corre y a qué ritmo', () => {
     const { reloj } = board();
     expect(text(app(ready()))).toContain('Reloj en pausa');
-    const running = text(
-      app(ready({ reloj: { ...reloj, estado: 'en_marcha', velocidad: 'real' } })),
-    );
-    expect(running).not.toContain('Reloj en pausa');
-    expect(running).toMatch(/16 de diciembre Hora real/);
+    const running = (velocidad: ClockSpeed) =>
+      text(app(ready({ reloj: { ...reloj, estado: 'en_marcha', velocidad } })));
+    expect(running('real')).not.toContain('Reloj en pausa');
+    expect(running('real')).toContain('16 de diciembre Hora real');
+    expect(running(5)).toContain('16 de diciembre 5 min por segundo');
   });
 
   test('sin conexión conserva la cola y dice de cuándo son los datos', () => {
