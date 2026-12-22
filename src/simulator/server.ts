@@ -155,6 +155,8 @@ export async function startSimulator(options: SimulatorOptions): Promise<Running
     throw error;
   });
   const { port } = server.address() as AddressInfo;
+  // En una URL, una dirección IPv6 va entre corchetes.
+  const host = options.host.includes(':') ? `[${options.host}]` : options.host;
 
   async function shutDown(): Promise<void> {
     const closed = new Promise<void>((resolve) => server.close(() => resolve()));
@@ -167,7 +169,7 @@ export async function startSimulator(options: SimulatorOptions): Promise<Running
   let closing: Promise<void> | undefined;
 
   return {
-    url: `http://${options.host}:${port}`,
+    url: `http://${host}:${port}`,
     createSpace: (id, seed) => store.createSpace(id, seed),
     removeSpace(id) {
       store.removeSpace(id);

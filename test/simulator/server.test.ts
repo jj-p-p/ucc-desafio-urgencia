@@ -1,4 +1,5 @@
 import { connect } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { drawAttempt } from '../../src/simulator/draws.ts';
@@ -287,6 +288,15 @@ test('sobrevive a un cliente que corta a mitad del cuerpo', async () => {
   await send('GET', `${url}/estado`);
   socket.destroy();
   await until(() => socket.closed);
+  expect((await send('GET', `${url}/estado`)).status).toBe(200);
+});
+
+const hasIpv6 = Object.values(networkInterfaces()).some((addresses) =>
+  addresses?.some(({ address }) => address === '::1'),
+);
+
+test.skipIf(!hasIpv6)('informa una dirección que se puede usar también con IPv6', async () => {
+  const { url } = await runSimulator({ host: '::1' });
   expect((await send('GET', `${url}/estado`)).status).toBe(200);
 });
 
