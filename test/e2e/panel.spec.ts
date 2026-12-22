@@ -1,5 +1,8 @@
 import { expect, test } from './support.ts';
 
+// Varias pruebas miden dónde está el panel: sin animación, la medida no cambia a medio camino.
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
 test('el panel muestra lugar, etapas e historial, y devuelve el foco al cerrar', async ({
   page,
   board,
@@ -87,6 +90,7 @@ test.describe('con ratón', () => {
 
     await page.mouse.move(entry.x + 60, y);
     await page.mouse.down();
+    await page.mouse.move(entry.x + 10, y);
     await page.mouse.move(panel.x - 100, y, { steps: 5 });
     await page.mouse.up();
     expect(await page.evaluate(() => getSelection()?.toString().length)).toBeGreaterThan(0);

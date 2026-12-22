@@ -40,14 +40,14 @@ test('a las 11:05 y a las 12:00 muestra el orden oficial', async ({ page, board 
 });
 
 test('reproduce la jornada al ritmo elegido y se detiene al pausar', async ({ board, newTurn }) => {
-  const turn = await newTurn('07:00');
+  const turn = await newTurn('09:50');
   await board.open(turn);
   await board.demo.getByLabel('Ritmo').selectOption('15 min por segundo');
   await board.demo.getByRole('button', { name: 'Reproducir' }).click();
   await expect(board.header).toContainText('15 min por segundo');
 
-  // Llegan personas nuevas sin tocar nada: PAC-101 tiene triage a las 09:00.
-  await expect(board.row('PAC-101')).toBeVisible({ timeout: 20_000 });
+  // Llegan personas nuevas sin tocar nada: PAC-102 está en la cola de las 10:05 a las 12:30.
+  await expect(board.row('PAC-102')).toBeVisible({ timeout: 15_000 });
 
   await board.demo.getByRole('button', { name: 'Pausar' }).click();
   await expect(board.header).toContainText('Reloj en pausa');
