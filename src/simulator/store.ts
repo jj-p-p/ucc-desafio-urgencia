@@ -44,7 +44,7 @@ function boxAt(position: number): string {
 }
 
 export function openSimulatorStore(path: string): SimulatorStore {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  mkdirSync(dirname(path), { recursive: true });
   const database = new DatabaseSync(path);
   database.exec(SCHEMA);
 

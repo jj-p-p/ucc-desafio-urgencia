@@ -123,7 +123,8 @@ test('cancelar una ronda la corta aunque el simulador siga trabajando', async ()
   const abort = new AbortController();
   const outcome = gateway
     .open(TURN, SEED)
-    .requestBox({ patientId: 'PAC-201', key: 'x' }, observer, abort.signal);
+    .requestBox({ patientId: 'PAC-201', key: keyWith(SEED, succeeds) }, observer, abort.signal);
+  await until(async () => ((await assignments(spaceUrl(simulator))) as unknown[]).length === 1);
   abort.abort();
   expect(await outcome).toEqual({ kind: 'cancelled' });
   expect(notes).toEqual([{ started: 1, at: 0 }]);

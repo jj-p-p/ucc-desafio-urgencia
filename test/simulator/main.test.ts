@@ -1,21 +1,41 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
+import { drawAttempt } from '../../src/simulator/draws.ts';
+import { assign, assignments, temporaryDirectory } from './support.ts';
 
 const main = fileURLToPath(new URL('../../src/simulator/main.ts', import.meta.url));
 
 function run(...options: string[]) {
   const child = spawn(process.execPath, [main, ...options]);
-  onTestFinished(() => void child.kill());
+  const closed = once(child, 'close');
+  // Espera el cierre: en Windows, un archivo abierto no se puede borrar.
+  onTestFinished(async () => {
+    child.kill();
+    await closed;
+  });
   return child;
 }
 
-test('parte solo, informa su dirección y cumple el contrato', async () => {
-  const [line] = await once(run('--port', '0', '--time-scale', '0').stdout, 'data');
-  const url = /http:\S+/.exec(String(line))?.[0];
-  const reply = await fetch(`${url}/estado`);
-  expect(await reply.json()).toEqual({ asignaciones: [] });
+test('parte solo, informa su dirección y usa la semilla, la escala y el archivo indicados', async () => {
+  const database = join(temporaryDirectory(), 'camas.sqlite');
+  const options = ['--port=0', '--seed=2', '--time-scale=0', `--database=${database}`];
+  const [line] = await once(run(...options).stdout, 'data');
+  const url = String(/http:\S+/.exec(String(line))?.[0]);
+
+  // Con la semilla por omisión fallaría, y a escala real la prueba vencería antes de la respuesta.
+  const isUseful = (key: string) => {
+    const { fails, latencyMs } = drawAttempt(2, key, 1);
+    return drawAttempt(1, key, 1).fails && !fails && latencyMs > 5_500;
+  };
+  let key = 'x';
+  while (!isUseful(key)) key += 'x';
+  expect((await assign(url, key)).status).toBe(200);
+  expect(await assignments(url)).toHaveLength(1);
+  expect(existsSync(database)).toBe(true);
 });
 
 test.each([

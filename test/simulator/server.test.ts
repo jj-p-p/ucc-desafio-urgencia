@@ -1,6 +1,7 @@
 import { connect } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { drawAttempt } from '../../src/simulator/draws.ts';
 import {
@@ -113,6 +114,29 @@ test('cerrar corta lo que está en curso, y cerrar dos veces no falla', async ()
   await expect(send('GET', `${simulator.url}/estado`)).rejects.toThrow();
 });
 
+test('una respuesta terminada no queda retenida hasta el cierre', async () => {
+  const simulator = await runSimulator();
+  const cancelled = vi.spyOn(globalThis, 'clearTimeout');
+  await assignNow(simulator.url, 'x');
+  await until(() => cancelled.mock.calls.length === 1);
+  await simulator.close();
+  // Al cerrar se cancela lo que siga retenido: si no hay nada, no se cancela nada más.
+  expect(cancelled).toHaveBeenCalledTimes(1);
+});
+
+test('tras una falla propia corta la conexión, en vez de dejarla esperando, y sigue atendiendo', async () => {
+  const database = join(temporaryDirectory(), 'camas.sqlite');
+  const simulator = await runSimulator({ database });
+  const direct = new DatabaseSync(database);
+  direct.exec(`CREATE TRIGGER broken BEFORE INSERT ON keys
+    BEGIN SELECT RAISE(ABORT, 'falla a propósito'); END`);
+  direct.close();
+
+  await expect(assign(simulator.url, 'x')).rejects.toThrow('socket hang up');
+  expect((await send('GET', `${simulator.url}/estado`)).status).toBe(200);
+  await simulator.close();
+});
+
 test('una clave usada con otro paciente responde 409 y no cambia nada', async () => {
   const { url } = await runSimulator();
   const key = keyWith(SEED, succeeds, succeeds);
@@ -210,7 +234,10 @@ test.each([
   ['con otro tipo', '{"paciente_id":1,"clave":"x"}'],
 ])('un cuerpo %s responde 400', async (_, body) => {
   const { url } = await runSimulator();
-  expect((await send('POST', `${url}/asignar`, body)).status).toBe(400);
+  expect(await send('POST', `${url}/asignar`, body)).toMatchObject({
+    status: 400,
+    body: { error: expect.stringContaining('paciente_id') },
+  });
 });
 
 test('acepta un cuerpo de 16 KiB y rechaza uno mayor sin afectar a los demás', async () => {
@@ -246,21 +273,24 @@ test('rutas y métodos que no son del contrato', async () => {
   });
 });
 
-/** Conexión cruda, para enviar un cuerpo por partes. */
-function openPost(url: string, path: string, contentLength: number) {
+/** Conexión cruda, para enviar un cuerpo por partes. Vuelve cuando el servidor ya espera el cuerpo. */
+async function openPost(url: string, path: string, contentLength: number) {
   const socket = connect(Number(new URL(url).port), '127.0.0.1');
   onTestFinished(() => void socket.destroy());
   const received = { text: '' };
   socket.on('data', (chunk) => {
     received.text += chunk;
   });
-  socket.write(`POST ${path} HTTP/1.1\r\nHost: x\r\nContent-Length: ${contentLength}\r\n\r\n`);
+  socket.write(
+    `POST ${path} HTTP/1.1\r\nHost: x\r\nExpect: 100-continue\r\nContent-Length: ${contentLength}\r\n\r\n`,
+  );
+  await until(() => received.text.includes('100 Continue'));
   return { socket, received };
 }
 
 test('corta un cuerpo que supera el tope sin esperar a que termine', async () => {
   const { url } = await runSimulator();
-  const { socket, received } = openPost(url, '/asignar', 1_000_000_000);
+  const { socket, received } = await openPost(url, '/asignar', 1_000_000_000);
   socket.write('x'.repeat(20_000));
   await until(() => socket.closed);
   expect(received.text).toContain('HTTP/1.1 413');
@@ -270,22 +300,17 @@ test('si el espacio se elimina mientras llega el cuerpo, responde 404', async ()
   const simulator = await runSimulator();
   simulator.createSpace('a', SEED);
   const body = JSON.stringify({ paciente_id: 'PAC-1', clave: 'x' });
-  const { socket, received } = openPost(simulator.url, '/espacios/a/asignar', body.length);
-  socket.write(body.slice(0, 5));
-  // Otra solicitud completa asegura que el servidor ya recibió la primera parte.
-  await send('GET', `${simulator.url}/estado`);
+  const { socket, received } = await openPost(simulator.url, '/espacios/a/asignar', body.length);
   simulator.removeSpace('a');
-  socket.write(body.slice(5));
-  await until(() => received.text !== '');
+  socket.write(body);
+  await until(() => received.text.includes('No existe.'));
   expect(received.text).toContain('HTTP/1.1 404');
 });
 
 test('sobrevive a un cliente que corta a mitad del cuerpo', async () => {
   const { url } = await runSimulator();
-  const { socket } = openPost(url, '/asignar', 100);
+  const { socket } = await openPost(url, '/asignar', 100);
   socket.write('{"clave"');
-  await until(() => socket.bytesWritten > 0 && !socket.pending);
-  await send('GET', `${url}/estado`);
   socket.destroy();
   await until(() => socket.closed);
   expect((await send('GET', `${url}/estado`)).status).toBe(200);
