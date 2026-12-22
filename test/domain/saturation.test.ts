@@ -2,7 +2,17 @@ import { describe, expect, test } from 'vitest';
 import { engine } from '../../src/domain/engine.ts';
 import { RULES } from '../../src/domain/rules.ts';
 import type { ClinicalEvent, Projection, Rules } from '../../src/domain/types.ts';
-import { arrival, at, careStart, clock, discharge, project, triage, WINDOW } from './helpers.ts';
+import {
+  arrival,
+  at,
+  careStart,
+  clock,
+  discharge,
+  hospitalization,
+  project,
+  triage,
+  WINDOW,
+} from './helpers.ts';
 
 const alerts = (projection: Projection) =>
   projection.saturationAlerts.map(({ at: minute, waiting }) => `${clock(minute)} ${waiting}`);
@@ -49,6 +59,35 @@ describe('quién cuenta', () => {
   });
 });
 
+describe('salir de la cola antes o después de escalar', () => {
+  const inC4 = [arrival('L-Q', '07:00', 'Q'), triage('T-Q', '08:00', 4, 'Q')];
+  const check = arrival('X', '12:05', 'X');
+
+  test('quien salió antes de escalar a C3 no se suma al llegar esa hora', () => {
+    const start = careStart('I-Q', '11:00', 'Q');
+    expect(alerts(project(...inC4, start, ...inC3(4, '12:00'), check))).toEqual([]);
+    expect(alerts(project(...inC4, start, ...inC3(5, '12:00'), check))).toEqual(['12:00 5']);
+  });
+
+  test('quien salió después de escalar deja de contar una sola vez', () => {
+    const start = careStart('I-Q', '12:03', 'Q');
+    const crowd = inC3(5, '12:00');
+    expect(alerts(project(...inC4, ...crowd, start, arrival('X', '13:00', 'X')))).toEqual([
+      '12:00 5',
+      '13:00 5',
+    ]);
+  });
+
+  test('quien salió antes de escalar desde C3 no se resta al llegar esa hora', () => {
+    const leaves = [
+      arrival('L-R', '07:00', 'R'),
+      triage('T-R', '10:00', 3, 'R'),
+      careStart('I-R', '10:30', 'R'),
+    ];
+    expect(alerts(project(...leaves, ...inC3(5, '12:01')))).toEqual(['12:01 5']);
+  });
+});
+
 describe('cuándo se evalúa', () => {
   const crossing = [
     ...inC3(4, '12:00'),
@@ -87,22 +126,27 @@ describe('cuándo se evalúa', () => {
   });
 
   test('una vez por evento y otra al aceptarse, no en cada reintento de su minuto', () => {
-    // Muchas visitas seguidas en un minuto obligan a dar una vuelta por visita. Si cada vuelta
-    // volviera a contar a todos los que esperan, un solo evento detendría el servicio.
-    const people = Array.from({ length: 20 }, (_, index) => `P${index}`);
-    const visits = Array.from({ length: 40 }, (_, index) => [
-      arrival(`L${index}`, '09:00', 'VUELVE'),
-      triage(`T${index}`, '09:00', 1, 'VUELVE'),
-      careStart(`I${index}`, '09:00', 'VUELVE'),
-      discharge(`A${index}`, '09:00', 'VUELVE'),
-    ]).flat();
+    // Sin pausa ni umbral, cada evaluación deja una alerta: así se pueden contar.
+    const rules: Rules = { ...RULES, saturation: { category: 3, threshold: 0, cooldown: 0 } };
     const events = [
-      ...people.flatMap((patientId) => [
-        arrival(`L-${patientId}`, '08:00', patientId),
-        triage(`T-${patientId}`, '08:00', 1, patientId),
-      ]),
-      ...visits,
+      arrival('L1', '07:00'),
+      triage('T1', '07:00', 1),
+      careStart('I1', '07:00'),
+      discharge('A1', '09:00'),
+      arrival('L2', '09:00'),
+      triage('T2', '09:00', 1),
+      hospitalization('H', '09:00'),
     ];
+    const checks = engine
+      .project(rules, WINDOW, events)
+      .saturationAlerts.map(({ at: minute }) => clock(minute));
+    // A las 09:00: cuatro intentos, y L2 y T2 aceptados al reintentarse. H se rechaza dos veces.
+    expect(checks).toEqual([...Array(3).fill('07:00'), ...Array(6).fill('09:00')]);
+  });
+
+  test('recibir un evento no vuelve a revisar a todos los que esperan', () => {
+    // Revisarlos en cada evento detendría el servicio: 2.000 eventos y 1.000 personas en la cola.
+    const people = Array.from({ length: 200 }, (_, index) => `P${index}`);
     let reviewed = 0;
     const rules: Rules = {
       ...RULES,
@@ -111,9 +155,16 @@ describe('cuándo se evalúa', () => {
         return RULES.escalatingCategories;
       },
     };
-    const projection = engine.project(rules, WINDOW, events);
-    expect(projection.rejections.size).toBe(0);
-    expect(reviewed).toBeLessThanOrEqual(2 * events.length * (people.length + 1));
+    engine.project(rules, WINDOW, [
+      ...people.map((patientId) => arrival(`L-${patientId}`, '08:00', patientId)),
+      ...people.map((patientId) => triage(`T-${patientId}`, '08:00', 1, patientId)),
+      ...people.map((patientId, minute) => ({
+        ...careStart(`I-${patientId}`, '08:00', patientId),
+        at: at('08:01') + minute,
+      })),
+    ]);
+    // Una vez al entrar a la cola y otra al salir.
+    expect(reviewed).toBe(2 * people.length);
   });
 
   test('después de cada evento, no al final del minuto', () => {

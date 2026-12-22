@@ -303,6 +303,28 @@ describe('consultar', () => {
     );
   });
 
+  test('la saturación cuenta a los mismos que muestra la cola a esa hora', () => {
+    // Sin pausa ni umbral queda una alerta por evaluación; la última de un minuto es su conteo final.
+    const saturation = { category: 3, threshold: 0, cooldown: 0 } as const;
+    const rules = { ...RULES, saturation };
+    check(
+      fc.property(events, (list) => {
+        const received = list.reduce(
+          (projection, event) => engine.ingest(projection, event).projection,
+          engine.empty(rules, WINDOW),
+        );
+        for (const time of new Set(list.map((event) => event.at))) {
+          if (time < WINDOW.from || time > WINDOW.to) continue;
+          const inQueue = engine
+            .queueAt(received, time)
+            .filter(({ effectiveCategory }) => effectiveCategory === saturation.category);
+          const last = received.saturationAlerts.findLast((alert) => alert.at === time);
+          expect(last?.waiting).toBe(inQueue.length);
+        }
+      }),
+    );
+  });
+
   test('las alertas de saturación nunca están a menos de una hora', () => {
     // Con umbral 2 y tres personas hay saturación en muchas de las secuencias.
     const rules = { ...RULES, saturation: { ...RULES.saturation, threshold: 2 } };

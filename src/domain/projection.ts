@@ -1,3 +1,4 @@
+import { saturationCount } from './saturation.ts';
 import { advance, compareEvents } from './stages.ts';
 import type {
   ClinicalEvent,
@@ -8,7 +9,6 @@ import type {
   Projection,
   Rules,
 } from './types.ts';
-import { escalationOf, isWaiting } from './waiting.ts';
 
 export function empty(rules: Rules, window: EventWindow): Projection {
   return {
@@ -55,10 +55,11 @@ export function ingest(projection: Projection, event: ClinicalEvent): IngestResu
   // Solo un minuto nuevo se puede agregar al final: en uno ya procesado, el evento puede hacer
   // que se acepte otro de ese mismo minuto.
   const last = events.at(-1);
+  const position = events.findLastIndex((known) => compareEvents(known, event) < 0) + 1;
   const next =
     last && event.at > last.at
       ? extend(projection, [event])
-      : project(rules, window, [...events, event]);
+      : extend(empty(rules, window), events.toSpliced(position, 0, event));
 
   const reason = next.rejections.get(event.id) ?? null;
   return {
@@ -96,31 +97,26 @@ function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
   const rejections = new Map(base.rejections);
   const saturationAlerts = [...base.saturationAlerts];
 
+  const { threshold, cooldown } = rules.saturation;
+  const count = saturationCount(rules, Math.max(window.from, added[0]?.at ?? window.from));
+  for (const list of episodes.values()) count.enter(list.at(-1));
+
   const apply = (event: ClinicalEvent): boolean => {
     const previous = episodes.get(event.patientId) ?? [];
     const current = previous.at(-1);
     const result = advance(current, event);
-    if (typeof result === 'string') {
-      rejections.set(event.id, result);
-      return false;
-    }
-    rejections.delete(event.id);
+    if (typeof result === 'string') return false;
+    count.leave(current);
+    count.enter(result);
     const closed = event.kind === 'arrival' ? previous : previous.slice(0, -1);
     episodes.set(event.patientId, [...closed, result]);
     return true;
   };
 
   const checkSaturation = (at: Minute): void => {
-    const { category, threshold, cooldown } = rules.saturation;
     const last = saturationAlerts.at(-1);
     if (last && at - last.at < cooldown) return;
-    let waiting = 0;
-    for (const list of episodes.values()) {
-      const episode = list.at(-1);
-      if (!episode || !isWaiting(episode, at)) continue;
-      const effective = escalationOf(rules, episode, at)?.to ?? episode.triage.category;
-      if (effective === category) waiting += 1;
-    }
+    const waiting = count.current();
     if (waiting >= threshold) saturationAlerts.push({ at, waiting });
   };
 
@@ -129,6 +125,7 @@ function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
       for (const event of sameMinute) rejections.set(event.id, 'outside_window');
       continue;
     }
+    count.moveTo(at);
     // Los rechazados se reintentan mientras alguno avance: un alta y una llegada del mismo minuto
     // valen ambas, aunque la llegada se ordene antes.
     let pending = sameMinute;
@@ -137,11 +134,15 @@ function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
       attempted = pending.length;
       pending = pending.filter((event) => {
         const accepted = apply(event);
-        // Un reintento rechazado no cambia nada, y contar a todos en cada vuelta sale caro.
+        // Se evalúa una vez por evento y otra al aceptarse. Un reintento rechazado no cambia nada.
         if (accepted || pending === sameMinute) checkSaturation(at);
         return !accepted;
       });
     } while (pending.length < attempted);
+    for (const event of pending) {
+      const reason = advance(episodes.get(event.patientId)?.at(-1), event);
+      if (typeof reason === 'string') rejections.set(event.id, reason);
+    }
   }
 
   return {
