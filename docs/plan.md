@@ -109,7 +109,7 @@ El simulador escucha solo en `127.0.0.1`, en un puerto libre.
 - Una pantalla abierta se actualiza sola tras reiniciar el servicio.
 - Playwright: reproducir, pedir box, caída y vuelta, recarga, teclado, 360 px, temas, axe.
 - Cada prueba de navegador, y cada cliente de la medición de carga, envía su propio `X-Forwarded-For`. El servicio corre con `URGENCIA_TRUST_PROXY=1`: los topes por origen siguen activos y no se agotan entre pruebas.
-- Requiere instalar una vez el navegador: `pnpm exec playwright install chromium`.
+- En local se usa el Chrome instalado; en integración continua, el Chromium de Playwright: `pnpm exec playwright install chromium`.
 - Verificación manual hecha y anotada. Medidos, con un comando que se pueda repetir: tiempo y peso de `GET /tablero`, transacciones por segundo, un lote con el tope de eventos y 100 turnos en marcha.
 
 ### H. Contenedor y CI

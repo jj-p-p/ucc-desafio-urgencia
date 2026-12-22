@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const port = 8099;
+// En local usa el Chrome instalado; la integración continua instala el Chromium de Playwright.
+const channel = process.env.CI ? undefined : 'chrome';
 
 export default defineConfig({
   testDir: 'test/e2e',
@@ -13,8 +15,8 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'escritorio', use: { ...devices['Desktop Chrome'] } },
-    { name: 'movil', use: { ...devices['Pixel 7'] } },
+    { name: 'escritorio', use: { ...devices['Desktop Chrome'], channel } },
+    { name: 'movil', use: { ...devices['Pixel 7'], channel } },
   ],
   webServer: {
     // Requiere «pnpm build» previo. URGENCIA_* se define en src/config.ts.
