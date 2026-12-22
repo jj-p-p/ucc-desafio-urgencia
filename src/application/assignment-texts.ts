@@ -1,5 +1,6 @@
 import type { AttemptResult } from '../contract.ts';
-import type { AssignmentState } from '../domain/types.ts';
+import type { AssignmentState, Episode, Minute } from '../domain/types.ts';
+import { whereText } from './texts.ts';
 
 /** Qué pasa con cada solicitud de box y qué hacer mientras tanto. */
 
@@ -63,6 +64,14 @@ export function unusedBoxText(
   if (!first) return `${fact} Nadie figura ahí. Ve a verlo y márcalo como revisado.`;
   const who = others.length === 0 ? `figura ${first}` : `figuran ${first} y ${others.length} más`;
   return `${fact} Ahí ${who} en atención: no pases a nadie más sin revisar.`;
+}
+
+export function notInQueueText(patientId: string, visit: Episode | null, now: Minute): string {
+  return `No se pidió box para ${patientId}: solo se pide para quien está en la cola. ${whereText(patientId, visit, now)} Abre ${patientId} antes de seguir.`;
+}
+
+export function nothingToReviewText(patientId: string): string {
+  return `No se marcó nada: la solicitud de ${patientId} no tiene un box por revisar. Abre ${patientId} para ver cómo quedó.`;
 }
 
 /** Volver a pedirlo daría el mismo box, que ya se revisó. */

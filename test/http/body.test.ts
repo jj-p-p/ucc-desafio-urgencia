@@ -46,7 +46,7 @@ test.each(['', '{', "{'a':1}", 'hola'])('el cuerpo «%s» no es JSON', async (bo
 
 test.each([
   [events, JSON_TYPE, 16_384, '16 KiB'],
-  [batch, LINES_TYPE, 524_288, '512 KiB'],
+  [batch, LINES_TYPE, 524_288, 'No se cargó el archivo: es demasiado grande. Divídelo en partes.'],
 ])('%s admite justo su tope y ni un byte más', async (path, contentType, max, shown) => {
   const { url, application } = await runHttp();
   // Cada tilde ocupa dos bytes: el tope no se cuenta en letras.

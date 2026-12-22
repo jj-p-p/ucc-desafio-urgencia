@@ -132,7 +132,7 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
       if (listeners.size >= LIMITS.maxStreamsPerTurn) {
         throw new ApplicationError(
           'demasiadas_solicitudes',
-          `Este turno ya tiene ${LIMITS.maxStreamsPerTurn} pantallas conectadas.`,
+          `Este turno ya tiene ${LIMITS.maxStreamsPerTurn} pantallas conectadas y esta no pudo sumarse. Cierra una y actualiza esta.`,
         );
       }
       listeners.add(listener);

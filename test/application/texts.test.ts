@@ -76,12 +76,12 @@ test('lo que no se puede hacer se explica a quien lo pidió', async () => {
     messageOf(() => turn.advanceTo('06:59')),
   ]).toEqual([
     'El turno no existe o venció.',
-    'No hay eventos de esa persona.',
-    'No hay eventos de esa persona.',
-    'Q no está en la cola: solo se pide box para quien ya tiene triage y espera atención.',
-    'No existe esa solicitud de box.',
-    'Esa solicitud no tiene un box por liberar.',
-    'Este turno ya tiene 10 pantallas conectadas.',
+    'X no figura en este turno. Revisa el código; si llegó, registra su llegada.',
+    'No se registró nada. X no figura en este turno. Revisa el código; si llegó, registra su llegada.',
+    'No se pidió box para Q: solo se pide para quien está en la cola. Q espera triage. Abre Q antes de seguir.',
+    'No se cambió nada: ese registro ya no figura en el turno. Actualiza la página.',
+    'No se marcó nada: la solicitud de P no tiene un box por revisar. Abre P para ver cómo quedó.',
+    'Este turno ya tiene 10 pantallas conectadas y esta no pudo sumarse. Cierra una y actualiza esta.',
     'La hora del turno ya es 07:00 y no retrocede. Elige una posterior.',
   ]);
   turn.advanceTo('2026-12-17T06:00');

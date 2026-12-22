@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { ApplicationError } from '../../src/application/errors.ts';
+import { ApplicationError, CLOSING_TEXT } from '../../src/application/errors.ts';
 import { ERROR_STATUS, type ErrorCode } from '../../src/contract.ts';
 import { alert, board, receipt } from '../web/sample.ts';
 import { errorOf, finish, get, open, runHttp, sendJson, TURN } from './support.ts';
@@ -170,15 +170,37 @@ test('una falla interna no muestra detalles y se registra sin el identificador d
   ];
   for (const reply of answers) {
     expect(reply.status).toBe(500);
-    expect(reply.json).toEqual(errorOf('error_interno'));
     expect(reply.bytes.toString()).not.toContain('disco');
   }
+  // A quien envió algo le importa saber que no quedó.
+  expect(answers.map(({ json }) => json)).toEqual([
+    errorOf('error_interno', 'Algo falló en la aplicación. Intenta otra vez.'),
+    errorOf('error_interno', 'No se guardó: algo falló en la aplicación. Intenta otra vez.'),
+  ]);
   expect(logged).toMatchObject([
     [expect.any(String), { metodo: 'GET', ruta: '/api/turnos/:turno/tablero' }],
     [expect.any(String), { metodo: 'POST', ruta: '/api/turnos/:turno/eventos/lote' }],
   ]);
   expect(JSON.stringify(logged)).toContain('disco lleno en :turno');
   expect(JSON.stringify(logged)).not.toContain(TURN);
+});
+
+test('al cerrarse, una orden dice que no se guardó y una lectura no', async () => {
+  const { url, application } = await runHttp();
+  const closing = () => {
+    throw new ApplicationError('sin_capacidad', CLOSING_TEXT);
+  };
+  application.board = closing;
+  application.registerArrival = closing;
+  expect((await get(url, `${base}/tablero`)).json).toEqual(
+    errorOf('sin_capacidad', 'La aplicación se está cerrando. Intenta otra vez en unos minutos.'),
+  );
+  expect((await sendJson(url, 'POST', `${base}/pacientes/P/llegada`, {})).json).toEqual(
+    errorOf(
+      'sin_capacidad',
+      'No se guardó: la aplicación se está cerrando. Intenta otra vez en unos minutos.',
+    ),
+  );
 });
 
 test('una falla interna en una ruta sin turno conserva su texto en el registro', async () => {

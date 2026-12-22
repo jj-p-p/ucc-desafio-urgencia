@@ -1,7 +1,7 @@
 import type { BedConnector, RoundOutcome } from '../beds/types.ts';
 import type { AssignmentView, ErrorCode } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
-import { reviewedBoxText } from './assignment-texts.ts';
+import { notInQueueText, reviewedBoxText } from './assignment-texts.ts';
 import {
   abandonRound,
   assignmentFor,
@@ -18,6 +18,7 @@ import {
 import type { TurnDraft } from './draft.ts';
 import { ApplicationError } from './errors.ts';
 import { BACKGROUND, LIMITS } from './limits.ts';
+import { unknownPerson } from './orders.ts';
 import type { ApplicationDependencies, AssignmentRecord } from './ports.ts';
 import type { TurnSession } from './turn-session.ts';
 import { endedAt, hasEnded } from './turn-state.ts';
@@ -276,12 +277,12 @@ export function createBedDesk(
     const { state } = turn;
     const episode = engine.currentEpisode(state.projection, patientId);
     if (!episode && !state.projection.events.some((event) => event.patientId === patientId)) {
-      throw new ApplicationError('paciente_no_encontrado', 'No hay eventos de esa persona.');
+      throw unknownPerson(patientId);
     }
     if (episode?.stage !== 'waiting') {
       throw new ApplicationError(
         'estado_no_permite',
-        `${patientId} no está en la cola: solo se pide box para quien ya tiene triage y espera atención.`,
+        notInQueueText(patientId, episode, state.turn.clock),
       );
     }
     const end = endedAt(state);

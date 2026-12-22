@@ -33,7 +33,7 @@ export function changedText(patientId: string, visit: Episode | null, now: Minut
 }
 
 export function unknownPersonText(patientId: string): string {
-  return `No se registró nada. ${patientId} no figura en este turno. Revisa el código; si llegó, registra su llegada.`;
+  return `${patientId} no figura en este turno. Revisa el código; si llegó, registra su llegada.`;
 }
 
 export function alreadyInCareText(

@@ -60,6 +60,11 @@ export function eventFor(
   return event;
 }
 
+export function unknownPerson(patientId: string): ApplicationError {
+  const text = `No se registró nada. ${unknownPersonText(patientId)}`;
+  return new ApplicationError('paciente_no_encontrado', text);
+}
+
 /**
  * La visita que se vio en pantalla. Puede ser una anterior: sirve para reconocer que se repite una
  * orden cuya respuesta se cortó.
@@ -69,7 +74,7 @@ export function visitSeen({ turn, patientId }: OrderRequest, seen: unknown): Epi
   const { projection } = turn.state;
   const visits = projection.episodes.get(patientId);
   if (!visits && !projection.events.some((event) => event.patientId === patientId)) {
-    throw new ApplicationError('paciente_no_encontrado', unknownPersonText(patientId));
+    throw unknownPerson(patientId);
   }
   // Un `event_id` no admite dos puntos: lo que va antes del primero es la llegada.
   const [arrivalId] = seen.split(':');

@@ -209,7 +209,7 @@ describe('un lote que no termina', () => {
       sin_procesar: {
         desde_linea: 51,
         cantidad: 70,
-        mensaje: 'El servicio se está deteniendo.',
+        mensaje: 'La aplicación se está cerrando. Intenta otra vez en unos minutos.',
       },
     });
     expect(turn.store.receipts(turn.turnId)).toHaveLength(50);

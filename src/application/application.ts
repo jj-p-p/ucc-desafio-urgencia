@@ -1,7 +1,9 @@
 import type { BatchReceipt, Board } from '../contract.ts';
 import { parser } from '../domain/parse.ts';
 import type { Minute } from '../domain/types.ts';
+import { UNKNOWN_RECORD_TEXT } from './annulment-texts.ts';
 import { annul } from './annulments.ts';
+import { nothingToReviewText } from './assignment-texts.ts';
 import { abandonRound, releaseByHand } from './assignments.ts';
 import { receiveLines } from './batch.ts';
 import type { RoundCounter } from './bed-desk.ts';
@@ -9,13 +11,14 @@ import { queueRows, simulatorView } from './board.ts';
 import { catchUp } from './catch-up.ts';
 import { clarify } from './clarifications.ts';
 import { pause, play } from './clock.ts';
-import { ApplicationError } from './errors.ts';
+import { ApplicationError, CLOSING_TEXT, TOO_MANY_SCREENS_TEXT } from './errors.ts';
 import { extendByHand } from './extensions.ts';
 import { refuseExternal } from './external-events.ts';
 import { advanceClock, receiveEvent } from './intake.ts';
 import { LIMITS } from './limits.ts';
 import { isLive, requireFreeClock } from './live-turn.ts';
 import { metricsOf } from './metrics.ts';
+import { unknownPersonText } from './order-texts.ts';
 import type { OrderRequest } from './orders.ts';
 import type { Application, ApplicationDependencies, OrderResult, TurnRecord } from './ports.ts';
 import {
@@ -46,7 +49,6 @@ import { assignmentView, episodeView, logEntryView } from './views.ts';
 const SWEEP_MS = 60_000;
 /** Ritmo que se propone al abrir la jornada de ejemplo: las 12 horas pasan en unos 2 minutos. */
 const OFFICIAL_SPEED = 5;
-const CLOSING_TEXT = 'El servicio se está deteniendo.';
 
 /** Abre los turnos guardados y retoma lo que quedó a medias. */
 export function createApplication(dependencies: ApplicationDependencies): Application {
@@ -233,7 +235,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
       use(turnId, ({ state }) => {
         const history = store.patientLog(turnId, patientId);
         if (history.length === 0) {
-          throw new ApplicationError('paciente_no_encontrado', 'No hay eventos de esa persona.');
+          throw new ApplicationError('paciente_no_encontrado', unknownPersonText(patientId));
         }
         const episodes = state.projection.episodes.get(patientId) ?? [];
         return {
@@ -258,14 +260,10 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
 
     confirmRelease: (turnId, key) =>
       use(turnId, (turn) => {
-        if (!turn.state.assignments.has(key)) {
-          throw new ApplicationError('no_encontrado', 'No existe esa solicitud de box.');
-        }
+        const request = turn.state.assignments.get(key);
+        if (!request) throw new ApplicationError('no_encontrado', UNKNOWN_RECORD_TEXT);
         if (!turn.commit((draft) => releaseByHand(draft, key))) {
-          throw new ApplicationError(
-            'estado_no_permite',
-            'Esa solicitud no tiene un box por liberar.',
-          );
+          throw new ApplicationError('estado_no_permite', nothingToReviewText(request.patientId));
         }
         return viewOf(turn, key);
       }),
@@ -343,10 +341,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
         let screens = 0;
         for (const session of turns.values()) screens += session.screens;
         if (screens >= LIMITS.maxStreams) {
-          throw new ApplicationError(
-            'sin_capacidad',
-            'Hay demasiadas pantallas conectadas y esta no pudo sumarse. Cierra las que no uses e intenta en unos minutos.',
-          );
+          throw new ApplicationError('sin_capacidad', TOO_MANY_SCREENS_TEXT);
         }
         return turn.subscribe(listener);
       }),

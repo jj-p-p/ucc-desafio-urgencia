@@ -52,6 +52,7 @@ const JSON_BODY: BodyFormat = {
 const LINES_BODY: BodyFormat = {
   contentType: 'application/x-ndjson',
   maxBytes: LIMITS.maxBatchBytes,
+  tooBigText: 'No se cargó el archivo: es demasiado grande. Divídelo en partes.',
   parse: (text) => text,
 };
 

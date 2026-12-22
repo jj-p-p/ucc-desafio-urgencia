@@ -5,6 +5,8 @@ import { ApplicationError } from '../application/errors.ts';
 export interface BodyFormat {
   readonly contentType: string;
   readonly maxBytes: number;
+  /** Si falta, dice cuánto se admite. */
+  readonly tooBigText?: string;
   parse(text: string): unknown;
 }
 
@@ -59,13 +61,16 @@ export async function readBody(request: IncomingMessage, format: BodyFormat): Pr
   if (contentType !== format.contentType) {
     throw new ApplicationError('tipo_de_contenido', `El cuerpo debe ser ${format.contentType}.`);
   }
-  const bytes = await readBytes(request, format.maxBytes);
+  const bytes = await readBytes(request, format);
   // A diferencia de `toString`, quita la marca que algunos programas ponen al inicio del archivo.
   return format.parse(new TextDecoder().decode(bytes));
 }
 
 /** Si el cliente corta antes de terminar, nunca se resuelve: no hay a quién responder. */
-function readBytes(request: IncomingMessage, maxBytes: number): Promise<Buffer> {
+function readBytes(
+  request: IncomingMessage,
+  { maxBytes, tooBigText }: BodyFormat,
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -78,7 +83,7 @@ function readBytes(request: IncomingMessage, maxBytes: number): Promise<Buffer> 
         reject(
           new ApplicationError(
             'cuerpo_demasiado_grande',
-            `El cuerpo puede tener hasta ${maxBytes / 1_024} KiB.`,
+            tooBigText ?? `El cuerpo puede tener hasta ${maxBytes / 1_024} KiB.`,
           ),
         );
       }

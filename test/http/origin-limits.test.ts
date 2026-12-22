@@ -41,7 +41,15 @@ test('el tope vale también para la web y las direcciones que no existen', async
   const { url } = await runHttp();
   expect(await repeat(600, () => get(url, '/nada'))).toEqual([404]);
   expect((await get(url, '/nada')).status).toBe(429);
-  expect((await get(url, '/api/salud')).status).toBe(429);
+  const read = await get(url, '/api/salud');
+  expect(read).toMatchObject({
+    status: 429,
+    json: errorOf('demasiadas_solicitudes', 'Tu red envió demasiado a la vez. Intenta otra vez'),
+  });
+  const sent = await sendJson(url, 'POST', '/api/turnos', {});
+  expect(sent.json).toEqual(
+    errorOf('demasiadas_solicitudes', 'No se guardó: tu red envió demasiado a la vez.'),
+  );
 });
 
 test('admite 60 turnos nuevos por hora de un origen, sin contar los que fallan', async () => {

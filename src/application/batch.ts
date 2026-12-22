@@ -38,7 +38,7 @@ export async function receiveLines(
   if (lines.length > LIMITS.maxBatchLines) {
     throw new ApplicationError(
       'cuerpo_demasiado_grande',
-      `El lote admite hasta ${LIMITS.maxBatchLines} líneas y trae ${lines.length}.`,
+      `No se cargó el archivo: tiene ${lines.length} líneas y el máximo es ${LIMITS.maxBatchLines}. Divídelo en partes.`,
     );
   }
   const batch: BatchReceipt = {

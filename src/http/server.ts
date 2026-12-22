@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { ApplicationError } from '../application/errors.ts';
+import { ApplicationError, CLOSING_TEXT } from '../application/errors.ts';
 import { LIMITS } from '../application/limits.ts';
 import type { Application, ApplicationDependencies } from '../application/ports.ts';
 import { ERROR_STATUS, type ErrorResponse } from '../contract.ts';
@@ -48,6 +48,11 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 
 /** Espera sugerida cuando quien lanza el error no sabe cuánto falta. */
 const RETRY_AFTER_S = 30;
+
+const TOO_MANY_TEXT = 'Tu red envió demasiado a la vez. Intenta otra vez en unos segundos.';
+const FAILED_TEXT = 'Algo falló en la aplicación. Intenta otra vez.';
+/** Fallas que no dependen de lo pedido: a quien envió una orden le importa saber que no quedó. */
+const GENERAL_TEXTS: ReadonlySet<string> = new Set([TOO_MANY_TEXT, FAILED_TEXT, CLOSING_TEXT]);
 /** Al cerrar, plazo para terminar lo que está en curso. Quien detenga el proceso debe esperar más. */
 const SHUTDOWN_GRACE_MS = 5_000;
 
@@ -63,7 +68,7 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
 
     const origin = originOf(request, options.trustProxy);
-    rejectOverLimit(requests, origin, response, () => 'Hay demasiadas solicitudes desde tu red.');
+    rejectOverLimit(requests, origin, response, () => TOO_MANY_TEXT);
     requests.count(origin);
 
     const { segments, query } = splitUrl(request.url ?? '');
@@ -145,7 +150,7 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
       error: turnId === '' ? text : text.replaceAll(turnId, ':turno'),
     });
     if (error instanceof ApplicationError) return error;
-    return new ApplicationError('error_interno', 'Algo falló en el servicio. Intenta de nuevo.');
+    return new ApplicationError('error_interno', FAILED_TEXT);
   }
 
   const server = createServer(
@@ -160,9 +165,11 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
       response.setTimeout(LIMITS.streamHeartbeatMs, () => {
         if (response.socket?.writableLength) response.destroy();
       });
-      handle(request, response).catch((error: unknown) =>
-        sendError(response, error instanceof ApplicationError ? error : reportInternal(error)),
-      );
+      handle(request, response).catch((error: unknown) => {
+        const known = error instanceof ApplicationError ? error : reportInternal(error);
+        const isRead = request.method === 'GET' || request.method === 'HEAD';
+        sendError(response, isRead ? known : notSaved(known));
+      });
     },
   );
   await new Promise<void>((resolve, reject) => {
@@ -199,6 +206,13 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
 /** Una falla interna con su propia frase trae la causa, que se anota en el registro. */
 function isExpected(error: unknown): error is ApplicationError {
   return error instanceof ApplicationError && error.cause === undefined;
+}
+
+function notSaved(error: ApplicationError): ApplicationError {
+  const { code, message } = error;
+  if (!GENERAL_TEXTS.has(message)) return error;
+  const text = `No se guardó: ${message.charAt(0).toLowerCase()}${message.slice(1)}`;
+  return new ApplicationError(code, text);
 }
 
 function methodNotAllowed(response: ServerResponse, allowed: readonly string[]): ApplicationError {

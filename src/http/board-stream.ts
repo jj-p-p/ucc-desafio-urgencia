@@ -1,5 +1,5 @@
 import type { ServerResponse } from 'node:http';
-import { ApplicationError } from '../application/errors.ts';
+import { ApplicationError, TOO_MANY_SCREENS_TEXT } from '../application/errors.ts';
 import { LIMITS } from '../application/limits.ts';
 import type { Application, ApplicationDependencies } from '../application/ports.ts';
 import { type Board, STREAM_BOARD_EVENT, STREAM_END_EVENT } from '../contract.ts';
@@ -22,7 +22,7 @@ export function createBoardStreams(
    */
   function open(turnId: string, response: ServerResponse): void {
     if (streams.size >= LIMITS.maxStreams) {
-      throw new ApplicationError('sin_capacidad', 'Hay demasiadas pantallas conectadas.');
+      throw new ApplicationError('sin_capacidad', TOO_MANY_SCREENS_TEXT);
     }
 
     let started = false;
