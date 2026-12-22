@@ -60,6 +60,22 @@ function everyoneWaiting(sameMinute: boolean): ClinicalEvent[] {
   ];
 }
 
+/** Lo peor para los reintentos: 400 personas esperando y otra con 300 visitas en un minuto. */
+function visitsInOneMinute(): ClinicalEvent[] {
+  const at = WINDOW.from + 1;
+  const visits = Array.from({ length: 300 }, (_, n): ClinicalEvent[] => {
+    const base = { patientId: 'VUELVE', at };
+    return [
+      { ...base, id: `VL${n}`, kind: 'arrival' },
+      { ...base, id: `VT${n}`, kind: 'triage', category: 1 },
+      { ...base, id: `VI${n}`, kind: 'care_start', box: 'BOX-1' },
+      { ...base, id: `VA${n}`, kind: 'discharge' },
+    ];
+  }).flat();
+  const waiting = everyoneWaiting(true).filter(({ patientId }) => Number(patientId.slice(1)) < 400);
+  return [...waiting, ...visits];
+}
+
 process.stdout.write(`Node ${process.version}, ${cpus()[0]?.model.trim()}\n`);
 process.stdout.write(
   `${'milisegundos'.padEnd(62)} ${'mediana'.padStart(8)} ${'máximo'.padStart(8)}\n`,
@@ -73,6 +89,7 @@ for (const [name, events] of [
   ['jornada x7', crowdedDay()],
   ['1.000 esperando', everyoneWaiting(false)],
   ['1.000 esperando, un solo minuto', everyoneWaiting(true)],
+  ['300 visitas en un minuto', visitsInOneMinute()],
 ] as const) {
   const full = receiveAll(events);
   const last = events.at(-1) as ClinicalEvent;

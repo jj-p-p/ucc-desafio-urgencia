@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { engine } from '../../src/domain/engine.ts';
-import type { ClinicalEvent, Projection } from '../../src/domain/types.ts';
-import { arrival, at, careStart, clock, project, triage } from './helpers.ts';
+import { RULES } from '../../src/domain/rules.ts';
+import type { ClinicalEvent, Projection, Rules } from '../../src/domain/types.ts';
+import { arrival, at, careStart, clock, discharge, project, triage, WINDOW } from './helpers.ts';
 
 const alerts = (projection: Projection) =>
   projection.saturationAlerts.map(({ at: minute, waiting }) => `${clock(minute)} ${waiting}`);
@@ -69,6 +70,50 @@ describe('cuándo se evalúa', () => {
   test('un evento rechazado también cuenta como procesado; uno fuera de ventana, no', () => {
     expect(alerts(project(...crossing, careStart('X', '12:30', 'NADIE')))).toEqual(['12:30 5']);
     expect(alerts(project(...crossing, arrival('X', '2026-12-18T12:30', 'X')))).toEqual([]);
+  });
+
+  test('también al aceptar un evento que se había rechazado en su mismo minuto', () => {
+    // Quien vuelve en el minuto de su alta es la quinta persona en C3, y su triage entra al final.
+    const projection = project(
+      ...inC3(4, '08:00'),
+      arrival('L1', '07:00', 'VUELVE'),
+      triage('T1', '07:05', 1, 'VUELVE'),
+      careStart('I1', '07:10', 'VUELVE'),
+      discharge('A1', '08:30', 'VUELVE'),
+      arrival('L2', '08:30', 'VUELVE'),
+      triage('T2', '08:30', 3, 'VUELVE'),
+    );
+    expect(alerts(projection)).toEqual(['08:30 5']);
+  });
+
+  test('una vez por evento y otra al aceptarse, no en cada reintento de su minuto', () => {
+    // Muchas visitas seguidas en un minuto obligan a dar una vuelta por visita. Si cada vuelta
+    // volviera a contar a todos los que esperan, un solo evento detendría el servicio.
+    const people = Array.from({ length: 20 }, (_, index) => `P${index}`);
+    const visits = Array.from({ length: 40 }, (_, index) => [
+      arrival(`L${index}`, '09:00', 'VUELVE'),
+      triage(`T${index}`, '09:00', 1, 'VUELVE'),
+      careStart(`I${index}`, '09:00', 'VUELVE'),
+      discharge(`A${index}`, '09:00', 'VUELVE'),
+    ]).flat();
+    const events = [
+      ...people.flatMap((patientId) => [
+        arrival(`L-${patientId}`, '08:00', patientId),
+        triage(`T-${patientId}`, '08:00', 1, patientId),
+      ]),
+      ...visits,
+    ];
+    let reviewed = 0;
+    const rules: Rules = {
+      ...RULES,
+      get escalatingCategories() {
+        reviewed += 1;
+        return RULES.escalatingCategories;
+      },
+    };
+    const projection = engine.project(rules, WINDOW, events);
+    expect(projection.rejections.size).toBe(0);
+    expect(reviewed).toBeLessThanOrEqual(2 * events.length * (people.length + 1));
   });
 
   test('después de cada evento, no al final del minuto', () => {

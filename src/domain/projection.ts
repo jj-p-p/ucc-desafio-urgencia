@@ -137,7 +137,8 @@ function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
       attempted = pending.length;
       pending = pending.filter((event) => {
         const accepted = apply(event);
-        checkSaturation(at);
+        // Un reintento rechazado no cambia nada, y contar a todos en cada vuelta sale caro.
+        if (accepted || pending === sameMinute) checkSaturation(at);
         return !accepted;
       });
     } while (pending.length < attempted);
