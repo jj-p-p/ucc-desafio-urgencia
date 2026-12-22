@@ -216,6 +216,18 @@ describe('una jornada completa', () => {
 });
 
 describe('«Tú decides»', () => {
+  test('entrega el turno con gente en la cola y dos boxes vacíos, o más si otro se acaba de desocupar', () => {
+    for (const semilla of SEEDS) {
+      const { boxes, cola } = simulatedTurn('persona', { semilla }).board();
+      const empty = boxes.filter(({ en_atencion }) => en_atencion.length === 0);
+      expect(empty.length, `semilla ${semilla}`).toBeGreaterThanOrEqual(2);
+      expect(empty.length, `semilla ${semilla}`).toBeLessThanOrEqual(3);
+      expect(cola.length).toBeGreaterThan(empty.length);
+      // Nadie de C1 espera para que quede un box vacío.
+      expect(cola.filter((row) => row.categoria_triage === 1)).toEqual([]);
+    }
+  });
+
   test('después de las 09:20 no pasa a nadie, pero sí registra las salidas', () => {
     const turn = simulatedTurn('persona');
     const before = simulatedPasses(turn);
