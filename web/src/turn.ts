@@ -7,6 +7,7 @@ import type {
   ClockSpeed,
   DischargeType,
   LocalDateTime,
+  OrderResponse,
   QueueRow,
 } from '../../src/contract.ts';
 import { type Api, ApiError, errorText } from './lib/api.ts';
@@ -83,6 +84,8 @@ export interface Turn {
   requestBox: (patient: string) => void;
   /** One click: to the box the bed system gave, or out of it. Both can be undone for a while. */
   moveNow: (row: QueueRow, box: string) => void;
+  /** Somebody just went in, from wherever it was done. */
+  justMoved: (row: QueueRow, answer: OrderResponse, box: string) => void;
   leaveNow: (care: CareRow, type: DischargeType) => void;
   /** Confirms that somebody who has been in a box for long has not left. */
   stays: (care: CareRow) => void;

@@ -23,7 +23,7 @@ export const EXTENSION_MIN = 12 * 60;
 // ---------------------------------------------------------------- Strip: people
 
 export const FR1_SHORT = 'El turno terminó: la hora no avanza';
-export const FR4_SHORT = (age: string) => `Sin conexión hace ${age}`;
+export const FR4_SHORT = (age: string) => (age ? `Sin conexión, ${age}` : 'Sin conexión');
 export const FR5 = (patient: string, wait: number, more: number) =>
   weigh(`C1 esperando: ${patient}`, `, ${durationLabel(wait)}${more > 0 ? `, y ${more} más` : ''}`);
 export const FR5_SHORT = (patient: string, more: number) =>

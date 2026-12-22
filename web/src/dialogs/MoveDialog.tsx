@@ -6,20 +6,9 @@ import { CategoryBadge, Sentence } from '../components/pieces.tsx';
 import { clockTime } from '../lib/format.ts';
 import { boxOf } from '../lib/queue.ts';
 import * as T from '../lib/texts-views.ts';
-import { type Receipt, useOrder, useTurn } from '../turn.ts';
+import { useOrder, useTurn } from '../turn.ts';
 import { BoxPicker, isBoxName, peopleIn } from './BoxPicker.tsx';
 import { Cancel, Close, Failure, hourOf, usePerson } from './shared.tsx';
-
-/** What to say once somebody appears in a box, and how to take it back. */
-export function careReceipt(patient: string, box: string, hour: string, own: boolean): Receipt {
-  return {
-    text: T.RC3(patient, box, hour),
-    short: T.RC3_SHORT(patient, box),
-    ...(own && {
-      action: { text: T.BD.correct, dialog: { tipo: 'corregir', paciente: patient } },
-    }),
-  };
-}
 
 /** Their own box if nobody is there, or the first empty one that waits for nobody. */
 function firstChoice(board: Board, row: QueueRow): string {
@@ -34,7 +23,7 @@ function firstChoice(board: Board, row: QueueRow): string {
  * is there leaves first, in the same click.
  */
 export function MoveDialog({ patient }: { patient: string }) {
-  const { api, board, close, go, tell, stale, ended } = useTurn();
+  const { api, board, close, go, tell, justMoved, stale, ended } = useTurn();
   const { row: current, care } = usePerson(patient);
   const [row] = useState(current);
   const [box, setBox] = useState(() => (row ? firstChoice(board, row) : ''));
@@ -80,10 +69,10 @@ export function MoveDialog({ patient }: { patient: string }) {
       setFailure(left ? T.LEFT_NOT_MOVED(left, patient, result.message) : result.message);
       return;
     }
-    const { episodio, cambio, evento_anulable } = result.value;
+    const { episodio, cambio } = result.value;
     const hour = hourOf(episodio?.hora_atencion);
     const where = episodio?.box ?? name;
-    if (cambio) tell(careReceipt(patient, where, hour, evento_anulable !== null));
+    if (cambio) justMoved(row, result.value, name);
     else if (episodio?.hora_cierre) tell({ text: T.RC6(patient, hourOf(episodio.hora_cierre)) });
     else tell({ text: T.RC5(patient, where, hour) });
     close(true);

@@ -54,7 +54,7 @@ export function toLocalDateTime(date: Date): LocalDateTime {
 
 export function ageLabel(milliseconds: number): string {
   const minutes = Math.floor(milliseconds / 60_000);
-  if (minutes < 1) return 'menos de 1 min';
+  if (minutes < 1) return '';
   if (minutes < 60) return `${minutes} min`;
   const rest = minutes % 60;
   return rest === 0 ? `${minutes / 60} h` : `${Math.floor(minutes / 60)} h ${rest} min`;

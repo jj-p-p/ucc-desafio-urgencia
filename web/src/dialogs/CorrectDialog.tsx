@@ -8,7 +8,6 @@ import { clockTime, minutesBetween } from '../lib/format.ts';
 import * as T from '../lib/texts-views.ts';
 import { useOrder, useTurn } from '../turn.ts';
 import { BoxPicker, isBoxName, peopleIn } from './BoxPicker.tsx';
-import { careReceipt } from './MoveDialog.tsx';
 import { Cancel, Close, Failure, hourOf, placeIn, usePerson } from './shared.tsx';
 
 type Step = 'elegir' | 'box' | 'anular' | 'anulado';
@@ -56,8 +55,11 @@ export function CorrectDialog({ patient }: { patient: string }) {
     if (!result.ok) return setFailure(result.message);
     const { episodio, evento_anulable } = result.value;
     tell({
-      ...careReceipt(patient, name, hour, evento_anulable !== null),
       text: T.RC17(patient, name, hourOf(episodio?.hora_atencion) || hour, care.box),
+      short: T.RC3_SHORT(patient, name),
+      ...(evento_anulable !== null && {
+        action: { text: T.BD.correct, dialog: { tipo: 'corregir', paciente: patient } },
+      }),
     });
     close(true);
   }

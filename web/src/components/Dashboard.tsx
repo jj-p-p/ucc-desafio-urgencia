@@ -4,6 +4,7 @@ import type {
   ClockCommand,
   ClockSpeed,
   DischargeType,
+  OrderResponse,
   QueueRow,
 } from '../../../src/contract.ts';
 import { AnyDialog } from '../dialogs/Dialogs.tsx';
@@ -18,6 +19,7 @@ import {
   usePlace,
 } from '../hooks.ts';
 import { type Api, ApiError, errorText } from '../lib/api.ts';
+import { clockTime } from '../lib/format.ts';
 import { isEnded, runsAlone } from '../lib/health.ts';
 import { pendingOf, turnNoticesOf, waitingCount } from '../lib/pending.ts';
 import { dismissals, type KeyValueStorage, type Theme } from '../lib/preferences.ts';
@@ -189,29 +191,35 @@ export function Dashboard(props: DashboardProps) {
     [refuse, sync],
   );
 
+  /** The row says where they went, and can take it back, until it leaves on its own. */
+  const justMoved = useCallback(
+    (row: QueueRow, { episodio, evento_anulable: event }: OrderResponse, box: string) => {
+      const { paciente_id: patient, categoria_efectiva } = row;
+      const where = episodio?.box ?? box;
+      const group = withDone(
+        board.cola.filter((other) => other.categoria_efectiva === categoria_efectiva),
+        done.filter((gone) => gone.row?.categoria_efectiva === categoria_efectiva),
+      );
+      const place = group.findIndex((entry) => entry.row.paciente_id === patient);
+      setDone((all) => [
+        ...all,
+        { tipo: 'paso', paciente: patient, box: where, event, row, place, at: Date.now() },
+      ]);
+      const hour = clockTime(episodio?.hora_atencion ?? board.reloj.hora);
+      tell({ text: T.RC3(patient, where, hour), quiet: true });
+    },
+    [board, done, tell],
+  );
+
   const moveNow = useCallback(
     (row: QueueRow, box: string) => {
-      const { paciente_id: patient, visita, categoria_efectiva } = row;
+      const { paciente_id: patient, visita } = row;
       void oneClick(patient, T.STEP_TO(box), async () => {
-        const answer = await api.care(turnId, patient, { visita, box });
-        const { episodio, evento_anulable: event } = answer;
-        const where = episodio?.box ?? box;
-        const group = withDone(
-          board.cola.filter((other) => other.categoria_efectiva === categoria_efectiva),
-          done.filter((gone) => gone.row?.categoria_efectiva === categoria_efectiva),
-        );
-        const place = group.findIndex((entry) => entry.row.paciente_id === patient);
-        const at = Date.now();
-        setDone((all) => [
-          ...all,
-          { tipo: 'paso', paciente: patient, box: where, event, row, place, at },
-        ]);
-        const hour = (episodio?.hora_atencion ?? '').slice(11, 16);
-        tell({ text: T.RC3(patient, where, hour), quiet: true });
+        justMoved(row, await api.care(turnId, patient, { visita, box }), box);
         await sync();
       });
     },
-    [api, turnId, board, done, tell, oneClick, sync],
+    [api, turnId, justMoved, oneClick, sync],
   );
 
   const leaveNow = useCallback(
@@ -360,6 +368,7 @@ export function Dashboard(props: DashboardProps) {
     ended,
     view,
     done,
+    justMoved,
     moveNow,
     leaveNow,
     stays,

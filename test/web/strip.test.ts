@@ -91,7 +91,7 @@ describe('the board is not up to date', () => {
   test('silent or stuck: says it first, and whoever is urgent is still there', () => {
     const cola = [c1()];
     const silent = input({ cola }, { health: 'sin_datos', heardAt: NOW - 65_000 });
-    expect(urgent(silent)).toEqual(['Sin conexión hace 1 min', 'C1: PAC-1']);
+    expect(urgent(silent)).toEqual(['Sin conexión, 1 min', 'C1: PAC-1']);
     const stuck = input({ cola }, { health: 'no_avanza' });
     expect(urgent(stuck)).toEqual(['La hora no avanza: 07:05', 'C1: PAC-1']);
   });

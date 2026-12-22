@@ -37,6 +37,7 @@ export function turnOf(shown: Board, part: Partial<Turn> = {}): Turn {
     view: 'cola',
     done: [],
     moveNow: nothing,
+    justMoved: nothing,
     leaveNow: nothing,
     stays: nothing,
     undo: nothing,
