@@ -2,7 +2,7 @@
  * Mide el servicio completo por HTTP, con sus archivos en disco. No es una prueba: los tiempos
  * dependen del equipo. Se ejecuta con `node test/acceptance/measure.ts` y tarda menos de un minuto.
  */
-import { type ChildProcess, fork } from 'node:child_process';
+import { type ChildProcess, fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
@@ -244,9 +244,21 @@ function loopMeter(child: ChildProcess) {
 
 const startedAt = performance.now();
 const directory = mkdtempSync(join(tmpdir(), 'urgencia-medicion-'));
+// Camas en su propio proceso, como en su contenedor: lo que guarda no puede detener al tablero.
+const beds = spawn(process.execPath, [
+  fileURLToPath(new URL('../../src/simulator/main.ts', import.meta.url)),
+  '--port=0',
+  '--time-scale=0.1',
+  `--database=${join(directory, 'camas.sqlite')}`,
+]);
+const bedsExited = once(beds, 'exit');
+const [started] = await Promise.race([
+  once(beds.stdout, 'data'),
+  bedsExited.then(() => Promise.reject(new Error('El sistema de camas no partió.'))),
+]);
 const child = fork(fileURLToPath(new URL('./measured-service.ts', import.meta.url)), [
   join(directory, 'urgencia.sqlite'),
-  join(directory, 'camas.sqlite'),
+  String(started).trim().split(' ').at(-1) ?? '',
   fileURLToPath(new URL('../fixtures/eventos.jsonl', import.meta.url)),
 ]);
 const exited = once(child, 'exit');
@@ -266,6 +278,7 @@ try {
   print(`Duración total: ${((performance.now() - startedAt) / 1_000).toFixed(0)} s`);
 } finally {
   child.kill();
-  await exited;
+  beds.kill();
+  await Promise.all([exited, bedsExited]);
   rmSync(directory, { recursive: true, force: true, maxRetries: 5 });
 }

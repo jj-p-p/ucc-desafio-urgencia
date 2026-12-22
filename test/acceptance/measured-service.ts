@@ -3,7 +3,7 @@
  * Lo inicia `measure.ts`, que recibe la dirección y puede pedir el atraso del ciclo de eventos.
  */
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { startSystems } from '../support/systems.ts';
+import { startService } from '../../src/service.ts';
 
 export interface LoopDelay {
   readonly p50: number;
@@ -11,14 +11,14 @@ export interface LoopDelay {
   readonly max: number;
 }
 
-const [database = '', simulatorDatabase = '', eventsFile = ''] = process.argv.slice(2);
+const [database = '', bedSystemUrl = '', eventsFile = ''] = process.argv.slice(2);
 const RESOLUTION_MS = 5;
 const delay = monitorEventLoopDelay({ resolution: RESOLUTION_MS });
 const milliseconds = (nanoseconds: number) => Math.max(0, nanoseconds / 1e6 - RESOLUTION_MS);
 
-const service = await startSystems({
+const service = await startService({
   database,
-  simulatorDatabase,
+  bedSystemUrl,
   eventsFile,
   bedTimeScale: 0.1,
   host: '127.0.0.1',
