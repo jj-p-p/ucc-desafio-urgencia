@@ -9,6 +9,7 @@ En una urgencia hay que responder en todo momento dos preguntas: quién sigue y 
 | Quién | Qué necesita |
 |---|---|
 | Jefatura de turno | Ver quién sigue, por qué subió alguien de categoría y qué quedó sin box |
+| Quien recibe el turno | Saber qué cambió desde una hora y qué queda abierto |
 | Sistema de triage | Enviar eventos y saber si cada uno se aceptó |
 | Sistema de camas | Recibir solicitudes que se puedan repetir sin duplicar un box |
 
@@ -22,7 +23,9 @@ En una urgencia hay que responder en todo momento dos preguntas: quién sigue y 
 6. Alerta saturación con 5 o más personas esperando en C3, como máximo una vez por hora.
 7. Registra cada cambio de estado y publica métricas.
 8. Separa en «Por aclarar» a quien puede estar esperando sin que la cola lo muestre bien, porque se rechazó su llegada o su triage.
-9. Muestra todo en un tablero web. El reloj sigue la hora real o reproduce la jornada de ejemplo.
+9. Deja registrar en el tablero la llegada, el triage, el paso a un box y la salida, y corregir o anular el último paso sin borrar nada ([ADR-0010](decisiones/ADR-0010-ordenes-del-tablero.md)).
+10. Resume qué cambió desde una hora, para quien recibe el turno.
+11. Muestra todo en un tablero web. El reloj sigue la hora real, reproduce la jornada de ejemplo o corre un turno simulado ([ADR-0011](decisiones/ADR-0011-turno-simulado-y-fin-de-jornada.md)).
 
 ## Criterios de éxito
 
@@ -107,7 +110,7 @@ Es una máquina aparte ([ADR-0003](decisiones/ADR-0003-asignacion-separada.md)).
 1. HTTP valida tamaño, tipo de contenido y límites.
 2. El dominio lee el evento. Si no tiene la forma correcta, responde 400 y no entra al diario.
 3. El dominio devuelve la proyección nueva y el resultado: aceptado, duplicado o rechazado. Un duplicado se guarda como recepción, con aviso si trae otro contenido, y termina aquí.
-4. Si el evento se aceptó y es posterior al reloj, la aplicación adelanta el reloj y entrega antes lo pendiente de la jornada. Un duplicado o un rechazado nunca mueven el reloj ([ADR-0006](decisiones/ADR-0006-reloj-y-simulador.md)).
+4. Si el evento se aceptó y es posterior al reloj, la aplicación adelanta el reloj y antes ocurre lo pendiente hasta esa hora, de la jornada o de la simulación. Un duplicado o un rechazado nunca mueven el reloj ([ADR-0006](decisiones/ADR-0006-reloj-y-simulador.md)).
 5. La aplicación compara los hechos nuevos con los ya registrados.
 6. En **una** transacción guarda recepción, bitácora, asignaciones afectadas y hora del reloj.
 7. Recién entonces reemplaza el estado en memoria, publica el tablero y responde.
@@ -163,12 +166,25 @@ La prueba de la caída simula 7.200 segundos con seis personas pendientes. Al vo
 - Los errores internos no muestran detalles.
 - Límites por turno y por origen ([ADR-0007](decisiones/ADR-0007-aislamiento-y-limites.md)).
 
+## Qué haría falta para varias salas
+
+Hoy cada turno ya está separado: tiene su cola, su reloj, su bitácora y su sistema de camas simulado, y lo que pasa en uno no cambia otro (`test/acceptance/isolation.test.ts`). Un servicio puede atender varias salas de demostración a la vez, hasta 100 turnos. Para usarlo de verdad en varias salas faltaría:
+
+| Falta | Por qué |
+|---|---|
+| Que el turno diga su sala y su establecimiento | Hoy solo tiene un identificador al azar: no se puede listar ni comparar por sala |
+| Cuentas y permisos | Hoy quien tiene el enlace puede todo, y no queda escrito quién lo hizo |
+| Un conector por sistema de camas | La dirección es una sola para el servicio, y los boxes de demostración son los mismos ocho |
+| PostgreSQL y un bloqueo por turno | El archivo SQLite admite un solo proceso ([ADR-0005](decisiones/ADR-0005-sqlite-como-diario.md)). Cambia el adaptador `Store`; el dominio y las reglas quedan igual |
+
+No está construido ni medido.
+
 ## Fuera de alcance
 
 - Autenticación, roles y datos personales reales.
 - Integración con ficha clínica o con un sistema de camas real.
 - Varias instancias del servicio sobre los mismos datos.
-- Traspaso automático entre turnos. Un turno dura 24 horas; quien sigue esperando se carga en el siguiente reenviando su llegada y su triage. La clave del box no cambia, pero en la demostración cada turno tiene su propio sistema de camas y el nuevo no conoce el box anterior.
+- Traspaso automático entre turnos. Un turno dura 24 horas y se puede extender de a 12; quien sigue esperando se carga en el siguiente reenviando su llegada y su triage. La clave del box no cambia, pero en la demostración cada turno tiene su propio sistema de camas y el nuevo no conoce el box anterior.
 - Ajustar el reloj del turno a la hora del hospital: a ritmo `real` avanza un minuto por minuto desde el inicio indicado.
 - Capacidad y liberación de boxes: el contrato del sistema de camas no las tiene.
 - Registrar que alguien se fue sin ser atendido: no hay un evento para eso.
