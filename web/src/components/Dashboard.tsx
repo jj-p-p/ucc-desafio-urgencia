@@ -42,11 +42,19 @@ function SectionNav({ board }: { board: Board }) {
   );
 }
 
-function emptyText({ reloj }: Board): string {
+function EmptyQueue({ reloj }: Board) {
   const waiting = reloj.estado === 'en_pausa' && reloj.eventos_por_reproducir > 0;
-  return waiting
-    ? 'No hay personas en la cola. Reproduce la jornada desde «Demostración».'
-    : 'No hay personas en la cola.';
+  return (
+    <EmptyState>
+      No hay personas en la cola.
+      {waiting && (
+        <>
+          {' '}
+          Reproduce la jornada desde <a href="#demostracion">Demostración</a>.
+        </>
+      )}
+    </EmptyState>
+  );
 }
 
 export function Dashboard(props: DashboardProps) {
@@ -88,7 +96,7 @@ export function Dashboard(props: DashboardProps) {
                 Cola
               </h2>
               {board.cola.length === 0 ? (
-                <EmptyState>{emptyText(board)}</EmptyState>
+                <EmptyQueue {...board} />
               ) : (
                 <QueueTable
                   queue={board.cola}

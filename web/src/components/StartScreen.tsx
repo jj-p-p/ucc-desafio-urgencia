@@ -2,7 +2,7 @@ import { type SubmitEvent, useId, useState } from 'react';
 import type { CreateTurnRequest } from '../../../src/contract.ts';
 import { useAction } from '../hooks.ts';
 import { toLocalDateTime } from '../lib/format.ts';
-import { ErrorState } from './pieces.tsx';
+import { CategoryBadge, ErrorState, StatusTag } from './pieces.tsx';
 
 interface StartScreenProps {
   /** El turno que se mostraba ya no existe. */
@@ -10,6 +10,52 @@ interface StartScreenProps {
   onCreate: (request: CreateTurnRequest) => Promise<unknown>;
   /** Si hay un turno abierto, permite volver a él. */
   onBack?: (() => void) | undefined;
+}
+
+/** Las señales del tablero, con las mismas piezas que después las muestran. */
+function Legend() {
+  return (
+    <section className="legend" aria-labelledby="leyenda">
+      <h3 id="leyenda">Qué vas a ver</h3>
+      <dl>
+        <div>
+          <dt>
+            <CategoryBadge category={2} /> Quién sigue
+          </dt>
+          <dd>
+            La primera persona de la cola. Manda la categoría, de C1 a C5, y luego la espera desde
+            el triage.
+          </dd>
+        </div>
+        <div>
+          <dt>
+            <StatusTag tone="danger" icon="clock">
+              Excedido por 31 min
+            </StatusTag>
+          </dt>
+          <dd>Pasó el tiempo objetivo de su categoría. Todas juntas, debajo de quien sigue.</dd>
+        </div>
+        <div>
+          <dt>
+            <StatusTag tone="brand" icon="arrowUp">
+              Escalada de C4 a C3
+            </StatusTag>
+          </dt>
+          <dd>Esperó más del doble de su objetivo y subió una categoría, una sola vez.</dd>
+        </div>
+        <div>
+          <dt>
+            <StatusTag tone="warning" icon="hourglass">
+              Pendiente de box
+            </StatusTag>
+          </dt>
+          <dd>
+            El sistema de camas no respondió. Mantiene su lugar en la cola y seguimos intentando.
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
 }
 
 export function StartScreen({ expired, onCreate, onBack }: StartScreenProps) {
@@ -46,7 +92,10 @@ export function StartScreen({ expired, onCreate, onBack }: StartScreenProps) {
       <div className="start-options">
         <section>
           <h3>Jornada de ejemplo</h3>
-          <p>Un día completo con datos ficticios. Parte en pausa y tú eliges el ritmo.</p>
+          <p>
+            Un día completo con datos ficticios, desde las 06:00. Parte en pausa: elige el ritmo y
+            reprodúcelo, o ve directo a las 11:05 o a las 12:00.
+          </p>
           <button
             type="button"
             className="button button-primary"
@@ -88,6 +137,7 @@ export function StartScreen({ expired, onCreate, onBack }: StartScreenProps) {
           />
         </label>
       </details>
+      <Legend />
       {onBack && (
         <button type="button" className="button" onClick={onBack}>
           Volver al turno abierto

@@ -57,6 +57,23 @@ describe('aplicación', () => {
     expect(text(app({ fase: 'inicio', vencido: true }))).toContain('Ese turno ya no existe.');
   });
 
+  test('el inicio explica las señales con el mismo texto que usa el tablero', () => {
+    const start = text(app({ fase: 'inicio', vencido: false }));
+    const row = queueRow({
+      escalada: true,
+      motivo: 'escalada de C4 a C3: espera 245 min > 2 x 120 min',
+      asignacion: assignment({
+        estado: 'pendiente_de_box',
+        pendiente_desde: '2026-12-16T11:02',
+      }),
+    });
+    const dashboard = text(app(ready({ cola: [row] })));
+    for (const signal of ['Excedido por 31 min', 'Escalada de C4 a C3', 'Pendiente de box']) {
+      expect(start).toContain(signal);
+      expect(dashboard).toContain(signal);
+    }
+  });
+
   test('siempre avisa que es un prototipo con datos ficticios', () => {
     for (const state of [{ fase: 'cargando' }, ready()] satisfies SessionState[]) {
       expect(text(app(state))).toContain('Prototipo con datos ficticios');
@@ -130,6 +147,7 @@ describe('tablero', () => {
 
   test('cola vacía: indica cómo seguir solo si queda jornada en pausa', () => {
     expect(text(render())).toContain('No hay personas en la cola. Reproduce la jornada');
+    expect(render()).toContain('desde <a href="#demostracion">');
     const { reloj } = board();
     const live = text(render({ reloj: { ...reloj, eventos_por_reproducir: 0 } }));
     expect(live).toContain('No hay personas en la cola.');
@@ -162,6 +180,7 @@ describe('tablero', () => {
 
   test('los enlaces internos apuntan a secciones que existen', () => {
     const markup = render({
+      cola: [queueRow()],
       por_aclarar: [
         {
           paciente_id: 'PAC-242',

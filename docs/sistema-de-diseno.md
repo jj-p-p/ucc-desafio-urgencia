@@ -74,7 +74,7 @@ El nivel lo decide el servidor (`AlertView.nivel`); la interfaz solo lo muestra.
 | `AlertList`, `EventLog` | Alertas del turno; eventos aceptados, repetidos y rechazados. Muestra lo que se respondió y, si cambió después, la situación vigente |
 | `MetricsView` | Esperas por categoría y reintentos |
 | `DemoControls` | Reloj y su ritmo, caída del sistema de camas y envío de eventos. Rotulado «Demostración» |
-| `StartScreen` | Elegir la jornada de ejemplo o un turno vacío, y volver a un turno abierto |
+| `StartScreen` | Elegir la jornada de ejemplo o un turno vacío, y volver a un turno abierto. Explica las cuatro señales del tablero con las mismas piezas que las muestran |
 | `ConnectionNotice`, `EmptyState`, `ErrorState` | Sin conexión, sin datos, error. El aviso de conexión va pegado abajo y también dentro del panel: no mueve la cola y se ve siempre |
 | `Icon` | Todos los SVG, con `currentColor` |
 
