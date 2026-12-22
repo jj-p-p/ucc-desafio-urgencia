@@ -36,8 +36,6 @@ export const FR6_UNREGISTERED = (patient: string, category: number) =>
   weigh(`Por aclarar: ${patient}`, `, triage C${category} sin registrar`);
 export const FR6_SHORT = (count: number) => `Por aclarar: ${count}`;
 export const FR7 = (count: number) => `C2 atrasadas: ${count}`;
-export const FR7_SHORT = (count: number, over: number) =>
-  `C2 atrasadas: ${count}, +${durationLabel(over)}`;
 export const FR8 = (patient: string, minutes: number) =>
   weigh(patient, `, C2, espera más de ${minutes} min`);
 export const FR8_SHORT = (patient: string, minutes: number) =>
@@ -79,7 +77,6 @@ export const CLOCK_MARK = {
   frozen: 'No avanza',
   ended: 'Terminó',
   real: 'Hora real',
-  speed: (minutes: number) => `${minutes} min/s`,
 };
 
 // ---------------------------------------------------------------- Bed system
@@ -129,7 +126,7 @@ export const TE9 = 'quedó sin box';
 export const TX2 = (shown: number, total: number, what: string) =>
   `Mostrando ${shown} de ${total}: ${what}.`;
 export const TX2_CLEAR = 'Quitar filtro';
-export const TX3 = 'C1 y C2 más abajo:';
+export const TX3 = 'C1 y C2 fuera de la vista:';
 export const BEDS_DOWN = 'El sistema de camas no responde. Elige el box tú.';
 export const TX3_GO = 'Ir a la primera';
 export const TX4 = (count: number) =>

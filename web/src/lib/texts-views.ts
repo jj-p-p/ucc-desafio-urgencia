@@ -87,7 +87,6 @@ export const CF3 = {
   some: (count: number) => `${count} personas`,
   waits: (patient: string) => `espera a ${patient}`,
 };
-export const CF4 = 'Según lo registrado en este turno.';
 export const CF5 = {
   one: (box: string, patient: string, hour: string) =>
     `En ${box} está ${patient} desde las ${hour}.`,
@@ -233,7 +232,6 @@ export const AC11 = (box: string, hour: string, patient: string) =>
 
 export const WAITING_TRIAGE = { title: 'Esperando triage', order: 'Primero quien más lleva' };
 export const UNCLEAR_FOOT = 'Lo que se rechazó y puede cambiar dónde está alguien';
-export const NEW = 'Nuevo';
 export const BOX = {
   empty: 'Vacío',
   waits: 'Espera a',

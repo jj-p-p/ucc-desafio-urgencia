@@ -39,7 +39,7 @@ const warning = (text: string, short = text): Mark => ({ tone: 'warning', text, 
 const quiet = (text: string, short = text): Mark => ({ tone: 'quiet', text, short });
 
 export interface RowContext {
-  board: Pick<Board, 'boxes' | 'sistema_camas' | 'por_aclarar' | 'turno'>;
+  board: Pick<Board, 'cola' | 'boxes' | 'sistema_camas' | 'por_aclarar' | 'turno'>;
   ended: boolean;
   /** Asked here and refused because there were too many at once. */
   refused?: ReadonlySet<string>;
@@ -101,12 +101,20 @@ export interface Step {
 
 const choose: Step = { tipo: 'pasar', text: T.BF.choose, box: null };
 
-/** Somebody else is in their box: an empty one that waits for nobody, or their turn. */
-function elsewhere(row: QueueRow, { boxes }: RowContext['board'], box: string): Step {
-  const free = boxes.find(
-    (view) =>
-      view.en_atencion.length === 0 && view.asignado_a.length === 0 && !view.paso_por_registrar,
+/**
+ * Somebody else is in their box: an empty one, or their turn. An empty box is offered to one person,
+ * the first in the queue who needs it, even if it waits for somebody further back.
+ */
+function elsewhere(row: QueueRow, { boxes, cola }: RowContext['board'], box: string): Step {
+  const place = cola.findIndex(({ paciente_id }) => paciente_id === row.paciente_id);
+  const ahead = cola.slice(0, Math.max(0, place));
+  const empty = boxes.filter((view) => view.en_atencion.length === 0 && !view.paso_por_registrar);
+  const promised = empty.filter(
+    ({ asignado_a }) =>
+      asignado_a.length > 0 && !ahead.some(({ paciente_id }) => asignado_a.includes(paciente_id)),
   );
+  const offered = [...empty.filter(({ asignado_a }) => asignado_a.length === 0), ...promised];
+  const free = offered[ahead.filter((other) => clashOf(other, { boxes }).inside.length > 0).length];
   if (free) return { tipo: 'mover', text: T.BF.moveTo(free.box), box: free.box };
   // Only a C1 may share a box, and somebody has to decide which.
   if (row.categoria_triage === 1) return choose;

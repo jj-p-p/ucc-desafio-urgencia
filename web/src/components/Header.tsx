@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { useNow } from '../hooks.ts';
 import { clockTime, dateLabel } from '../lib/format.ts';
 import { type Health, STALE_MS } from '../lib/health.ts';
+import { speedLabel } from '../lib/labels.ts';
 import { triageCount } from '../lib/pending.ts';
 import * as T from '../lib/texts.ts';
 import {
@@ -74,7 +75,7 @@ function ClockState() {
     );
   }
   const mark = {
-    al_dia: velocidad === 'real' ? T.CLOCK_MARK.real : T.CLOCK_MARK.speed(velocidad),
+    al_dia: velocidad === 'real' ? T.CLOCK_MARK.real : speedLabel(velocidad),
     sin_datos: T.CLOCK_MARK.stale,
     terminado: T.CLOCK_MARK.ended,
     fin_de_jornada: T.CLOCK_MARK.ended,

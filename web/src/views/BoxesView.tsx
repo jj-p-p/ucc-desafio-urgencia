@@ -74,7 +74,7 @@ interface BoxCardProps {
 }
 
 function BoxCard({ view, board, context }: BoxCardProps) {
-  const { isNewBox, done } = useTurn();
+  const { done } = useTurn();
   const { box, asignado_a, paso_por_registrar } = view;
   // Whoever just went in is already listed inside, with their own way out.
   const left = done.filter((gone) => gone.tipo === 'salida' && same(gone.box, box));
@@ -83,7 +83,8 @@ function BoxCard({ view, board, context }: BoxCardProps) {
     board.cola.filter(({ paciente_id }) => paciente_id === code),
   );
   const vacant = inside.length === 0 && !paso_por_registrar;
-  const step = first && actionOf(first, context);
+  // With somebody inside there is nothing to do about who comes next.
+  const step = vacant && first && actionOf(first, context);
   const id = `ficha-${box}`;
   return (
     <section
@@ -112,17 +113,18 @@ function BoxCard({ view, board, context }: BoxCardProps) {
           <Inside key={care.paciente_id} care={care} before={index > 0} />
         ))}
       </ul>
-      {first && step && (
+      {first && (
         <footer className="receive">
           <span>
-            {isNewBox(`${first.paciente_id}:${box}`) && <b className="new">{T.NEW} </b>}
             {T.BOX.waits} <PatientCode id={first.paciente_id} />{' '}
             <CategoryBadge category={first.categoria_triage} small />
           </span>
-          <StepButton
-            row={first}
-            step={step.tipo === 'mover' ? { ...step, text: T.BOX.go } : step}
-          />
+          {step && (
+            <StepButton
+              row={first}
+              step={step.tipo === 'mover' ? { ...step, text: T.BOX.go } : step}
+            />
+          )}
         </footer>
       )}
     </section>
@@ -149,7 +151,6 @@ export function BoxesView() {
         <span className="done-slot" role="status">
           <ReceiptLine />
         </span>
-        <span className="muted when-idle">{T.CF4}</span>
       </footer>
     </main>
   );

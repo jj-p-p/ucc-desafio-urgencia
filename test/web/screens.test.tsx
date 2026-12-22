@@ -179,7 +179,7 @@ describe('frame', () => {
   test.each<[string, Partial<Board['reloj']>, string]>([
     ['paused', { estado: 'en_pausa' }, 'En pausa'],
     ['real time', { velocidad: 'real' }, 'Hora real'],
-    ['played', { velocidad: 5 }, '5 min/s'],
+    ['played', { velocidad: 5 }, '5 min por segundo'],
     ['ended', { hora: reloj.fin }, 'Terminó'],
   ])('the clock says how it runs: %s', (_, part, expected) => {
     const markup = inTurn(<Header current="cola" />, { reloj: { ...RUNNING, ...part } });

@@ -54,7 +54,7 @@ describe('people', () => {
   test('says that nothing is urgent only when nobody is', () => {
     expect(people(input())).toEqual(['Sin avisos urgentes']);
     expect(people(input({ cola: [c2('PAC-2', 10)] }))).toEqual(['Sin avisos urgentes']);
-    expect(people(input({ cola: [c2('PAC-2', 11)] }))).toEqual(['C2 atrasadas: 1, +1 min']);
+    expect(people(input({ cola: [c2('PAC-2', 11)] }))).toEqual(['C2 atrasadas: 1']);
   });
 
   test('names the C1, the urgent unclear and the overdue C2 in that order', () => {
@@ -62,7 +62,7 @@ describe('people', () => {
       cola: [c1(), c1('PAC-7'), c2('PAC-2', 41), c2('PAC-3', 90)],
       por_aclarar: [unresolvedRow()],
     });
-    expect(people(from)).toEqual(['C1: PAC-1 +1', 'Por aclarar: 1', 'C2 atrasadas: 2, +80 min']);
+    expect(people(from)).toEqual(['C1: PAC-1 +1', 'Por aclarar: 1', 'C2 atrasadas: 2']);
     // The rows already say who is late: only what cannot wait takes the header.
     expect(urgent(from)).toEqual(['C1: PAC-1 +1', 'Por aclarar: 1']);
     expect(urgentPieces(from)[0]).toMatchObject({ patient: 'PAC-1', tone: 'danger' });

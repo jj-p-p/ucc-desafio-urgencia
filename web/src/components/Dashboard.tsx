@@ -21,7 +21,7 @@ import { type Api, ApiError, errorText } from '../lib/api.ts';
 import { isEnded, runsAlone } from '../lib/health.ts';
 import { pendingOf, turnNoticesOf, waitingCount } from '../lib/pending.ts';
 import { dismissals, type KeyValueStorage, type Theme } from '../lib/preferences.ts';
-import { boxOf, type Done, UNDO_MS, withDone } from '../lib/queue.ts';
+import { type Done, UNDO_MS, withDone } from '../lib/queue.ts';
 import type { ReadyState, Session } from '../lib/session.ts';
 import { RECONNECTED } from '../lib/strip.ts';
 import * as T from '../lib/texts.ts';
@@ -308,20 +308,6 @@ export function Dashboard(props: DashboardProps) {
     [api, turnId, clock.run, onBoard],
   );
 
-  // ---- Which boxes were assigned since Boxes was last open on this screen
-  const boxKeys = pending.con_box.personas.flatMap((code) => {
-    const row = board.cola.find(({ paciente_id }) => paciente_id === code);
-    const box = row && boxOf(row);
-    return box ? `${code}:${box}` : [];
-  });
-  const latestKeys = useRef(boxKeys);
-  latestKeys.current = boxKeys;
-  const [knownBoxes, setKnownBoxes] = useState<ReadonlySet<string>>(() => new Set(boxKeys));
-  useEffect(() => {
-    if (view !== 'boxes') return;
-    return () => setKnownBoxes(new Set(latestKeys.current));
-  }, [view]);
-
   // ---- The page
   const shownView = useRef<View>(view);
   const owesFocus = useRef(false);
@@ -382,7 +368,6 @@ export function Dashboard(props: DashboardProps) {
     receipt,
     refusal,
     refused,
-    isNewBox: (key) => !knownBoxes.has(key),
     open,
     close,
     tell,

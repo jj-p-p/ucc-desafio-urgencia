@@ -44,7 +44,6 @@ export function turnOf(shown: Board, part: Partial<Turn> = {}): Turn {
     receipt: null,
     refusal: null,
     refused: new Set(),
-    isNewBox: () => false,
     open: nothing,
     close: nothing,
     tell: nothing,

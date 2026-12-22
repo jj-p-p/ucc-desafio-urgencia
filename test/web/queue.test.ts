@@ -132,6 +132,32 @@ describe('the one action of a row', () => {
     expect(read(mine, context({ boxes: boxes(taken) }))).toEqual(['mover', 'Pasar a BOX-3']);
   });
 
+  test('an empty box that waits for somebody behind them is theirs first', () => {
+    const names = [3, 4, 5, 6, 7, 8].map((number) => `BOX-${number}`);
+    const taken = {
+      ...Object.fromEntries(names.map((box) => [box, { en_atencion: [`en-${box}`] }])),
+      'BOX-1': { en_atencion: ['PAC-9'] },
+      'BOX-2': { asignado_a: ['PAC-7'] },
+    };
+    const ahead = person('PAC-7', 2, { asignacion: holding('BOX-2') });
+    const behind = person('PAC-7', 4, { asignacion: holding('BOX-2') });
+    const from = (cola: QueueRow[]) => context({ cola, boxes: boxes(taken) });
+    expect(read(mine, from([mine, behind]))).toEqual(['mover', 'Pasar a BOX-2']);
+    expect(read(mine, from([ahead, mine]))).toEqual(['esperar', 'Espera BOX-1']);
+  });
+
+  test('each empty box is offered to one person, in the order of the queue', () => {
+    const names = [1, 2, 5, 6, 7, 8].map((number) => `BOX-${number}`);
+    const taken = Object.fromEntries(names.map((box) => [box, { en_atencion: [`en-${box}`] }]));
+    const cola = ['A', 'B', 'C'].map((code) => person(code, 3, { asignacion: holding('BOX-1') }));
+    const from = context({ cola, boxes: boxes(taken) });
+    expect(cola.map((row) => read(row, from)[1])).toEqual([
+      'Pasar a BOX-3',
+      'Pasar a BOX-4',
+      'Espera BOX-1',
+    ]);
+  });
+
   test('with every box in use they wait, and only a C1 may share one', () => {
     const names = [1, 2, 3, 4, 5, 6, 7, 8].map((number) => `BOX-${number}`);
     const full = Object.fromEntries(names.map((box) => [box, { en_atencion: [`en-${box}`] }]));

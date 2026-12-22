@@ -77,12 +77,11 @@ export function peoplePieces({ board, pending, now, seen }: StripInput): StripPi
     pieces.push({ key: 'c2-nueva', tone: 'danger', icon: 'clock', patient, text });
   }
   if (over.personas.length > 0) {
-    const most = Math.max(...over.personas.map((code) => byCode(cola, code)?.excedido_min ?? 0));
     pieces.push({
       key: 'c2',
       icon: 'clock',
       ...(crossed.size > 1 && { tone: 'danger' }),
-      text: T.FR7_SHORT(over.personas.length, most),
+      text: T.FR7(over.personas.length),
     });
   }
   if (pieces.length > 0) return pieces;

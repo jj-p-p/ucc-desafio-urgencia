@@ -71,7 +71,6 @@ export interface Turn {
   refusal: string | null;
   /** People whose box was not requested because there were too many at once. */
   refused: ReadonlySet<string>;
-  isNewBox: (key: string) => boolean;
   open: (dialog: DialogRequest) => void;
   /** Closes the dialog on top. `done`: it changed something, so the focus never goes to a button. */
   close: (done?: boolean) => void;
