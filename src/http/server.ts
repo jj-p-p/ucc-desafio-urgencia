@@ -149,6 +149,11 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
       connectionsCheckingInterval: LIMITS.requestTimeoutMs / 10,
     },
     (request, response) => {
+      // Quien pide y no lee retendría la conexión y la respuesta en memoria sin límite. El aviso
+      // también llega si es el servicio quien demora: ahí no hay nada pendiente de leer.
+      response.setTimeout(LIMITS.streamHeartbeatMs, () => {
+        if (response.socket?.writableLength) response.destroy();
+      });
       handle(request, response).catch((error: unknown) =>
         sendError(response, error instanceof ApplicationError ? error : reportInternal(error)),
       );
