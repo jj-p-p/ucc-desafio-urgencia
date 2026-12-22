@@ -1,0 +1,177 @@
+# Visión y arquitectura
+
+Estado: diseño acordado. El código de cada parte se construye según [plan.md](plan.md).
+
+## Problema
+
+En una urgencia hay que responder en todo momento dos preguntas: quién sigue y a quién se le pasó el tiempo. La información llega como eventos que pueden venir repetidos, atrasados o sin sentido. El box se pide a un sistema de camas que demora y falla.
+
+**Quién lo usa**
+
+| Quién | Qué necesita |
+|---|---|
+| Jefatura de turno | Ver quién sigue, por qué subió alguien de categoría y qué quedó sin box |
+| Sistema de triage | Enviar eventos y saber si cada uno se aceptó |
+| Sistema de camas | Recibir solicitudes que se puedan repetir sin duplicar un box |
+
+## Qué hace
+
+1. Recibe eventos y valida cada uno contra la etapa de la persona.
+2. Ordena la cola por categoría y espera desde el triage.
+3. Alerta cuando alguien supera su tiempo objetivo y sube una categoría, una sola vez, a quien en C3, C4 o C5 espera más del doble.
+4. Pide box con límite de 3 segundos, hasta 2 reintentos y la misma clave.
+5. Si no hay respuesta, deja a la persona «pendiente de box», alerta y sigue intentando sin sacarla de la cola.
+6. Alerta saturación con 5 o más personas esperando en C3, como máximo una vez por hora.
+7. Registra cada cambio de estado y publica métricas.
+8. Separa en «Por aclarar» a quien puede estar esperando sin que la cola lo muestre bien, porque se rechazó su llegada o su triage.
+9. Muestra todo en un tablero web. El reloj sigue la hora real o reproduce la jornada de ejemplo.
+
+## Criterios de éxito
+
+| Criterio | Cómo se comprueba |
+|---|---|
+| Resultado oficial exacto: colas de las 11:05 y las 12:00, 161 eventos, 5 duplicados, 4 rechazos y 11 alertas | Prueba del dominio y prueba por HTTP contra `ejemplos_aceptacion.json` |
+| El orden de recepción no cambia el resultado | Propiedad con al menos 200 barajados de la jornada |
+| Nadie desaparece: toda llegada aceptada está esperando triage, en la cola, en atención o cerrada; toda llegada rechazada posterior al último evento aceptado de esa persona está a la vista en una lista | Propiedad con secuencias al azar, incluso con el sistema de camas caído |
+| Una clave recibe como máximo un box, y una ronda hace como máximo 3 intentos | Propiedad sobre conector y simulador con muchas semillas |
+| Tras un reinicio se recuperan cola, bitácora y solicitudes a medias, con la misma clave | Prueba que cierra y vuelve a abrir sobre el mismo archivo |
+| Dos horas sin sistema de camas no afectan la cola ni pierden solicitudes | Prueba con tiempo simulado de 7.200 s |
+| Las pruebas detectan errores | Puntaje de mutación de 80 % o más en dominio y conector |
+| Tablero accesible | Sin faltas de axe, uso completo con teclado y sin desborde a 360 px |
+| Liviano | Servidor sin dependencias de ejecución y JavaScript del tablero bajo 100 kB comprimido |
+| Respuesta rápida | `GET /tablero` con la jornada completa en menos de 50 ms (p95) en un equipo local |
+
+Los dos últimos son metas por medir.
+
+## Componentes
+
+```
+ sistema de triage        tablero web (web/)
+        |  POST /eventos       |  HTTP + stream de tableros
+        v                      v
+ +---------------------------------------------+
+ | src/http         rutas, límites, archivos   |
+ +---------------------------------------------+
+ | src/application  turnos, reloj, bitácora,   |
+ |                  asignaciones, métricas     |
+ +----------+---------------+------------------+
+            |               |
+   src/domain (puro)   src/beds (conector) --HTTP--> src/simulator
+            |               |                        (sistema de camas
+   src/persistence (SQLite) |                         simulado, con su
+                            |                         propio archivo)
+```
+
+| Parte | Responsabilidad | No hace |
+|---|---|---|
+| `src/contract.ts` | Tipos del API HTTP | Lógica |
+| `src/domain` | Etapas, cola, tiempos excedidos, escalamiento, «Por aclarar», saturación y máquina de asignación | Leer relojes, red o disco |
+| `src/beds` | Una ronda de intentos contra el sistema de camas | Decidir a quién se le pide box |
+| `src/simulator` | Cumplir el contrato del sistema de camas, con semilla | Conocer la cola |
+| `src/application` | Coordinar, guardar y publicar | Conocer HTTP o SQL |
+| `src/persistence` | Diario y bitácora en SQLite | Reglas clínicas |
+| `src/http` | Traducir HTTP, aplicar límites, servir la web | Reglas clínicas |
+| `web` | Mostrar y enviar órdenes | Recalcular reglas u ordenar la cola |
+
+Las fronteras están en `types.ts` de cada carpeta y en `src/application/ports.ts`. Biome rechaza los imports que las cruzan en todas las carpetas de la tabla. Solo tres archivos sueltos de `src/` conocen varias partes, porque las unen: `bed-gateway.ts` (conector y simulador), `service.ts` (arma el servicio) y `main.ts` (lo arranca).
+
+## Modelo de estados
+
+### Persona
+
+| Desde | Evento | Hacia |
+|---|---|---|
+| (sin episodio) | `llegada` | esperando triage |
+| esperando triage | `triage` | en cola |
+| en cola | `inicio_atencion` | en atención |
+| en atención | `alta` | alta |
+| en atención | `hospitalizacion` | hospitalización |
+| alta u hospitalización | `llegada` | esperando triage, en un episodio nuevo |
+
+Cualquier otra combinación se rechaza con un código, no cambia la etapa y queda registrada. Si después llega lo que faltaba, el evento rechazado se acepta sin que haya que reenviarlo. Escalar no es una etapa: es una condición de quien está en la cola ([ADR-0002](decisiones/ADR-0002-escalamiento-y-saturacion.md)).
+
+### Asignación de box
+
+Es una máquina aparte ([ADR-0003](decisiones/ADR-0003-asignacion-separada.md)). Conseguir box no saca a nadie de la cola: solo lo hace `inicio_atencion`.
+
+| Estado | Significado | Sale hacia |
+|---|---|---|
+| `solicitando` | Ronda en curso | `asignado`, `pendiente_de_box`, `requiere_revision`, `reemplazada` |
+| `pendiente_de_box` | No hubo respuesta útil; no se sabe si hay box | `solicitando`, `reemplazada` |
+| `asignado` | Box confirmado | `cerrada`, `box_sin_uso` |
+| `requiere_revision` | El sistema de camas rechazó la solicitud o insiste en respuestas inválidas | `solicitando` (a mano), `reemplazada` |
+| `reemplazada` | Empezó la atención sin box confirmado | `cerrada`, `box_sin_uso` |
+| `box_sin_uso` | Quedó reservado un box distinto del usado | `cerrada` (a mano) |
+| `cerrada` | Terminó | |
+
+## Recorrido de un evento
+
+1. HTTP valida tamaño, tipo de contenido y límites.
+2. El dominio lee el evento. Si no tiene la forma correcta, responde 400 y no entra al diario.
+3. El dominio devuelve la proyección nueva y el resultado: aceptado, duplicado o rechazado. Un duplicado se guarda como recepción y termina aquí.
+4. Si el evento se aceptó y es posterior al reloj, la aplicación adelanta el reloj y entrega antes lo pendiente de la jornada. Un duplicado o un rechazado nunca mueven el reloj ([ADR-0006](decisiones/ADR-0006-reloj-y-simulador.md)).
+5. La aplicación compara los hechos nuevos con los ya registrados.
+6. En **una** transacción guarda recepción, bitácora, asignaciones afectadas y hora del reloj.
+7. Recién entonces reemplaza el estado en memoria, publica el tablero y responde.
+
+Si falla el paso 6, no cambia nada y quien envió recibe un error: puede repetir el evento sin riesgo.
+
+La respuesta también dice qué otros eventos cambiaron de situación: `reconsiderados` si ahora se aceptan, `invalidados` si dejaron de valer.
+
+## Nadie se pierde
+
+- La cola se calcula siempre desde el diario; no es una lista de la que se quite gente.
+- Un box asignado, pendiente o rechazado no cambia el orden.
+- Quien llegó sin triage aparece en una lista propia.
+- Un evento atrasado nunca devuelve a alguien a una etapa anterior, pero sí puede sacarlo de la cola o bajar su categoría. Ese caso, y el de una llegada o un triage rechazados, quedan en «Por aclarar» con aviso: de nivel 1 si hay un triage C1 o C2, de nivel 2 si no ([ADR-0001](decisiones/ADR-0001-proyeccion-por-hora-clinica.md)).
+- Quien ya esperaba al empezar el turno también cabe: se aceptan eventos desde 24 horas antes del inicio.
+
+## Registro
+
+La bitácora es de solo agregar; la base de datos rechaza modificarla. Cada entrada tiene la hora clínica, la hora del turno en que se registró y el instante real. Si un evento atrasado deja sin efecto un hecho, se agrega una corrección que apunta a la entrada original.
+
+## Relojes
+
+| Reloj | Para qué | Quién lo mueve |
+|---|---|---|
+| Hora clínica del turno | Esperas, cola, escalamiento, alertas | Los eventos aceptados y el avance: a ritmo `real` o a 1, 5 o 15 minutos por segundo |
+| Tiempo del proceso | Límites y pausas del conector | El sistema operativo; en pruebas, un reloj manual |
+
+No se mezclan. Al reproducir rápido, un reintento de 9 segundos reales equivale a varios minutos clínicos; el tablero lo advierte.
+
+## Recuperación tras un reinicio
+
+1. Se leen los turnos y se rehace cada proyección desde las recepciones.
+2. Un intento que estaba en vuelo queda `interrumpido` y su asignación pasa a `pendiente_de_box`.
+3. El segundo plano repite la solicitud con la misma clave.
+4. Las asignaciones `reemplazada` vuelven a consultarse.
+5. Un reloj a ritmo `real` sigue en marcha y recupera los minutos que pasaron. Los demás parten en pausa, en la última hora guardada.
+6. El tablero lleva un `arranque` nuevo, para que las pantallas abiertas no lo descarten por tener una versión menor.
+
+El reloj se guarda en la misma transacción que cualquier registro. Así, al volver, ningún hecho registrado queda en el futuro del turno.
+
+## Caída larga del sistema de camas
+
+La cola, los escalamientos y las alertas siguen, porque no dependen de él. Cada solicitud queda «pendiente de box». Un proceso por turno prueba con la primera persona pendiente según la cola actual y, si falla, espera 15 segundos y prueba con la siguiente, para que una solicitud mala no bloquee a las demás. Tras 15 fallas seguidas hay una alerta general. Con el primer éxito vuelve al inicio de la cola y desde ahí resuelve por prioridad.
+
+Cuánto tarda en ponerse al día después de la vuelta se mide con la prueba de la caída de dos horas, sobre este servicio.
+
+## Seguridad
+
+- Sin cuentas ni contraseñas: el identificador del turno es aleatorio, de 128 bits o más, y da acceso completo a ese turno. No se escribe en los registros del servicio.
+- Entrada validada por tipo, largo y formato; cuerpos con tope de tamaño.
+- Consultas SQL siempre con parámetros. La interfaz no inserta HTML.
+- Cabeceras: política de contenido estricta sin orígenes externos, `nosniff`, sin permiso para incrustarse y sin enviar la dirección de origen.
+- Los errores internos no muestran detalles.
+- Límites por turno y por origen ([ADR-0007](decisiones/ADR-0007-aislamiento-y-limites.md)).
+
+## Fuera de alcance
+
+- Autenticación, roles y datos personales reales.
+- Integración con ficha clínica o con un sistema de camas real.
+- Varias instancias del servicio sobre los mismos datos.
+- Traspaso automático entre turnos. Un turno dura 24 horas; quien sigue esperando se carga en el siguiente reenviando su llegada y su triage. La clave del box no cambia.
+- Ajustar el reloj del turno a la hora del hospital: a ritmo `real` avanza un minuto por minuto desde el inicio indicado.
+- Capacidad y liberación de boxes: el contrato del sistema de camas no las tiene.
+- Registrar que alguien se fue sin ser atendido: no hay un evento para eso.
+- Despliegue. El repositorio queda listo para hacerlo, pero no se publica.

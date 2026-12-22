@@ -1,0 +1,39 @@
+# ADR-0007. Turnos aislados y límites de la demostración
+
+Estado: aceptada
+
+## Contexto
+
+En una demostración abierta, varias personas la usan a la vez y sin cuenta. Nadie debe alterar lo que ve otra ni agotar el servicio.
+
+## Decisión
+
+Cada visita crea un **turno** con identificador aleatorio de al menos 128 bits. Todo cuelga de él: eventos, reloj, bitácora, asignaciones y espacio del simulador. Tener el identificador es tener acceso. No se usan cookies. El navegador lo guarda y vuelve al mismo turno al recargar.
+
+Los topes están en `src/application/limits.ts`:
+
+| Tope | Valor |
+|---|---|
+| Turnos a la vez | 100 |
+| Sin uso | Se elimina a los 120 minutos; a las 24 horas si queda una solicitud de box sin resolver |
+| Eventos por turno | 2.000 únicos y 6.000 recepciones |
+| Pantallas conectadas | 4 por turno, 200 en total |
+| Lote de eventos | Grupos de 50 líneas o 50 ms; entre grupos se atiende a los demás |
+| Rondas al sistema de camas a la vez | 8 por turno, 100 en total |
+| Turnos nuevos por origen | 20 por hora |
+| Solicitudes por origen | 600 por minuto |
+| Cuerpo | 16 KiB; lote de 512 KiB |
+| Reloj sin pantallas conectadas | Se pausa a los 5 minutos, salvo a ritmo `real` |
+
+Al llegar a un tope que se libera solo se responde 429 o 503 con `Retry-After`. El de eventos por turno no se libera: responde 403 `limite_del_turno`, sin `Retry-After`. Si se alcanza a mitad de un lote, la respuesta dice desde qué línea no se guardó nada.
+
+**Qué es usar un turno.** Una pantalla conectada lo mantiene vivo mientras siga conectada, aunque no pida nada más; en ese caso `expira_en` es null. Sin pantallas, el plazo cuenta desde la última solicitud válida al turno o desde que se fue la última pantalla, lo que haya sido después. El avance del reloj no cuenta como uso. El tiempo con el servicio detenido tampoco corre: al partir, el plazo empieza de nuevo. Nunca se elimina un turno en uso para hacer lugar.
+
+## Consecuencias
+
+- Los valores son estimaciones: falta una prueba de carga.
+- El plazo de 24 horas evita perder una solicitud en una caída larga, pero alguien podría ocupar cupos a propósito. Lo acota el tope por origen. El de turnos sale del costo de guardar ([ADR-0005](ADR-0005-sqlite-como-diario.md)).
+- El identificador va en la URL. Por eso no se escribe en los registros y la página no envía su dirección a otros sitios.
+- El origen se toma de la conexión. Solo si se configura un intermediario de confianza se usa `X-Forwarded-For`.
+- Personas detrás de una misma red comparten los topes por origen.
+- En un uso real, un turno no expiraría y habría cuentas con permisos.

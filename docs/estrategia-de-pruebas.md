@@ -1,0 +1,92 @@
+# Estrategia de pruebas
+
+Una prueba sirve si falla cuando el código está mal. Cada prueba nueva se valida así: romper el código a propósito, verla fallar y restaurar.
+
+## Niveles
+
+| Nivel | Dónde | Qué usa |
+|---|---|---|
+| Dominio | `test/domain` | Funciones puras, ejemplos oficiales y propiedades con fast-check |
+| Conector | `test/beds` | Transporte con guion y `FakeTimers` |
+| Simulador | `test/simulator` | Generador con semilla; HTTP real en pocos casos |
+| Persistencia | `test/persistence` | SQLite en memoria y en archivo temporal |
+| Aplicación | `test/application` | Puertos falsos o SQLite en memoria, con `FakeTimers` |
+| HTTP | `test/http` | `startService` en un puerto libre |
+| Interfaz | `test/web` | Lógica y HTML generado, sin navegador |
+| Aceptación | `test/acceptance` | Servicio completo por HTTP contra los ejemplos oficiales |
+| Navegador | `test/e2e` | Playwright y axe, en escritorio y móvil |
+
+Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTimers`.
+
+## Reglas
+
+- Ninguna prueba espera tiempo real para comprobar límites o pausas.
+- El conector recibe su reloj. En Node 24.14, los temporizadores simulados no controlan `AbortSignal.timeout`, así que no se usa.
+- Ninguna prueba exige porcentajes sobre HTTP real. Las proporciones se miden en el generador con semilla.
+- `test/fixtures` no se edita.
+- fast-check informa la semilla al fallar; el caso encontrado se agrega como prueba fija.
+
+## Regla, prueba y mutación
+
+| Regla | Se comprueba | Mutación que debe fallar |
+|---|---|---|
+| Resultado oficial | Dos colas, conteos, rechazos y 11 alertas | Espera desde la llegada |
+| Etapas | Cada tipo de evento en cada situación: sin episodio, esperando triage, en cola, en atención y cerrado | Aceptar alta desde la cola |
+| Repetidos | Mismo estado al enviar dos veces | Aplicar el segundo |
+| Conflicto | Se conserva el primero y se avisa. EV-1 a las 08:00 y otra vez a las 23:00: reloj, escalamientos y posición de la jornada quedan igual | Reemplazar por el último; mover el reloj antes de mirar si es duplicado |
+| Rechazado con hora futura | Un alta sin sentido a las 23:00 no mueve el reloj; si después se acepta, sí | Mover el reloj con cualquier evento |
+| Reenvío de un rechazado | Responde 200 «duplicado» con el código de rechazo vigente; sin código si ya se aceptó | Devolver siempre null |
+| Ventana | Primer y último minuto, y uno más a cada lado: 409 `fuera_de_ventana`, registrado y sin efecto en la cola ni el reloj | Ventana desde el inicio del turno |
+| Quien ya esperaba | Turno desde las 20:00; llegada 19:30, triage 19:40 e inicio 20:30: se aceptan los tres | Rechazar lo anterior al inicio |
+| Mismo minuto | Alta y nueva llegada a las 09:00, triage C2 a las 09:05: queda en la cola | No volver a intentar los rechazados |
+| Tiempo excedido | 0 y 1 en C1; 10 y 11 en C2; 60 y 61 en C3; una sola alerta por triage | `>=` en vez de `>`; omitir C1 y C2 |
+| Doble del objetivo | 120 y 121 en C3; 240 y 241 en C4; 480 y 481 en C5 | `>=` en vez de `>` |
+| C1 y C2 no escalan | Espera de 24 horas | Agregar C2 |
+| Una sola vez | Espera de 24 horas en C5 queda en C4 | Repetir el escalamiento |
+| Empates | Mismo minuto de triage | Quitar el desempate |
+| Saturación | 4 y 5 personas; 59 y 60 minutos | Umbral 4; `>` en vez de `>=` |
+| Un aviso por hora | Jornada oficial con EV-0025 atrasado 20 minutos: aviso de las 07:22 y, al llegar el atrasado, las 07:14 se registran sin avisar | Avisar cada hora nueva |
+| Consultar no emite | Bitácora igual antes y después | Emitir al consultar |
+| Eventos atrasados | Cualquier orden da la misma proyección | Aplicar en orden de llegada |
+| No retroceder | Agregar un evento nunca baja la etapa | Permitir volver a la cola |
+| Visita anterior atrasada | Llegada 10:00 y triage C2 10:05; luego llegada 07:00, triage C4 e inicio 07:30: la persona queda «Por aclarar» con aviso de nivel 1. Se prueba sin el alta y con el alta de las 09:00, que la devuelve a la cola en C2 | Quitar la causa «falta el cierre» |
+| Triage atrasado | Triage C2 08:10 aceptado y luego uno C5 de las 08:05: `invalidados` trae el primero y hay aviso de nivel 1 | Devolver `invalidados` vacío |
+| Rechazo de quien no está en la cola | EV-9004: PAC-242 está «Por aclarar» entre las 09:30 y las 10:12 | Ignorar el triage sin llegada |
+| Clave estable | Box asignado, llega completa la visita anterior y se vuelve a pedir: misma clave y un solo box. También si llega una llegada anterior de la misma espera | Usar el número de episodio |
+| Claves de hechos | Triage C3 10:00 (cruce 12:01) reemplazado por un C4 atrasado de las 08:00 (cruce 12:01): se corrige uno y se registra otro | Clave con paciente y minuto |
+| Falla dos veces y luego funciona | 503, 503, éxito: 3 llamadas, misma clave, un box | Clave nueva por intento |
+| Solicitud que siempre falla | Una clave da siempre 500 y otra detrás está sana: la segunda obtiene box | Reintentar solo a la primera |
+| Respuesta inválida insistente | Tras 3 rondas pasa a `requiere_revision`; tras 2 no | Quitar el tope |
+| Sistema caído | 3 llamadas, pendiente, alerta y sigue en la cola | Cuarto intento; sacarla de la cola |
+| Límite | Respuestas a 2.999 y 3.001 ms | Límite de 6 s |
+| Respuesta perdida | Asigna, no responde y luego repite el mismo box | Reservar al responder |
+| Clave en paralelo | Dos solicitudes simultáneas, un box | Quitar la reserva inmediata |
+| Doble petición | Dos llamadas al API, una asignación | Quitar la unicidad |
+| Reinicio | Cortar después de guardar y antes de responder | Guardar después de enviar |
+| Atención con solicitud en curso | Sale de la cola, no hay más envíos, detecta el box sin uso | Aplicar la respuesta sin mirar el estado |
+| Atención durante una caída | Respuesta perdida, caída, inicio de atención y vuelta del sistema: avisa `box_sin_uso` | Consultar `GET /estado` una sola vez |
+| Caída de dos horas | 7.200 s simulados, nadie perdido; tras el primer éxito, orden por prioridad | Orden de solicitud |
+| Ritmo real | Sin eventos ni pantallas, a los 11 minutos se alerta un C2; tras reiniciar se recuperan los minutos | Pausar sin pantallas |
+| Pantalla abierta al reiniciar | Mostraba la versión 500 y acepta la 1 de otro arranque; descarta una menor del mismo | Comparar solo la versión |
+| Uso del turno | Con una pantalla conectada no expira; sin ella, a los 120 minutos; con box pendiente, a las 24 horas | Contar solo solicitudes |
+| Lote en el tope | El turno se llena a mitad del lote: `sin_procesar` dice desde qué línea; otra solicitud se atiende entre grupos | Guardar todo en un grupo |
+| Transacción | Si falla al guardar, la memoria no cambia | Cambiar la memoria antes |
+| Aislamiento | Un turno no ve ni cambia otro | Quitar el filtro por turno |
+| Límites | Justo en el tope y uno más | Quitar cada tope |
+
+## Metas
+
+- Cobertura del dominio: 100 % de líneas y 95 % de ramas. Resto del servidor: 90 % y 85 %. Interfaz, sin navegador: 70 % y 60 %; lo interactivo se comprueba en `test/e2e`.
+- Mutación: 80 % o más en el dominio y 80 % o más en el conector, medidas por separado. Cada mutante vivo se corrige o se explica.
+- axe sin faltas en tema claro, oscuro y pantalla de sala.
+
+La cobertura indica qué no se probó, no que lo probado esté bien. Por eso la meta exigente es la de mutación.
+
+## Verificación manual
+
+Se documenta con pasos y resultado en `docs/verificacion-manual.md`, durante la integración:
+
+- reproducir la jornada en el navegador, con caída y vuelta del sistema de camas;
+- cerrar el proceso a mitad de una ronda y volver a abrirlo;
+- recorrer el tablero solo con teclado y con zoom de 200 %;
+- construir y ejecutar el contenedor.

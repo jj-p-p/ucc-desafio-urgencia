@@ -1,0 +1,105 @@
+# Sistema de diseño
+
+Para un tablero que se mira muchas veces y pocos segundos cada vez. Los valores están en `web/src/styles/tokens.css`; este documento dice cómo usarlos.
+
+## Principios
+
+1. La primera línea responde quién sigue.
+2. El servidor decide el orden. La interfaz no ordena ni recalcula reglas.
+3. El color es escaso y nunca va solo: siempre hay texto, número o icono.
+4. Todo escalamiento o alerta muestra su motivo.
+5. Lo que falla se ve: pendiente de box, sistema de camas caído, datos desactualizados.
+6. Nada se mueve bajo el cursor ni parpadea.
+7. Solo se muestran códigos `PAC-###`.
+8. La identidad es propia: sin logotipos y con el aviso «Prototipo con datos ficticios».
+
+La paleta, petróleo para la identidad e índigo para las acciones, es propia del prototipo y no representa a ninguna institución.
+
+## Color
+
+| Grupo | Tokens | Uso |
+|---|---|---|
+| Superficie | `bg`, `surface`, `surface-raised` | Fondo, tarjeta, elemento elegido |
+| Texto | `text`, `text-muted` | Principal y secundario |
+| Línea | `border`, `border-strong`, `header-border` | Decorativa; borde de controles; borde de controles en el encabezado |
+| Marca | `brand`, `header-*` | Encabezado y etiqueta «Escalada» |
+| Acción | `action`, `on-action`, `focus` | Botones, enlaces y foco |
+| Estado | `danger`, `warning`, `success`, `info` y sus `-bg` | Avisos |
+| Categoría | `c1` a `c5` y sus `on-` | Solo la insignia de categoría |
+
+- Rojo, naranja, amarillo, verde y azul para C1 a C5 es una convención extendida, no un dato del enunciado ([supuestos](supuestos.md)).
+- C1 y «excedido» comparten rojo. No se confunden porque la categoría es un cuadrado sólido con «C1», y el exceso es un icono de reloj con texto y una barra lateral.
+- C3 lleva siempre `c3-border`: el amarillo solo no contrasta con el fondo claro.
+- `border` no puede ser lo único que delimite un control.
+
+Una prueba revisa 67 pares de color en ambos temas: 4,5 para texto y 3 para formas. El más justo de texto es 5,35 y el de formas 3,60.
+
+## Temas y vistas
+
+- Por defecto sigue al sistema. `data-theme="light"` o `"dark"` en `<html>` lo fija.
+- `data-view="room"` es la pantalla de sala: agranda los datos de la fila a 40 px y los secundarios a 24 px, y oculta los controles. Supone una pantalla de 50 pulgadas o más a unos 3 metros. Falta probarlo en una pantalla real.
+
+## Letra, espacio y forma
+
+- Letra del sistema: sin descargas y con números de ancho fijo. Horas, esperas y códigos usan `font-variant-numeric: tabular-nums`.
+- Espacio en múltiplos de 4 px. Radio de 4 px en controles y 8 px en tarjetas; en esquinas anidadas, el interior es el exterior menos la separación.
+- Todo control mide al menos 44 px de alto.
+- Sombras solo en el panel lateral.
+- Movimiento de 160 ms, solo en cambios que la persona provoca. Con movimiento reducido, ninguno.
+
+## Niveles de aviso
+
+| Nivel | Casos | Presentación |
+|---|---|---|
+| 1, actuar ya | Tiempo excedido en C1, por aclarar con triage C1 o C2, sistema de camas caído, pendiente de box, requiere revisión | Banda fija arriba y fila destacada |
+| 2, revisar | Tiempo excedido en C2 a C5, por aclarar en los demás casos, saturación, box sin uso | Contador y marca en la fila |
+| 3, informar | Escalamiento, evento rechazado o en conflicto | Etiqueta o registro |
+
+El nivel lo decide el servidor (`AlertView.nivel`); la interfaz solo lo muestra. Sin sonido ni ventanas que bloqueen. Si hay varios avisos de nivel 1 del mismo tipo, la banda los agrupa. `aria-live="polite"` anuncia solo alertas nuevas, no cada actualización.
+
+## Componentes
+
+| Componente | Contenido |
+|---|---|
+| `AppHeader` | Título, hora del turno, conexión, tema y vista de sala |
+| `AlertBand` | Avisos de nivel 1 vigentes |
+| `NextPatientCard` | Siempre la primera persona de la cola, con el estado de su box. Si ya tiene box pedido, una segunda línea nombra a la primera a la que falta pedirlo |
+| `SummaryStrip` | Esperando por categoría, excedidos, pendientes de box, saturación |
+| `QueueTable` | Posición, código, categoría, espera y objetivo, estado, acción |
+| `UntriagedList` | Quienes esperan triage |
+| `UnresolvedList` | «Por aclarar»: quién, por qué y qué evento falta. Va junto a quienes esperan triage y solo aparece si hay alguien |
+| `CategoryBadge`, `WaitTime`, `StatusTag` | Piezas de la fila |
+| `AssignAction` | Pedir, en curso con número de intento, pendiente, asignado |
+| `PatientPanel` | Panel lateral con historial e intentos |
+| `AlertList`, `EventLog` | Alertas del turno; eventos aceptados, repetidos y rechazados. Muestra lo que se respondió y, si cambió después, la situación vigente |
+| `MetricsView` | Esperas por categoría y reintentos |
+| `DemoControls` | Reloj y su ritmo, caída del sistema de camas y envío de eventos. Rotulado «Demostración» |
+| `ConnectionNotice`, `EmptyState`, `ErrorState` | Sin conexión, sin datos, error |
+| `Icon` | Todos los SVG, con `currentColor` |
+
+Bajo 640 px, cada fila de la cola pasa a ser una tarjeta con los mismos datos y el mismo orden. No hay desplazamiento horizontal a 360 px.
+
+## Teclado y lectores de pantalla
+
+- Primer elemento: enlace «Ir a la cola».
+- La cola es una tabla con encabezados; el orden de foco sigue el visual.
+- El panel lateral recibe el foco al abrir, se cierra con Escape y devuelve el foco a la fila.
+- Si una actualización saca de la cola a la persona elegida, el panel sigue abierto y muestra su nueva etapa.
+
+## Textos
+
+Frases cortas, de tú, con el dato antes que la explicación.
+
+| Situación | Texto |
+|---|---|
+| Siguiente | «Sigue PAC-204, C2. Espera 41 min; objetivo 10.» |
+| Siguiente sin box pedido | «Falta pedir box para PAC-221, C3.» |
+| Excedido | «Excedido por 31 min» |
+| Por aclarar, falta el alta | «PAC-204 volvió a llegar a las 10:00, pero figura en atención desde las 07:30. Falta el alta anterior.» |
+| Por aclarar, falta la llegada | «PAC-242 tiene triage C3 de las 09:30, pero no su llegada.» |
+| Por aclarar, triage más urgente | «PAC-204 está en la cola como C5, pero se rechazó un triage C2 de las 08:10.» |
+| Pendiente | «Sin respuesta del sistema de camas. PAC-204 mantiene su lugar en la cola y seguimos intentando.» |
+| Box sin uso | «BOX-4 quedó reservado para PAC-102. Libéralo en el sistema de camas.» |
+| Saturación | «6 personas en C3 esperando. El umbral es 5.» |
+| Desactualizado | «Datos de hace 2 min. Reconectando.» |
+| Cola vacía | «No hay personas en la cola.» |
