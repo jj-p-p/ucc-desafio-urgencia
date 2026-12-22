@@ -46,7 +46,12 @@ function boxAt(position: number): string {
 export function openSimulatorStore(path: string): SimulatorStore {
   mkdirSync(dirname(path), { recursive: true });
   const database = new DatabaseSync(path);
-  database.exec(SCHEMA);
+  try {
+    database.exec(SCHEMA);
+  } catch (error) {
+    database.close();
+    throw error;
+  }
 
   const insertSpace = database.prepare('INSERT OR IGNORE INTO spaces (id, seed) VALUES (?, ?)');
   const deleteSpace = database.prepare('DELETE FROM spaces WHERE id = ?');

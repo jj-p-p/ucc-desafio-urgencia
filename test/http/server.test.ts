@@ -45,6 +45,7 @@ test('un puerto ocupado se informa a quien lo pidió', async () => {
   const { url } = await runHttp();
   await expect(runHttp({ port: Number(new URL(url).port) })).rejects.toMatchObject({
     code: 'EADDRINUSE',
+    message: `No se pudo escuchar en ${new URL(url).host}: otro programa ya usa ese puerto`,
   });
 });
 

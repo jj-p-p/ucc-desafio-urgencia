@@ -123,6 +123,18 @@ test('un segundo servicio sobre el mismo diario no parte ni altera lo que está 
 });
 
 test.each([
+  ['URGENCIA_DB', 'el diario'],
+  ['URGENCIA_SIMULATOR_DB', 'el sistema de camas simulado'],
+  ['URGENCIA_EVENTS_FILE', 'la jornada de ejemplo'],
+])('si %s no se puede leer, dice qué es y dónde está', async (variable, what) => {
+  const directory = temporaryDirectory();
+  const damaged = join(directory, 'dañado');
+  writeFileSync(damaged, 'esto no sirve');
+  const config = readConfig({ ...onDisk(directory), [variable]: damaged });
+  await expect(startService(config)).rejects.toThrow(`No se pudo abrir ${what} (${damaged}): `);
+});
+
+test.each([
   ['un puerto que no sirve', { URGENCIA_PORT: 'abc' }, 'URGENCIA_PORT'],
   ['una jornada que no existe', { URGENCIA_EVENTS_FILE: 'nada.jsonl' }, 'nada.jsonl'],
 ])('con %s explica el problema y termina con error', async (_, variables, message) => {

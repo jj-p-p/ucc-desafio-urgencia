@@ -27,17 +27,22 @@ export async function startService(config: ServiceConfig): Promise<RunningServic
   // Se cierran en orden inverso: primero HTTP, para que nadie use una aplicación ya cerrada.
   await using starting = new AsyncDisposableStack();
 
-  const officialEvents = readEvents(config.eventsFile);
-  const store = openStore(config.database);
+  const officialEvents = await opening('la jornada de ejemplo', config.eventsFile, readEvents);
+  const store = await opening('el diario', config.database, openStore);
   starting.defer(() => store.close());
 
-  const simulator = await startSimulator({
-    seed: 1,
-    timeScale: config.bedTimeScale,
-    database: config.simulatorDatabase,
-    host: '127.0.0.1',
-    port: 0,
-  });
+  const simulator = await opening(
+    'el sistema de camas simulado',
+    config.simulatorDatabase,
+    (path) =>
+      startSimulator({
+        seed: 1,
+        timeScale: config.bedTimeScale,
+        database: path,
+        host: '127.0.0.1',
+        port: 0,
+      }),
+  );
   starting.defer(() => simulator.close());
 
   const application = createApplication({
@@ -82,6 +87,20 @@ export async function startService(config: ServiceConfig): Promise<RunningServic
   };
 }
 
+/** Los errores del sistema y de SQLite no siempre dicen de qué archivo son. */
+async function opening<T>(
+  what: string,
+  path: string,
+  open: (path: string) => T | Promise<T>,
+): Promise<T> {
+  try {
+    return await open(path);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : error;
+    throw new Error(`No se pudo abrir ${what} (${path}): ${reason}`, { cause: error });
+  }
+}
+
 function readEvents(path: string): ClinicalEvent[] {
   return readFileSync(path, 'utf8')
     .split('\n')
@@ -89,7 +108,7 @@ function readEvents(path: string): ClinicalEvent[] {
       if (line.trim() === '') return [];
       const parsed = parser.parseEvent(parseJson(line));
       if (parsed.ok) return [parsed.value];
-      throw new Error(`${path}, línea ${index + 1}: ${parsed.issues.join('; ')}.`);
+      throw new Error(`línea ${index + 1}: ${parsed.issues.join('; ')}.`);
     });
 }
 

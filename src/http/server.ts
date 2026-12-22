@@ -160,7 +160,12 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
     },
   );
   await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
+    server.once('error', (error: NodeJS.ErrnoException) => {
+      const reason =
+        error.code === 'EADDRINUSE' ? 'otro programa ya usa ese puerto' : error.message;
+      error.message = `No se pudo escuchar en ${options.host}:${options.port}: ${reason}`;
+      reject(error);
+    });
     server.listen(options.port, options.host, resolve);
   });
   const { port } = server.address() as AddressInfo;

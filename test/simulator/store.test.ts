@@ -1,5 +1,7 @@
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, onTestFinished, test } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { openSimulatorStore } from '../../src/simulator/store.ts';
 import { temporaryDirectory } from './support.ts';
 
@@ -88,4 +90,12 @@ test('crea la carpeta del archivo y conserva todo al reabrirlo', () => {
   expect(second.registerAttempt('a', 'y', 'PAC-2')).toBe(2);
   expect(second.reserve('a', 'y')).toBe('BOX-2');
   second.close();
+});
+
+test('si el archivo no sirve, lo cierra y avisa', () => {
+  const path = join(temporaryDirectory(), 'camas.sqlite');
+  writeFileSync(path, 'esto no es una base de datos');
+  const close = vi.spyOn(DatabaseSync.prototype, 'close');
+  expect(() => openSimulatorStore(path)).toThrow('not a database');
+  expect(close).toHaveBeenCalledOnce();
 });
