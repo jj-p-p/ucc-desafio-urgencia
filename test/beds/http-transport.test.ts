@@ -50,7 +50,7 @@ test('pide el box con el formato del contrato y devuelve la respuesta sin interp
 test('consulta el estado', async () => {
   const { transport, received } = await serve((response) => response.end('{"asignaciones":[]}'));
   expect(await transport.list(never)).toEqual({ status: 200, body: { asignaciones: [] } });
-  expect(received).toMatchObject([{ line: 'GET /base/estado', body: '' }]);
+  expect(received).toMatchObject([{ line: 'GET /base/estado', type: undefined, body: '' }]);
 });
 
 test.each(['', '<html>'])('un cuerpo que no es JSON llega como null: "%s"', async (body) => {
@@ -98,11 +98,14 @@ test('una respuesta cortada a la mitad es una falla, no un cuerpo inválido', as
   await expect(transport.assign(REQUEST, never)).rejects.toThrow();
 });
 
-test('un cambio de protocolo es una falla, no una espera sin fin', async () => {
-  const { transport } = await serve((response) => {
-    response.writeHead(101, { connection: 'upgrade', upgrade: 'otro' }).end();
+test('un cambio de protocolo es una falla y corta la conexión', async () => {
+  const cut = Promise.withResolvers<void>();
+  const { transport } = await serve((response, request) => {
+    request.socket.on('close', cut.resolve);
+    response.writeHead(101, { connection: 'upgrade', upgrade: 'otro' }).flushHeaders();
   });
   await expect(transport.assign(REQUEST, never)).rejects.toThrow('protocolo');
+  await cut.promise;
 });
 
 test.each(['assign', 'list'] as const)('al abortar corta la conexión: %s', async (operation) => {
