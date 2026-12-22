@@ -44,21 +44,19 @@ En una urgencia hay que responder en todo momento dos preguntas: quién sigue y 
 
 ## Componentes
 
+Son dos sistemas en dos contenedores. Solo se hablan por HTTP.
+
 ```
- sistema de triage        tablero web (web/)
+ sistema de triage      navegador (web/)
         |  POST /eventos       |  HTTP + stream de tableros
         v                      v
- +---------------------------------------------+
- | src/http         rutas, límites, archivos   |
- +---------------------------------------------+
- | src/application  turnos, reloj, bitácora,   |
- |                  asignaciones, métricas     |
- +----------+---------------+------------------+
-            |               |
-   src/domain (puro)   src/beds (conector) --HTTP--> src/simulator
-            |               |                        (sistema de camas
-   src/persistence (SQLite) |                         simulado, con su
-                            |                         propio archivo)
+ +--- contenedor «tablero» --------------------+         +--- contenedor «camas» ---+
+ | src/http         rutas, límites, archivos   |         |                          |
+ | src/application  turnos, reloj, bitácora    |         | src/simulator            |
+ | src/domain       reglas, sin red ni disco   |  HTTP   | sistema de camas         |
+ | src/beds         conector ------------------+-------->| simulado                 |
+ | src/persistence  SQLite                     |         | SQLite propio            |
+ +---------------------------------------------+         +--------------------------+
 ```
 
 ### Quién le dice qué a quién
@@ -78,7 +76,7 @@ En una urgencia hay que responder en todo momento dos preguntas: quién sigue y 
          |                  indica cuál                   |
 ```
 
-La cola pide y el sistema de camas indica. La cola nunca le informa qué box está ocupado: los eventos les llegan a los dos por separado, y cada uno lleva su cuenta en su propio archivo. Con el servicio apagado, el sistema de camas sigue respondiendo y sabe quién está en cada box (`test/acceptance/bed-autonomy.test.ts`). En la demostración, `src/patient-movements.ts` le reparte los movimientos a partir de la bitácora; en un hospital vendrían del sistema de admisión ([ADR-0006](decisiones/ADR-0006-reloj-y-simulador.md)).
+La cola pide y el sistema de camas indica. La cola nunca le informa qué box está ocupado: los eventos les llegan a los dos por separado, y cada uno lleva su cuenta en su propio archivo. Con el tablero apagado, el sistema de camas sigue respondiendo y sabe quién está en cada box (`test/acceptance/bed-autonomy.test.ts`). En la demostración, `src/patient-movements.ts` le reparte los movimientos a partir de la bitácora; en un hospital vendrían del sistema de admisión ([ADR-0006](decisiones/ADR-0006-reloj-y-simulador.md)).
 
 | Parte | Responsabilidad | No hace |
 |---|---|---|
@@ -91,7 +89,7 @@ La cola pide y el sistema de camas indica. La cola nunca le informa qué box est
 | `src/http` | Traducir HTTP, aplicar límites, servir la web | Reglas clínicas |
 | `web` | Mostrar y enviar órdenes | Recalcular reglas u ordenar la cola |
 
-Las fronteras están en `src/application/ports.ts` y en los `types.ts` del dominio, el conector y el simulador. Biome rechaza los imports que las cruzan en todas las carpetas de la tabla. Solo cuatro archivos sueltos de `src/` conocen varias partes, porque las unen: `bed-gateway.ts` (conector y simulador), `patient-movements.ts` (diario y simulador), `service.ts` (arma el servicio) y `main.ts` (lo arranca).
+Las fronteras están en `src/application/ports.ts` y en los `types.ts` del dominio, el conector y el simulador. Biome rechaza los imports que las cruzan en todas las carpetas de la tabla. Solo los archivos sueltos de `src/` conocen varias partes, porque las unen: `bed-gateway.ts` (mantiene al día a camas y crea los conectores), `bed-system-control.ts` (lo que se le dice fuera del contrato), `patient-movements.ts` (lee los movimientos del diario), `service.ts` (arma el tablero) y `main.ts` (lo arranca).
 
 ## Modelo de estados
 

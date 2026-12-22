@@ -83,18 +83,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t urgencia-sol1 .
-      - name: Parte con lo mínimo, responde y cierra con código 0
+      - run: docker compose up -d --build --wait
+      - name: Responde, y sigue respondiendo sin el sistema de camas
         run: |
-          docker run -d --name urgencia-sol1 --init --stop-timeout 15 --read-only --cap-drop ALL \
-            --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v urgencia-sol1-datos:/data \
-            urgencia-sol1
-          healthy() { [ "$(docker inspect -f '{{.State.Health.Status}}' urgencia-sol1)" = healthy ]; }
-          for _ in $(seq 30); do healthy && break; sleep 1; done
-          healthy
           curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
-          docker stop urgencia-sol1
-          test "$(docker inspect -f '{{.State.ExitCode}}' urgencia-sol1)" = 0
-      - name: Mostrar el registro del contenedor
+          docker compose stop camas
+          curl -fsS http://127.0.0.1:8080/api/salud
+      - name: Los dos cierran con código 0
+        run: |
+          docker compose stop
+          for name in tablero camas; do
+            test "$(docker inspect -f '{{.State.ExitCode}}' "urgencia-sol1-$name-1")" = 0
+          done
+      - name: Mostrar el registro
         if: failure()
-        run: docker logs urgencia-sol1
+        run: docker compose logs

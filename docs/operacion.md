@@ -2,19 +2,12 @@
 
 Los comandos sirven igual en bash y en PowerShell.
 
-## En local
+Son dos sistemas, cada uno en su contenedor y con sus propios datos:
 
-Requiere Node 24.14 y pnpm 11.
-
-```
-pnpm install --frozen-lockfile
-pnpm build
-pnpm start
-```
-
-El tablero queda en `http://127.0.0.1:8080`. Se detiene con Ctrl+C.
-
-## En contenedor
+| Contenedor | Qué es | Datos | Se ve desde fuera |
+|---|---|---|---|
+| `tablero` | La cola, las alertas y la web | volumen `datos` | `http://127.0.0.1:8080` |
+| `camas` | El sistema de camas simulado | volumen `datos-camas` | No: solo lo usa el tablero |
 
 ```
 docker compose up -d --build --wait
@@ -22,11 +15,18 @@ docker compose logs
 docker compose down
 ```
 
-El tablero queda en `http://127.0.0.1:8080`. `down` detiene y conserva los datos, que están en el volumen `datos`.
+`down` detiene y conserva los datos. Para desarrollar, `docker compose up --watch` reconstruye cada vez que se guarda un cambio: solo `camas` si es de `src/simulator`, solo `tablero` si es de lo demás. Son las mismas imágenes que se entregan.
 
-Para desarrollar, `docker compose up --watch` reconstruye la imagen cada vez que se guarda un cambio en `src` o `web`. Es la misma que se entrega: no hay una de desarrollo.
+Corren como el usuario `node`, con el sistema de archivos en solo lectura: solo escriben en `/data`. No traen npm ni `node_modules`. El detalle de cada opción está en `compose.yaml`.
 
-La imagen corre como el usuario `node`, con el sistema de archivos en solo lectura: solo escribe en `/data`. No trae npm ni `node_modules`. El detalle de cada opción está en `compose.yaml`.
+**Sin Docker** hacen falta Node 24.14, pnpm 11 y dos consolas:
+
+```
+pnpm install --frozen-lockfile
+pnpm build
+pnpm simulator --database=data/camas.sqlite
+pnpm start
+```
 
 ## Variables
 
@@ -35,36 +35,41 @@ La imagen corre como el usuario `node`, con el sistema de archivos en solo lectu
 | `URGENCIA_HOST` | `127.0.0.1` | `0.0.0.0` | Dirección donde escucha |
 | `URGENCIA_PORT` | `8080` | `8080` | Puerto; la revisión de salud usa el mismo |
 | `URGENCIA_DB` | `data/urgencia.sqlite` | `/data/urgencia.sqlite` | Diario. `:memory:` no guarda nada |
-| `URGENCIA_SIMULATOR_DB` | `data/camas.sqlite` | `/data/camas.sqlite` | Memoria del sistema de camas simulado. Si el diario está en memoria, en la imagen hay que indicar `:memory:` también aquí |
-| `URGENCIA_BED_TIME_SCALE` | `1` | `1` | Tiempo del sistema de camas: mayor que 0 y hasta 10; 0.1 es diez veces más rápido |
+| `URGENCIA_BED_URL` | `http://127.0.0.1:8090` | `http://camas:8090` | Dónde responde el sistema de camas |
+| `URGENCIA_BED_TIME_SCALE` | `1` | `1` | Tiempo del sistema de camas: mayor que 0 y hasta 10; 0.1 es diez veces más rápido. Debe ser igual al `--time-scale` del simulador |
 | `URGENCIA_TRUST_PROXY` | `0` | `0` | `1` solo detrás de un intermediario propio |
 | `URGENCIA_EVENTS_FILE` | `test/fixtures/eventos.jsonl` | igual | Jornada de ejemplo |
 
-En local se pueden dejar en `.env`: `node --env-file=.env src/main.ts` ([ejemplo](../.env.example)). Un valor inválido impide partir y el mensaje dice cuál es.
+Son las del tablero; el simulador recibe opciones (`--host`, `--port`, `--database`, `--seed`, `--time-scale`). Sin Docker se pueden dejar en `.env`: `node --env-file=.env src/main.ts` ([ejemplo](../.env.example)). Un valor inválido impide partir y el mensaje dice cuál es.
 
 ## Datos y respaldo
 
-Todo está en dos archivos SQLite. Mientras el servicio corre, lo último escrito puede estar en los auxiliares `-wal`: no copies los archivos directamente.
+Cada sistema guarda lo suyo en un archivo SQLite. Mientras corre, lo último escrito puede estar en los auxiliares `-wal`: no copies los archivos directamente.
 
-Este respaldo no detiene el servicio. Copia primero el diario: si después se reserva otro box, el diario lo pide de nuevo con la misma clave y recibe el mismo.
+Este respaldo no detiene nada. Copia primero el diario: si después se reserva otro box, el diario lo pide de nuevo con la misma clave y recibe el mismo.
 
 ```
-docker compose exec app node --no-warnings -e "const { DatabaseSync } = require('node:sqlite'); for (const n of ['urgencia', 'camas']) new DatabaseSync('/data/' + n + '.sqlite').prepare('VACUUM INTO ?').run('/data/respaldo-' + n + '.sqlite')"
+docker compose exec tablero node --no-warnings -e "new (require('node:sqlite').DatabaseSync)('/data/urgencia.sqlite').prepare('VACUUM INTO ?').run('/data/respaldo.sqlite')"
+docker compose exec camas node --no-warnings -e "new (require('node:sqlite').DatabaseSync)('/data/camas.sqlite').prepare('VACUUM INTO ?').run('/data/respaldo.sqlite')"
 mkdir respaldo
-docker compose cp app:/data/respaldo-urgencia.sqlite respaldo/urgencia.sqlite
-docker compose cp app:/data/respaldo-camas.sqlite respaldo/camas.sqlite
-docker compose exec app rm /data/respaldo-urgencia.sqlite /data/respaldo-camas.sqlite
+docker compose cp tablero:/data/respaldo.sqlite respaldo/urgencia.sqlite
+docker compose cp camas:/data/respaldo.sqlite respaldo/camas.sqlite
+docker compose exec tablero rm /data/respaldo.sqlite
+docker compose exec camas rm /data/respaldo.sqlite
 ```
 
-En local, el mismo `node -e` sirve cambiando `/data/` por `data/`. Guarda el respaldo como información reservada: contiene los identificadores de turno, que dan acceso.
+Guarda el respaldo como información reservada: contiene los identificadores de turno, que dan acceso.
 
-Para restaurar, usa un volumen nuevo. Así el anterior queda intacto y no se mezclan auxiliares viejos.
+Para restaurar, usa volúmenes nuevos. Así los anteriores quedan intactos y no se mezclan auxiliares viejos.
 
 ```
 docker compose down
-docker compose -p urgencia-restaurado run --rm -v "${PWD}/respaldo:/respaldo:ro" app cp /respaldo/urgencia.sqlite /respaldo/camas.sqlite /data/
+docker compose -p urgencia-restaurado run --rm --no-deps -v "${PWD}/respaldo:/respaldo:ro" tablero cp /respaldo/urgencia.sqlite /data/
+docker compose -p urgencia-restaurado run --rm --no-deps -v "${PWD}/respaldo:/respaldo:ro" camas cp /respaldo/camas.sqlite /data/
 docker compose -p urgencia-restaurado up -d --wait
 ```
+
+Si se pierde solo el archivo de camas, el tablero le vuelve a contar quién está en cada box; las reservas de quienes esperaban se piden de nuevo.
 
 **Cambio de versión del diario.** La versión 2 agrega las órdenes hechas en el tablero. Un diario de la versión 1 se abre con todo lo suyo y queda marcado como 2 en ese momento. Un servicio anterior ya no lo abre: volver atrás exige el respaldo hecho antes de actualizar.
 
@@ -78,7 +83,7 @@ docker compose -p urgencia-restaurado up -d --wait
 
 ## Si el sistema de camas cae
 
-No reinicies el servicio: la cola y las alertas siguen, y las solicitudes se repiten solas. `GET /api/salud` sigue en 200, porque solo mira este servicio.
+No reinicies el tablero: la cola y las alertas siguen, y las solicitudes se repiten solas. `GET /api/salud` sigue en 200, porque solo mira este servicio.
 
 | Dónde mirar | Qué dice |
 |---|---|
@@ -88,11 +93,11 @@ No reinicies el servicio: la cola y las alertas siguen, y las solicitudes se rep
 
 Al volver, `estado` pasa a `disponible` y `pendientes` baja según el orden de la cola. Lo que sí necesita a una persona es `requiere_revision`: el sistema rechazó la solicitud. Revisa la causa y vuelve a pedir box.
 
-En la demostración el sistema de camas es simulado y vive dentro del servicio. Se hace caer con «Simular una caída» en el tablero o con `PUT /api/turnos/:t/simulador`.
+Para verlo de verdad, `docker compose stop camas` y después `docker compose start camas`. «Simular una caída», en el tablero, hace caer solo el turno que se está mirando.
 
 ## Qué exige un despliegue
 
-- **Una sola instancia.** Dos procesos sobre los mismos archivos se pisarían: el estado vive en memoria. Para actualizar, detén la anterior antes de partir la nueva.
+- **Una sola instancia.** Dos tableros sobre el mismo archivo se pisarían: el estado vive en memoria. Para actualizar, detén la anterior antes de partir la nueva.
 - **Disco persistente y local** en `/data`. SQLite en modo WAL no funciona sobre carpetas de red.
 - **Intermediario con HTTPS**: quien tiene el identificador del turno, que viaja en la dirección, tiene acceso. Que tampoco guarde esas direcciones en sus registros.
 - **Que no acumule `GET /api/turnos/:t/stream`** y tolere más de 15 segundos sin datos. El servicio envía `X-Accel-Buffering: no`, que nginx respeta; en otros hay que desactivarlo a mano.

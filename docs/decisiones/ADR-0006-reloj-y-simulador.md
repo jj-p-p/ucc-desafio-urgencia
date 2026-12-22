@@ -19,11 +19,13 @@ A ritmo `real` se guarda desde cuándo corre. Tras un reinicio se recuperan los 
 
 **Qué eventos adelantan el reloj.** Solo los aceptados. Como no retrocede, primero se resuelve si el evento es un duplicado o un rechazo contra lo recibido hasta ese momento; en ambos casos se registra y el reloj, la jornada y los escalamientos quedan igual. Si se acepta y es posterior, se entrega antes lo pendiente de la jornada hasta esa hora. Si un rechazado con hora futura se acepta después, el reloj avanza hasta él en ese momento.
 
-**Simulador aparte.** Es un servidor HTTP propio, que parte junto al servicio o solo (`pnpm simulator`). El conector siempre lo usa por HTTP. Cada turno tiene un espacio independiente en `/espacios/{id}`; la raíz cumple el contrato tal como está escrito.
+**Simulador aparte.** Es otro sistema: su contenedor, su archivo y ningún código del tablero en su imagen. Solo se hablan por HTTP, y ninguno espera al otro para partir. Apagarlo es una caída real. Cada turno tiene un espacio independiente en `/espacios/{id}`; la raíz cumple el contrato tal como está escrito.
+
+Lo que la demostración necesita y el contrato no tiene va en rutas separadas (`src/simulator/types.ts`): crear o eliminar el espacio de un turno, hacerlo caer y recibir los movimientos de pacientes. Si camas no está, `src/bed-gateway.ts` lo pone al día cuando vuelve, y nadie pide un box antes de eso.
 
 **El sistema de camas es autónomo.** Lleva en su propio archivo quién está en cada box y qué reservas siguen vigentes, y con eso elige: el box con menos reservas vigentes; a igualdad, con menos personas; a igualdad, el siguiente en la rueda. La cola solo pide (`POST /asignar`) y consulta (`GET /estado`): nunca le dice qué está ocupado ni qué reserva cerrar.
 
-Se entera como en un hospital, por los **movimientos de pacientes**: ingresó a un box, salió, movimiento anulado. Son hechos, no instrucciones. De ahí deduce que una reserva terminó, porque su dueño ingresó a algún box o salió. En la demostración los reparte `src/patient-movements.ts`, que lee la bitácora ya guardada y ocupa el lugar del sistema de admisión; `src/application` y `src/domain` no saben que existe. Cada movimiento lleva la secuencia de su entrada en la bitácora: repetirlo no hace nada y, tras una caída o un reinicio, se sigue desde el último recibido.
+Se entera como en un hospital, por los **movimientos de pacientes**: ingresó a un box, salió, movimiento anulado. Son hechos, no instrucciones. De ahí deduce que una reserva terminó, porque su dueño ingresó a algún box o salió. En la demostración los reparte `src/patient-movements.ts`, que los lee de la bitácora ya guardada y ocupa el lugar del sistema de admisión; `src/application` y `src/domain` no saben que existe. Cada movimiento lleva la secuencia de su entrada en la bitácora: repetirlo no hace nada y, tras una caída o un reinicio, se sigue desde el último recibido.
 
 El tablero no supone que acierte: si da un box en uso, lo muestra y no deja pasar a dos personas ([ADR-0010](ADR-0010-ordenes-del-tablero.md)).
 

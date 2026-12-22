@@ -5,6 +5,8 @@ Estado: aceptada
 ## Decisión
 
 - React 19 y Vite, sin biblioteca de componentes, de estado ni de rutas. CSS plano sobre `tokens.css`.
+- Cada vista tiene su dirección: `/cola`, `/triage`, `/boxes`. Todo botón y diálogo sale de un solo componente, y Biome rechaza los demás.
+- Un solo archivo de JavaScript, sin partes diferidas.
 - `GET /stream` usa eventos enviados por el servidor. Cada mensaje trae el **tablero completo** con el identificador del arranque del servicio y un número de versión, como máximo uno cada 250 ms.
 - La interfaz muestra lo que recibe. No ordena, no calcula escalamientos y no adelanta resultados.
 - Colores con `light-dark()`: un solo lugar para ambos temas.
@@ -19,7 +21,7 @@ Estado: aceptada
 
 ## Consecuencias
 
-- El JavaScript construido pesa 83 kB comprimido y no debe pasar de 100.
+- El JavaScript construido pesa 115 kB comprimido. Se probó cargar por partes: ahorraba unos 20 kB en la primera visita, pero una pestaña abierta durante una actualización pedía archivos que ya no existían y quedaba en blanco.
 - La licencia de la letra acompaña al archivo y se publica con la web construida.
 - Tras un corte, la página se reconecta y el primer mensaje ya trae todo.
 - El cliente descarta versiones menores a la que muestra solo si son del mismo arranque. Tras un reinicio la cuenta parte de nuevo y el tablero siempre se acepta; si no, la pantalla quedaría congelada con datos viejos.
