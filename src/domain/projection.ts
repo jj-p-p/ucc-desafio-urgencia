@@ -102,6 +102,7 @@ function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
   const saturationAlerts = [...base.saturationAlerts];
 
   const { threshold, cooldown } = rules.saturation;
+  // Se cuenta desde el primer minuto agregado: `base` no tiene nada posterior.
   const count = saturationCount(rules, Math.max(window.from, added[0]?.at ?? window.from));
   for (const list of episodes.values()) count.enter(list.at(-1));
 
