@@ -920,6 +920,7 @@
 @media (min-width: 48em) and (max-width: 79.99em) {
   .side {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
 }
 

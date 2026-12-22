@@ -36,9 +36,9 @@ function SectionNav({ board }: { board: Board }) {
       {board.por_aclarar.length > 0 && (
         <a href="#por-aclarar">Por aclarar ({board.por_aclarar.length})</a>
       )}
+      <a href="#demostracion">Demo</a>
       <a href="#esperando-triage">Triage ({board.esperando_triage.length})</a>
       <a href="#alertas">Alertas ({current})</a>
-      <a href="#demostracion">Demo</a>
     </nav>
   );
 }
@@ -116,8 +116,10 @@ export function Dashboard(props: DashboardProps) {
           {!room && (
             <aside className="side" aria-label="Seguimiento">
               <UnresolvedList rows={board.por_aclarar} now={now} onOpen={setSelected} />
-              <UntriagedList rows={board.esperando_triage} now={now} onOpen={setSelected} />
+              {/* Quienes esperan triage van después: al reproducir, esa lista crece y se achica
+                  a cada momento y correría el botón «Pausar» bajo el puntero. */}
               <DemoControls api={api} board={board} onBoard={onBoard} onNewTurn={onNewTurn} />
+              <UntriagedList rows={board.esperando_triage} now={now} onOpen={setSelected} />
               <AlertList rows={board.alertas} now={now} onOpen={setSelected} />
               <details className="section">
                 <summary>

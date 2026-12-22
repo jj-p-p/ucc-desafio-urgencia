@@ -156,7 +156,7 @@ describe('tablero', () => {
 
   test('las dos preguntas van antes que la cola, y la cola antes que el seguimiento', () => {
     const markup = render({ cola: [queueRow()] });
-    const order = ['sigue', 'excedidos', 'cola', 'esperando-triage', 'demostracion', 'alertas'];
+    const order = ['sigue', 'excedidos', 'cola', 'demostracion', 'esperando-triage', 'alertas'];
     const positions = order.map((id) => markup.indexOf(`id="${id}"`));
     expect(positions).not.toContain(-1);
     expect(positions).toEqual(positions.toSorted((a, b) => a - b));
@@ -192,7 +192,7 @@ describe('tablero', () => {
       ],
     });
     const targets = [...markup.matchAll(/href="#([a-z-]+)"/g)].map(([, id]) => id);
-    expect(targets).toEqual(['por-aclarar', 'esperando-triage', 'alertas', 'demostracion']);
+    expect(targets).toEqual(['por-aclarar', 'demostracion', 'esperando-triage', 'alertas']);
     for (const id of targets) expect(markup).toContain(`id="${id}"`);
     expect(render()).not.toContain('href="#por-aclarar"');
   });

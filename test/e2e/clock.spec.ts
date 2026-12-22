@@ -57,6 +57,24 @@ test('reproduce la jornada al ritmo elegido y se detiene al pausar', async ({ bo
   await board.expectTime(reloj.hora.slice(11));
 });
 
+test('el botón de pausar no se corre cuando llega gente sin triage', async ({ board, newTurn }) => {
+  const turn = await newTurn('09:50');
+  await board.open(turn);
+  const button = board.demo.getByRole('button', { name: 'Reproducir' });
+  const before = await button.boundingBox();
+  const { reloj } = await turn.board();
+  for (const patient of ['PAC-901', 'PAC-902', 'PAC-903']) {
+    await turn.send({
+      event_id: `EV-${patient}`,
+      paciente_id: patient,
+      tipo: 'llegada',
+      fecha_hora: reloj.hora,
+    });
+  }
+  await expect(board.untriaged).toHaveAccessibleName(/[3-9]$/);
+  expect(await button.boundingBox()).toEqual(before);
+});
+
 test('«Avanzar hasta» acepta 11:05 tecleado, aunque al escribir pase por horas ya vividas', async ({
   page,
   board,
