@@ -30,7 +30,7 @@ Solo React y React DOM, con `scheduler` (MIT), que este último arrastra, llegan
 - `pnpm audit`: sin avisos después de los ajustes.
 - Ninguno de los 234 paquetes instalados en Windows declara scripts de instalación. En otros sistemas pueden bajar paquetes opcionales distintos; ahí rige el bloqueo.
 - Licencias del árbol: MIT, Apache-2.0, ISC, BSD-3-Clause, BlueOak-1.0.0, 0BSD, CC-BY-4.0 y MPL-2.0. MPL-2.0 solo aparece en herramientas de desarrollo.
-- El JavaScript construido no lleva los avisos de licencia de React. Quien distribuya la carpeta `dist` por separado debe acompañarlos.
+- `pnpm build` deja los avisos de licencia de React, React DOM y Scheduler en `licencias.md`, junto a la web construida.
 
 ## Ajustes
 

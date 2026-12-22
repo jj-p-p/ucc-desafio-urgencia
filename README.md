@@ -21,7 +21,6 @@ pnpm start
 Abre <http://127.0.0.1:8080>. El sistema de camas simulado parte junto con el servicio.
 
 - Sin pnpm instalado, escribe `corepack pnpm` en vez de `pnpm`: Corepack viene con Node 24 y descarga la versión indicada.
-- Al partir, Node avisa que SQLite es experimental. Es lo esperado.
 - El puerto y las demás opciones están en [.env.example](.env.example).
 - Los turnos se guardan en `data/`, así que siguen ahí al reiniciar.
 
@@ -73,4 +72,4 @@ Los seis criterios del enunciado están uno por uno, por HTTP, en [criteria.test
 
 ## Licencias de terceros
 
-La web construida incluye React, React DOM y Scheduler, con licencia MIT. El servidor no incluye bibliotecas. Las herramientas de desarrollo, con su versión y licencia, están en [dependencias](docs/dependencias.md).
+La web construida incluye React, React DOM y Scheduler, con licencia MIT; sus avisos quedan en `dist/web/licencias.md`. El servidor no incluye bibliotecas. Las herramientas de desarrollo, con su versión y licencia, están en [dependencias](docs/dependencias.md).
