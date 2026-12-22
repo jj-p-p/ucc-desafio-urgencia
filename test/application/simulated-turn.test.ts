@@ -19,14 +19,14 @@ const received = ({ store, turnId }: Pick<SimulatedTurn, 'store' | 'turnId'>) =>
   store.receipts(turnId).map(({ event }) => event);
 
 describe('crear un turno simulado', () => {
-  test.each(['persona', 'simulacion'] as const)('parte en pausa a las 10:00 (%s)', (decide) => {
+  test.each(['persona', 'simulacion'] as const)('parte en pausa a las 09:20 (%s)', (decide) => {
     const { board } = simulatedTurn(decide);
     expect(board()).toMatchObject({
       turno: { datos: 'simulada', decide },
       reloj: {
-        hora: time('10:00'),
+        hora: time('09:20'),
         estado: 'en_pausa',
-        velocidad: 1,
+        velocidad: decide === 'persona' ? 0.5 : 1,
         inicio: time('06:00'),
         ultimo_evento_guion: time('17:27'),
       },

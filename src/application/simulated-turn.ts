@@ -10,13 +10,13 @@ import type { TurnRecord, TurnSource } from './ports.ts';
 
 export type Decider = NonNullable<CreateTurnRequest['decide']>;
 
-/** Con menos, el turno partiría vacío; a esta hora ya hay boxes ocupados y gente esperando. */
-export const HANDOVER_MINUTES = 240;
+/** 09:20: ya hay boxes en uso y pocas personas esperando; a las 09:25 llega un grupo. */
+export const HANDOVER_MINUTES = 200;
 
 export const sourceOf = (decider: Decider): TurnSource => `simulada:${decider}`;
 
 /** Quién pasa a las personas a un box, o null si el turno no es simulado. */
-export function deciderOf({ source }: TurnRecord): Decider | null {
+export function deciderOf({ source }: Pick<TurnRecord, 'source'>): Decider | null {
   if (source === 'simulada:persona') return 'persona';
   return source === 'simulada:simulacion' ? 'simulacion' : null;
 }

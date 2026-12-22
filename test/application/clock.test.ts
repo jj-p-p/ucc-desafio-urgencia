@@ -136,14 +136,19 @@ describe('ritmo real', () => {
 
 describe('reproducir la jornada', () => {
   test.each([
+    [0.5, '06:05'],
     [1, '06:10'],
     [5, '06:50'],
     [15, '08:30'],
-  ] as const)('a %i min por segundo, en 10 segundos llega a las %s', async (speed, hour) => {
-    const { app, turnId, timers, board } = officialTurn();
+  ] as const)('a %d min por segundo, en 10 segundos llega a las %s', async (speed, hour) => {
+    const { app, turnId, timers, board, log } = officialTurn();
     app.controlClock(turnId, { accion: 'reproducir', velocidad: speed });
     await timers.advance(10_000);
     expect(board().reloj).toMatchObject({ hora: time(hour), estado: 'en_marcha' });
+    const pace = String(speed).replace('.', ',');
+    expect(log().find(({ tipo }) => tipo === 'reloj')?.detalle).toBe(
+      `Reloj a ${pace} min por segundo.`,
+    );
   });
 
   test('en pausa no pasa el tiempo, y al seguir parte de donde estaba', async () => {

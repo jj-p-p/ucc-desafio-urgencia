@@ -489,7 +489,7 @@ export interface PatientResponse {
 // ---------------------------------------------------------------- Turno y reloj
 
 /** `real` sigue la hora: un minuto por minuto. Los números son minutos clínicos por segundo. */
-export const CLOCK_SPEEDS = ['real', 1, 5, 15] as const;
+export const CLOCK_SPEEDS = ['real', 0.5, 1, 5, 15] as const;
 export type ClockSpeed = (typeof CLOCK_SPEEDS)[number];
 
 export interface ClockView {

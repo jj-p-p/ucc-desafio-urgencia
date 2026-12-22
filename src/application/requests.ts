@@ -83,7 +83,7 @@ export function readClockCommand(value: unknown): ParsedClockCommand {
   switch (accion) {
     case 'reproducir': {
       const speed = CLOCK_SPEEDS.find((known) => known === velocidad);
-      if (speed === undefined) throw invalid('velocidad: debe ser "real", 1, 5 o 15');
+      if (speed === undefined) throw invalid('velocidad: debe ser "real", 0.5, 1, 5 o 15');
       return { action: 'play', speed };
     }
     case 'pausar':

@@ -20,7 +20,7 @@ type CareStart = Extract<ClinicalEvent, { kind: 'care_start' }>;
 const SEEDS = Array.from({ length: 6 }, (_, index) => index + 1);
 const NEXT_DAY = '2026-12-17T06:00';
 /** De la llegada a la hora de partida. */
-const HANDOVER = 240;
+const HANDOVER = 200;
 /** La mayor espera de quien pasa en los datos oficiales. */
 const LONGEST_WAIT = 374;
 
@@ -35,11 +35,12 @@ const simulatedPasses = (turn: Turn): CareStart[] =>
   );
 const exits = (turn: Turn) => events(turn).filter(({ id }) => id.startsWith('SIM-S-'));
 
-/** Un turno sin nadie: llega una sola persona, a las 06:00, y se va antes de las 10:00. */
+/** Un turno sin nadie a las 10:00: llega una sola persona, a las 06:00, y se va antes. */
 function quietTurn(decide: 'persona' | 'simulacion' = 'simulacion') {
   const [first] = officialDay();
   if (!first) throw new Error('La jornada no tiene eventos.');
   const turn = simulatedTurn(decide, { officialEvents: [first] });
+  turn.advanceTo('10:00');
   /** A qué box y a qué hora pasó cada quien. */
   const passed = () =>
     simulatedPasses(turn).map(({ patientId, box, at }) => [
@@ -215,7 +216,7 @@ describe('una jornada completa', () => {
 });
 
 describe('«Tú decides»', () => {
-  test('después de las 10:00 no pasa a nadie, pero sí registra las salidas', () => {
+  test('después de las 09:20 no pasa a nadie, pero sí registra las salidas', () => {
     const turn = simulatedTurn('persona');
     const before = simulatedPasses(turn);
     turn.send(...waiting('GRAVE', '10:00', 1));
@@ -310,7 +311,7 @@ describe('quien pidió box', () => {
       app.controlClock(turn.turnId, { accion: 'avanzar', hasta: time(hour) });
     expect(advance('10:27').en_atencion).toEqual([]);
     expect(advance('10:28').en_atencion).toMatchObject([{ paciente_id: 'P', box: 'BOX-1' }]);
-    expect(store.turns()[0]?.clock).toBe(startOf(turn) + HANDOVER + 28);
+    expect(store.turns()[0]?.clock).toBe(startOf(turn) + 268);
   });
 
   test('sin respuesta espera 120 minutos; una C2 no espera', async () => {

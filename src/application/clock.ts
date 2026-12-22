@@ -50,7 +50,8 @@ export function play(draft: TurnDraft, speed: ClockSpeed): void {
   const from = isRunning(draft.state) ? 'en_marcha' : 'en_pausa';
   draft.updateTurn({ speed });
   anchor(draft);
-  const pace = speed === 'real' ? 'a la hora real' : `a ${speed} min por segundo`;
+  const pace =
+    speed === 'real' ? 'a la hora real' : `a ${String(speed).replace('.', ',')} min por segundo`;
   draft.log({ type: 'reloj', from, to: 'en_marcha', detail: `Reloj ${pace}.` });
 }
 

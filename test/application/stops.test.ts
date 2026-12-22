@@ -11,7 +11,7 @@ vi.mock('../../src/application/limits.ts', async (load) => {
 type Turn = ReturnType<typeof simulatedTurn>;
 
 /** Reproduce hasta que pasen `minutes` del turno, con una pantalla abierta. */
-async function play({ app, turnId, timers }: Turn, minutes: number, speed: 1 | 5 = 5) {
+async function play({ app, turnId, timers }: Turn, minutes: number, speed: 0.5 | 1 | 5 = 5) {
   app.controlClock(turnId, { accion: 'reproducir', velocidad: speed });
   const leave = app.subscribe(turnId, { board() {}, ended() {} });
   await timers.advance((minutes / speed) * 1_000);
@@ -25,12 +25,12 @@ const clockNotes = (turn: Turn) =>
     .map(({ detalle }) => detalle);
 
 describe('«Tú decides» y nadie pasa a nadie', () => {
-  test.each([1, 5] as const)('se detiene a las 11:00, a %i min por segundo', async (speed) => {
+  test.each([0.5, 1, 5] as const)('se detiene a las 10:20, a %d min por segundo', async (speed) => {
     const turn = simulatedTurn('persona');
     expect(turn.board().reloj.aviso).toBeNull();
     await play(turn, 90, speed);
     expect(turn.board().reloj).toMatchObject({
-      hora: time('11:00'),
+      hora: time('10:20'),
       estado: 'en_pausa',
       aviso: 'sin_pasos',
     });
@@ -43,12 +43,12 @@ describe('«Tú decides» y nadie pasa a nadie', () => {
     await play(turn, 90);
     await play(turn, 40);
     expect(turn.board().reloj).toMatchObject({
-      hora: time('11:40'),
+      hora: time('11:00'),
       estado: 'en_marcha',
       aviso: null,
     });
     await turn.timers.advance(60_000);
-    expect(turn.board().reloj).toMatchObject({ hora: time('12:00'), aviso: 'sin_pasos' });
+    expect(turn.board().reloj).toMatchObject({ hora: time('11:20'), aviso: 'sin_pasos' });
   });
 
   test('desde el último paso, también si la reproducción empezó antes', async () => {
@@ -58,7 +58,7 @@ describe('«Tú decides» y nadie pasa a nadie', () => {
     turn.passTo('BOX-3', {}, next);
     await play(turn, 0);
     await turn.timers.advance(60_000);
-    expect(turn.board().reloj.hora).toBe(time('11:30'));
+    expect(turn.board().reloj.hora).toBe(time('10:50'));
   });
 
   test('un paso con la hora ya en marcha también cuenta', async () => {
@@ -69,7 +69,7 @@ describe('«Tú decides» y nadie pasa a nadie', () => {
     const [next = ''] = patients(turn.board());
     turn.passTo('BOX-3', {}, next);
     await turn.timers.advance(60_000);
-    expect(turn.board().reloj.hora).toBe(time('11:40'));
+    expect(turn.board().reloj.hora).toBe(time('11:00'));
   });
 
   test('avanzar a una hora no se detiene, y después lo dice', () => {
@@ -83,7 +83,7 @@ describe('«Tú decides» y nadie pasa a nadie', () => {
     if (!first) throw new Error('La simulación no trajo a nadie.');
     const empty = simulatedTurn('persona', { officialEvents: [first.event] });
     await play(empty, 90);
-    expect(empty.board().reloj).toMatchObject({ hora: time('11:30'), aviso: null });
+    expect(empty.board().reloj).toMatchObject({ hora: time('10:50'), aviso: null });
 
     const full = simulatedTurn('persona', { officialEvents: [first.event] });
     for (let box = 1; box <= 7; box++) {

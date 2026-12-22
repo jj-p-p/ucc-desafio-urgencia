@@ -121,7 +121,7 @@ describe('crear un turno', () => {
       ['inicio: no se indica con la jornada de ejemplo ni en un turno simulado'],
       ['semilla: debe ser un número'],
       ['accion: debe ser reproducir, pausar o avanzar'],
-      ['velocidad: debe ser "real", 1, 5 o 15'],
+      ['velocidad: debe ser "real", 0.5, 1, 5 o 15'],
       ['hasta: el turno termina el 2026-12-17T06:00'],
       ['caido: debe ser verdadero o falso'],
       ['desde: debe ser un número entero desde 0'],

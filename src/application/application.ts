@@ -1,4 +1,4 @@
-import type { BatchReceipt, Board, EventReceipt, LogResponse } from '../contract.ts';
+import type { BatchReceipt, Board, ClockSpeed, EventReceipt, LogResponse } from '../contract.ts';
 import { parser } from '../domain/parse.ts';
 import type { Minute } from '../domain/types.ts';
 import { advanceClock } from './advance.ts';
@@ -38,7 +38,7 @@ import {
   readTime,
 } from './requests.ts';
 import { refuseWithoutRoom } from './room.ts';
-import { HANDOVER_MINUTES, isSimulated } from './simulated-turn.ts';
+import { type Decider, deciderOf, HANDOVER_MINUTES, isSimulated } from './simulated-turn.ts';
 import { endCare, registerArrival, registerTriage, startCare } from './steps.ts';
 import { timeText } from './texts.ts';
 import { openTurnSession, type TurnSession } from './turn-session.ts';
@@ -59,7 +59,8 @@ const SWEEP_MS = 60_000;
 /** Ritmo que se propone al abrir la jornada de ejemplo: las 12 horas pasan en unos 2 minutos. */
 const OFFICIAL_SPEED = 5;
 /** En un turno simulado alguien decide mientras avanza: necesita tiempo para mirar. */
-const SIMULATED_SPEED = 1;
+/** A 1 min por segundo llega gente más rápido de lo que alguien alcanza a pasar. */
+const SIMULATED_SPEED: Readonly<Record<Decider, ClockSpeed>> = { persona: 0.5, simulacion: 1 };
 
 /** Abre los turnos guardados y retoma lo que quedó a medias. */
 export function createApplication(dependencies: ApplicationDependencies): Application {
@@ -194,6 +195,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
         );
       }
       const now = wallClock().toISOString();
+      const decider = deciderOf({ source });
       const isReal = source === 'vacio' || source === 'en_vivo';
       const record: TurnRecord = {
         id: dependencies.newTurnId(),
@@ -202,7 +204,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
         lastUsedAt: now,
         startsAt,
         clock: startsAt,
-        speed: isReal ? 'real' : source === 'oficial' ? OFFICIAL_SPEED : SIMULATED_SPEED,
+        speed: decider ? SIMULATED_SPEED[decider] : isReal ? 'real' : OFFICIAL_SPEED,
         realTime: isReal ? { since: now, clock: startsAt } : null,
         scriptPosition: 0,
         seed: seed ?? dependencies.newSeed(),
