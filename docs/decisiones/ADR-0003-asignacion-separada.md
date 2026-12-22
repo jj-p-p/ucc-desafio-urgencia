@@ -10,7 +10,7 @@ El sistema de camas demora hasta 6 segundos, falla 1 de cada 5 veces y se espera
 
 1. **La cola no depende de la asignación.** Solo `inicio_atencion` saca a alguien de la cola.
 2. **Guardar antes de enviar.** Clave e intento quedan en disco antes de cada solicitud.
-3. **Una clave por espera**: fecha, paciente y `event_id` de la llegada. Se fija al pedir box por primera vez y no cambia entre intentos, rondas ni reinicios.
+3. **Una clave por espera**: fecha, paciente y `event_id` de la llegada. Se fija al pedir box por primera vez y no cambia entre intentos, rondas ni reinicios. Si ese box quedó sin uso y alguien ya lo marcó como revisado, la espera se cierra: camas daría el mismo, así que no se vuelve a pedir y el box se elige a mano.
 4. **«Pendiente de box» es resultado desconocido.** Se resuelve repitiendo con la misma clave.
 5. **Un solo proceso de fondo por turno, por vueltas.** Lo que pide una persona parte enseguida; el proceso de fondo se ocupa de lo que quedó pendiente. Toma a la primera persona pendiente según la cola actual que no haya probado en esta vuelta y hace una ronda. Si falla, espera 15 segundos y sigue con la próxima. La vuelta empieza de nuevo con cada éxito o cuando ya probó con todas. Así se respeta la prioridad y una solicitud que siempre falla no detiene a las demás.
 6. **La atención manda.** Si empieza con la solicitud abierta, no se envía nada más: repetir podría crear un box nuevo. Pasados 10 segundos del último envío se consulta `GET /estado`. Si quedó reservado un box distinto del usado, se avisa. Si la consulta falla, se repite en el mismo proceso de fondo, al final de cada vuelta, hasta tener respuesta.

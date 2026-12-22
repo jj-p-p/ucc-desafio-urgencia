@@ -37,6 +37,8 @@ Lo que el enunciado deja abierto, qué se decidió y con qué evidencia. «Datos
 | ¿Se pierde un turno en vivo sin pantallas? | A los 120 minutos si está vacío; a las 24 horas si queda alguien en la cola, en triage o en atención | Una red que falla dos horas no puede borrar la cola | Si los 100 cupos están ocupados vale el plazo corto: un turno real sin conexión por más de 2 horas puede eliminarse para dar lugar a otro |
 | ¿Qué pasa al reproducir la jornada de ejemplo después de su último evento? | El reloj se detiene ahí, a las 18:37. Una persona puede hacerlo seguir | Desde esa hora los datos no traen a nadie más: solo crecerían las esperas de quienes quedaron | |
 | ¿Qué pasa cuando un turno se llena (2.000 eventos)? | Primero deja de aceptar llegadas; el triage, el paso y la salida de quienes ya están siempre caben | Dejar a alguien a medio camino es peor que abrir otro turno para quienes llegan | Las llegadas siguientes se registran en un turno nuevo, y por un rato hay dos colas que mirar a la vez. Un lote se detiene en la primera llegada que no cabe: lo que sigue se reenvía sin esa línea |
+| Se anuló el paso a un box porque era otra persona | El box queda marcado: falta registrar quién entró. Termina cuando alguien figura ahí a esa hora o después, o cuando una persona aclara que no entró nadie | Alguien pasó y no figura: sin la marca, la única pista era la memoria de quien se equivocó | Si otra persona entra a ese box entre el error y la anulación, la marca no aparece |
+| ¿Y si alguien empeora mientras espera? | Una persona lo registra y queda en «Por aclarar», primero si sería C1 o C2. No cambia su lugar en la cola | Las reglas admiten un triage por visita | El tablero ordena por categoría y espera; no detecta por sí solo que alguien empeoró |
 | ¿Qué eventos adelantan el reloj? | Solo los aceptados | El reloj no retrocede: un repetido o un error no pueden moverlo | Un evento rechazado con hora futura espera, visible, a que llegue lo que falta |
 | ¿Una alerta de saturación por hora, aunque un evento atrasado cambie la hora calculada? | Sí. Si ya hubo un aviso en los últimos 60 minutos del turno, la hora nueva se registra sin avisar | El máximo es sobre los avisos que recibe una persona | La bitácora puede tener dos horas cercanas |
 | ¿Quién pide el box? | Una persona, para cualquiera de la cola | En los datos casi nunca se atiende al primero: hay criterios que el sistema no conoce | No hay asignación automática |
@@ -76,4 +78,6 @@ Las probabilidades son un cálculo con estos supuestos, no una medición.
 5. Si cambia la gravedad durante la espera, ¿habrá un segundo triage? Hoy se rechaza y, si es más urgente, la persona queda además en «Por aclarar».
 6. ¿Debe avisarse la saturación aunque no lleguen eventos?
 7. ¿Quién libera un box reservado que no se usó y en qué sistema?
-8. ¿Los colores de C1 a C5 que se usan en el servicio son rojo, naranja, amarillo, verde y azul?
+8. ¿Quien empeora mientras espera debe subir en la cola de inmediato, o basta con el aviso?
+9. ¿Bajar una categoría por corrección exige que lo confirme una segunda persona?
+10. ¿Los colores de C1 a C5 que se usan en el servicio son rojo, naranja, amarillo, verde y azul?
