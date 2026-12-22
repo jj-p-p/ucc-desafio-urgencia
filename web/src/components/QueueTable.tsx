@@ -137,10 +137,7 @@ function GroupTitle({ category, rows }: GroupProps) {
   return (
     <tr className="group">
       <th scope="colgroup" colSpan={4}>
-        <b>
-          <span className="long">{T.ET1_AS} </span>
-          {T.ET1(category, rows.length)}
-        </b>
+        <b>{T.ET1(category, rows.length)}</b>
         {raised > 0 && <span>{T.ET2(category + 1, raised)}</span>}
       </th>
     </tr>

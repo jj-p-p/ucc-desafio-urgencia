@@ -135,9 +135,8 @@ export const TE13_PENDING = (count: number) =>
 
 export const TX1 =
   'Primero la categoría, después la espera. De C3 a C5, quien espera más del doble de su objetivo sube una categoría, una sola vez.';
-export const ET1_AS = 'Se atienden como';
 export const ET1 = (category: number, count: number) =>
-  `C${category}: ${many(count, '1 persona', '{n} personas')}`;
+  `Se atienden como C${category}: ${many(count, '1 persona', '{n} personas')}`;
 export const ET2 = (category: number, count: number) =>
   many(count, `1 sube desde C${category}`, `{n} suben desde C${category}`);
 export const NEXT = 'Sigue';
