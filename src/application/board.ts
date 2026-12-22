@@ -152,15 +152,16 @@ function clockView(state: TurnState, script: readonly ClinicalEvent[]): ClockVie
   };
 }
 
-function bedSystemView({ bedSystem }: TurnState): BedSystemView {
+function bedSystemView({ bedSystem, outages, lastBoxAt }: TurnState): BedSystemView {
   const { failures, lastSuccessAt } = bedSystem;
   const isDown = failures >= BACKGROUND.downAfterFailures;
+  const changedAt = outages.at(-1)?.to ?? outages.at(-1)?.from ?? null;
   return {
     estado: isDown ? 'caido' : failures > 0 ? 'con_fallas' : 'disponible',
     fallas_seguidas: failures,
     ultimo_exito_en: lastSuccessAt,
-    ultimo_box_a_las: null,
-    desde: null,
+    ultimo_box_a_las: lastBoxAt === null ? null : parser.formatTime(lastBoxAt),
+    desde: changedAt === null ? null : parser.formatTime(changedAt),
   };
 }
 

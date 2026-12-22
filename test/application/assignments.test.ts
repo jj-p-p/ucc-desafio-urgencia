@@ -382,7 +382,12 @@ describe('sistema de camas con fallas', () => {
     });
     expect(alerts(board(), 'sistema_camas_caido')).toEqual([]);
     await timers.advance(PROBE_PAUSE + FAILED_ROUND);
-    expect(board().sistema_camas).toMatchObject({ estado: 'caido', fallas_seguidas: 15 });
+    expect(board().sistema_camas).toMatchObject({
+      estado: 'caido',
+      fallas_seguidas: 15,
+      ultimo_box_a_las: null,
+      desde: time('07:00'),
+    });
     expect(alerts(board(), 'sistema_camas_caido')).toMatchObject([
       { nivel: 1, vigente: true, mensaje: expect.stringContaining('15 fallas seguidas') },
     ]);
@@ -1100,6 +1105,42 @@ describe('reinicio', () => {
     const { sistema_camas } = before.board();
     expect(sistema_camas).toMatchObject({ estado: 'disponible', fallas_seguidas: 0 });
     expect(before.restart().app.board(before.turnId).sistema_camas.fallas_seguidas).toBe(0);
+  });
+
+  test('dice a qué hora del turno confirmó el último box, y cuándo cayó o volvió', async () => {
+    const turn = pausedTurn();
+    const { send, request, beds, timers, advanceTo, passTo, undo } = turn;
+    const bedSystem = () => turn.board().sistema_camas;
+    const both = () => {
+      expect(turn.restart().app.board(turn.turnId).sistema_camas).toMatchObject({
+        ultimo_box_a_las: bedSystem().ultimo_box_a_las,
+        desde: bedSystem().desde,
+      });
+      return [bedSystem().ultimo_box_a_las, bedSystem().desde];
+    };
+    send(...waiting('P', '07:00'), ...waiting('Q', '07:00'));
+    advanceTo('08:00');
+    request('P');
+    await timers.advance(0);
+    expect(both()).toEqual([time('08:00'), null]);
+
+    advanceTo('08:30');
+    beds.reply = () => 503;
+    request('Q');
+    await timers.advance(4 * (PROBE_PAUSE + FAILED_ROUND) + FAILED_ROUND);
+    expect(both()).toEqual([time('08:00'), time('08:30')]);
+
+    advanceTo('08:45');
+    beds.reply = () => 'ok';
+    await timers.advance(PROBE_PAUSE);
+    expect(both()).toEqual([time('08:45'), time('08:45')]);
+
+    // Al anular el paso vuelve a tener su box, pero nadie lo confirmó de nuevo.
+    passTo('BOX-7');
+    advanceTo('09:00');
+    undo(turn.app.patient(turn.turnId, 'P').evento_anulable);
+    expect(assignmentOf(turn.board())?.estado).toBe('asignado');
+    expect(both()).toEqual([time('08:45'), time('08:45')]);
   });
 
   test('conserva la cuenta de fallas seguidas, de cualquier tipo, desde el último éxito', async () => {

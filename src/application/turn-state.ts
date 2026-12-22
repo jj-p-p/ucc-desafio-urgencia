@@ -32,6 +32,8 @@ export interface TurnState {
   readonly playedAt: Minute | null;
   /** Por persona, la hora del turno en que se supo de su último box asignado. */
   readonly assignedAt: ReadonlyMap<string, Minute>;
+  /** Hora del turno en que el sistema de camas confirmó su último box. */
+  readonly lastBoxAt: Minute | null;
   /** Veces que el sistema de camas dejó de responder, en horas del turno. Null si sigue así. */
   readonly outages: ReadonlyArray<{ readonly from: Minute; readonly to: Minute | null }>;
   readonly assignments: ReadonlyMap<string, AssignmentRecord>;
@@ -104,16 +106,22 @@ export function isRunning({ turn, playback }: TurnState): boolean {
   return playback !== null || turn.realTime !== null;
 }
 
+const AWAITING_ANSWER: ReadonlySet<string> = new Set(['solicitando', 'pendiente_de_box']);
+
 /** Lo que se deduce de la bitácora: así vale lo mismo antes y después de un reinicio. */
 export function withEntry(state: TurnState, entry: LogRecord): TurnState {
-  const { type, patientId, to, turnClock } = entry;
+  const { type, patientId, from, to, turnClock } = entry;
   const notices = isNotice(entry) ? [...state.notices, entry] : state.notices;
-  const assignedAt =
-    type === 'asignacion' && patientId !== null && to === 'asignado'
-      ? new Map(state.assignedAt).set(patientId, turnClock)
-      : state.assignedAt;
+  const isAssigned = type === 'asignacion' && patientId !== null && to === 'asignado';
+  const assignedAt = isAssigned
+    ? new Map(state.assignedAt).set(patientId, turnClock)
+    : state.assignedAt;
+  // Al anular un paso, la solicitud vuelve a tener su box sin que el sistema lo confirme otra vez.
+  const isConfirmed = isAssigned && from !== null && AWAITING_ANSWER.has(from);
+  const lastBoxAt = isConfirmed ? turnClock : state.lastBoxAt;
   const playedAt = type === 'reloj' && to === 'en_marcha' ? turnClock : state.playedAt;
-  return { ...state, notices, assignedAt, playedAt, outages: outagesWith(state.outages, entry) };
+  const outages = outagesWith(state.outages, entry);
+  return { ...state, notices, assignedAt, lastBoxAt, playedAt, outages };
 }
 
 function outagesWith(
@@ -135,6 +143,7 @@ export function newTurnState(turn: TurnRecord): TurnState {
     notices: [],
     playedAt: null,
     assignedAt: new Map(),
+    lastBoxAt: null,
     outages: [],
     assignments: new Map(),
     attempts: new Map(),
