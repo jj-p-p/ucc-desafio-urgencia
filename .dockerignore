@@ -1,0 +1,9 @@
+# Solo entra lo que la imagen usa: así un archivo nuevo, un .env o los datos quedan fuera.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!vite.config.ts
+!src
+!web
+!test/fixtures/eventos.jsonl
