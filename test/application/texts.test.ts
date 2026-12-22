@@ -64,7 +64,7 @@ test('lo que no se puede hacer se explica a quien lo pidió', async () => {
   turn.send(...waiting('P', '07:00'), arrival('L', '07:00', 'Q'));
   app.requestBox(turnId, 'P');
   await turn.timers.advance(0);
-  for (let count = 0; count < 4; count++) app.subscribe(turnId, { ...watch });
+  for (let count = 0; count < 10; count++) app.subscribe(turnId, { ...watch });
   expect([
     messageOf(() => app.board('otro')),
     messageOf(() => app.patient(turnId, 'X')),
@@ -81,7 +81,7 @@ test('lo que no se puede hacer se explica a quien lo pidió', async () => {
     'Q no está en la cola: solo se pide box para quien ya tiene triage y espera atención.',
     'No existe esa solicitud de box.',
     'Esa solicitud no tiene un box por liberar.',
-    'Este turno ya tiene 4 pantallas conectadas.',
+    'Este turno ya tiene 10 pantallas conectadas.',
     'El reloj ya marca 2026-12-16T07:00 y no retrocede.',
   ]);
   turn.advanceTo('2026-12-17T06:00');

@@ -122,13 +122,12 @@ describe('topes del turno', () => {
   test('6.000 recepciones y ninguna más, contando las repetidas', async () => {
     const turn = emptyTurn();
     const line = JSON.stringify(arrival('L', '07:00'));
-    const text = Array(LIMITS.maxReceiptsPerTurn + 1)
-      .fill(line)
-      .join('\n');
+    turn.send(arrival('L', '07:00'));
+    const text = Array(LIMITS.maxReceiptsPerTurn).fill(line).join('\n');
     expect(await sendBatch(turn, text)).toMatchObject({
-      aceptados: 1,
+      aceptados: 0,
       duplicados: LIMITS.maxReceiptsPerTurn - 1,
-      sin_procesar: { desde_linea: LIMITS.maxReceiptsPerTurn + 1, cantidad: 1 },
+      sin_procesar: { desde_linea: LIMITS.maxReceiptsPerTurn, cantidad: 1 },
     });
     expect(errorCode(() => turn.send(arrival('L', '07:00')))).toBe('limite_del_turno');
   }, 30_000);
@@ -157,6 +156,16 @@ describe('topes del turno', () => {
     const distinct = new Set(officialEvents().map(({ event_id }) => event_id)).size;
     expect(receipt.rechazados).toBe(LIMITS.maxEventsPerTurn - distinct);
   }, 30_000);
+});
+
+test('un lote con demasiadas líneas se rechaza entero, aunque ninguna sea válida', async () => {
+  const { app, turnId, board } = emptyTurn();
+  const version = board().version;
+  const lines = Array.from({ length: LIMITS.maxBatchLines + 1 }, () => '1');
+  await expect(app.receiveBatch(turnId, lines.join('\n'))).rejects.toMatchObject({
+    code: 'cuerpo_demasiado_grande',
+  });
+  expect(board().version).toBe(version);
 });
 
 describe('un lote que no termina', () => {

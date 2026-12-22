@@ -16,7 +16,7 @@ export const LIMITS = {
   maxEventsPerTurn: 2_000,
   /** Cuenta todas las recepciones, incluidas las duplicadas. */
   maxReceiptsPerTurn: 6_000,
-  maxStreamsPerTurn: 4,
+  maxStreamsPerTurn: 10,
   maxConcurrentRoundsPerTurn: 8,
   /** Sin pantallas durante este tiempo, el reloj se pausa solo. No rige a ritmo `real`. */
   playbackIdleMinutes: 5,
@@ -28,6 +28,8 @@ export const LIMITS = {
   // Solicitudes HTTP
   maxBodyBytes: 16_384,
   maxBatchBytes: 524_288,
+  /** Las inválidas también cuestan: en 524 KB caben 262.144 líneas de un byte. */
+  maxBatchLines: 6_000,
   /** Un grupo del lote termina al llegar a cualquiera de los dos; luego se cede el control. */
   batchGroupLines: 50,
   batchGroupMs: 50,

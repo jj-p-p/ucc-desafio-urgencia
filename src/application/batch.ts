@@ -2,6 +2,7 @@ import type { BatchReceipt } from '../contract.ts';
 import { parser } from '../domain/parse.ts';
 import type { ClinicalEvent, Parsed } from '../domain/types.ts';
 import type { TurnDraft } from './draft.ts';
+import { ApplicationError } from './errors.ts';
 import { hasRoomFor, receiveEvent } from './intake.ts';
 import { LIMITS } from './limits.ts';
 import { FULL_TURN_TEXT } from './texts.ts';
@@ -33,6 +34,12 @@ export async function receiveLines(
   { now, yieldControl }: BatchOptions,
 ): Promise<BatchReceipt> {
   const lines = splitLines(text);
+  if (lines.length > LIMITS.maxBatchLines) {
+    throw new ApplicationError(
+      'cuerpo_demasiado_grande',
+      `El lote admite hasta ${LIMITS.maxBatchLines} líneas y trae ${lines.length}.`,
+    );
+  }
   const batch: BatchReceipt = {
     recibidos: lines.length,
     aceptados: 0,
