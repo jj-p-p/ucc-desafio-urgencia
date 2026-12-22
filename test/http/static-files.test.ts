@@ -22,16 +22,18 @@ function buildWeb(): string {
 }
 
 const LONG = 'public, max-age=31536000, immutable';
+// Sin permiso para que un intermediario agregue nada.
+const PAGE = 'no-cache, no-transform';
 
 test.each([
-  ['/', 'text/html; charset=utf-8', 'no-cache'],
-  ['/index.html', 'text/html; charset=utf-8', 'no-cache'],
-  ['/?turno=1', 'text/html; charset=utf-8', 'no-cache'],
-  ['/favicon.svg', 'image/svg+xml', 'no-cache'],
-  ['/datos.bin', 'application/octet-stream', 'no-cache'],
+  ['/', 'text/html; charset=utf-8', PAGE],
+  ['/index.html', 'text/html; charset=utf-8', PAGE],
+  ['/?turno=1', 'text/html; charset=utf-8', PAGE],
+  ['/favicon.svg', 'image/svg+xml', PAGE],
+  ['/datos.bin', 'application/octet-stream', PAGE],
   ['/assets/index-BYf_-ps6.js', 'text/javascript; charset=utf-8', LONG],
   ['/assets/index-D_unJoKN.css', 'text/css; charset=utf-8', LONG],
-  ['/assets/logo.svg', 'image/svg+xml', 'no-cache'],
+  ['/assets/logo.svg', 'image/svg+xml', PAGE],
   ['/assets/letra-Ab12_-9z.woff2', 'font/woff2', LONG],
 ])('entrega %s con su tipo y su caché', async (path, contentType, cacheControl) => {
   const { url } = await runHttp({ files: loadStaticFiles(buildWeb()) });
@@ -92,7 +94,7 @@ test.each(['/cola', '/boxes', '/historial/avisos'])('%s entrega la página', asy
   expect(reply.status).toBe(200);
   expect(reply.headers).toMatchObject({
     'content-type': 'text/html; charset=utf-8',
-    'cache-control': 'no-cache',
+    'cache-control': PAGE,
   });
 });
 

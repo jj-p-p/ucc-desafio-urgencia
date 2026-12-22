@@ -23,7 +23,7 @@ Los topes están en `src/application/limits.ts`:
 | Lote de eventos | Grupos de 50 líneas o 50 ms; entre grupos se atiende a los demás |
 | Rondas al sistema de camas a la vez | 8 por turno, 16 si quien lo pide es C1; 100 en total |
 | Turnos nuevos por origen | 60 por hora |
-| Solicitudes por origen | 600 por minuto |
+| Solicitudes por origen | 600 por minuto, sin contar la página y sus archivos |
 | Cuerpo | 16 KiB; lote de 512 KiB y 6.000 líneas |
 | Reloj sin pantallas conectadas | Se pausa a los 5 minutos, salvo a ritmo `real` |
 

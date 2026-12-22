@@ -37,7 +37,17 @@ test('admite 600 solicitudes por minuto de un origen y dice cuánto esperar', as
   expect((await request()).status).toBe(429);
 });
 
-test('el tope vale también para la web y las direcciones que no existen', async () => {
+test('con el tope gastado, la página igual abre y puede explicarlo', async () => {
+  const page = { contentType: 'text/html', cacheControl: 'no-cache', content: Buffer.from('hola') };
+  const files = new Map([['/index.html', { ...page, compressed: page.content }]]);
+  const { url } = await runHttp({ files });
+  expect(await repeat(650, () => get(url, '/cola'))).toEqual([200]);
+  expect(await repeat(600, () => get(url, '/api/salud'))).toEqual([200]);
+  expect((await get(url, '/api/salud')).status).toBe(429);
+  expect((await get(url, '/cola')).status).toBe(200);
+});
+
+test('el tope vale también para las direcciones que no existen', async () => {
   const { url } = await runHttp();
   expect(await repeat(600, () => get(url, '/nada'))).toEqual([404]);
   expect((await get(url, '/nada')).status).toBe(429);

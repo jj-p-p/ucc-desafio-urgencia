@@ -35,7 +35,10 @@ export function loadStaticFiles(directory: string): ReadonlyMap<string, StaticFi
     const content = readFileSync(path);
     files.set(url, {
       contentType: CONTENT_TYPES[extname(path)] ?? 'application/octet-stream',
-      cacheControl: FINGERPRINTED.test(url) ? 'public, max-age=31536000, immutable' : 'no-cache',
+      // `no-transform`: un intermediario no puede agregar nada a la página.
+      cacheControl: FINGERPRINTED.test(url)
+        ? 'public, max-age=31536000, immutable'
+        : 'no-cache, no-transform',
       content,
       compressed: gzipSync(content, { level: 9 }),
     });

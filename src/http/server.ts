@@ -73,17 +73,22 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
 
-    const origin = originOf(request, options.trustProxy);
-    rejectOverLimit(requests, origin, response, () => TOO_MANY_TEXT);
-    requests.count(origin);
-
     const { segments, query } = splitUrl(request.url ?? '');
     const matches = routes.flatMap((route) => {
       const values = matchPath(route.path, segments);
       return values ? [{ route, values }] : [];
     });
+    const file =
+      matches.length === 0 ? (files.get(`/${segments.join('/')}`) ?? pageFor(segments)) : undefined;
+
+    // La página ya está en memoria y no se cuenta: así puede abrir y explicar que hay que esperar.
+    const origin = originOf(request, options.trustProxy);
+    if (!file) {
+      rejectOverLimit(requests, origin, response, () => TOO_MANY_TEXT);
+      requests.count(origin);
+    }
+
     if (matches.length === 0) {
-      const file = files.get(`/${segments.join('/')}`) ?? pageFor(segments);
       if (!file) throw new ApplicationError('no_encontrado', 'Esa dirección no existe.');
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         throw methodNotAllowed(response, ['GET', 'HEAD']);
