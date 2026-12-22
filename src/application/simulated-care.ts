@@ -23,6 +23,8 @@ const TRANSFER_MINUTES = 3;
 /** Cuánto espera una respuesta del sistema de camas antes de ir a cualquier box. */
 const REQUEST_PATIENCE = 120;
 const REVIEW_PATIENCE = 10;
+/** Boxes vacíos que deja al entregar el turno. */
+const BOXES_LEFT = 2;
 /** Alguien lo deshizo a propósito: por este rato no se repite. */
 const UNDONE_MINUTES = 10;
 
@@ -43,6 +45,9 @@ export function nextSimulatedStep(
 function isDeciding({ turn }: TurnState): boolean {
   return deciderOf(turn) === 'simulacion' || turn.clock <= turn.startsAt + HANDOVER_MINUTES;
 }
+
+/** Con «Tú decides» se recibe con lugar: con los ocho en uso no habría nada que hacer al empezar. */
+const isLeavingRoom = ({ turn }: TurnState): boolean => deciderOf(turn) === 'persona';
 
 function nextExit(state: TurnState, skipped: ReadonlySet<string>): ClinicalEvent | null {
   const { clock, seed } = state.turn;
@@ -73,6 +78,8 @@ function nextPass(state: TurnState, skipped: ReadonlySet<string>): ClinicalEvent
   const queue = engine.queueAt(state.projection, clock);
   if (queue.length === 0) return null;
   const ready = readyBoxes(state);
+  if (isLeavingRoom(state) && ready.length <= BOXES_LEFT && queue[0]?.triageCategory !== 1)
+    return null;
   const reservations = reservationsIn(state, queue);
   const candidates = queue.filter(
     ({ patientId }) => !skipped.has(patientId) && !wasJustPassed(state, patientId),
