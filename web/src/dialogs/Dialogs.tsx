@@ -1,6 +1,5 @@
 import type { DialogRequest } from '../turn.ts';
 import { AnotherPersonDialog } from './AnotherPersonDialog.tsx';
-import { CallDialog, CodeDialog } from './CallDialogs.tsx';
 import { CorrectDialog } from './CorrectDialog.tsx';
 import { AnnulDialog, DischargeDialog } from './DischargeDialogs.tsx';
 import { FactDialog } from './FactDialog.tsx';
@@ -39,12 +38,6 @@ export function AnyDialog({ request, onLeave }: DialogsProps) {
       return <AnotherPersonDialog patient={request.paciente} />;
     case 'hecho':
       return <FactDialog draft={request.draft} />;
-    case 'codigo':
-      return <CodeDialog patient={request.paciente} />;
-    case 'llamado':
-      return (
-        <CallDialog patient={request.paciente} visit={request.visita} call={request.llamado} />
-      );
     case 'turno':
       return <TurnDialog />;
     case 'nuevo_turno':

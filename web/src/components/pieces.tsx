@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import type { CategoryNumber } from '../../../src/contract.ts';
-import { durationLabel, shortDurationLabel } from '../lib/format.ts';
 import { type Emphasis, UI4 } from '../lib/texts.ts';
 import { useTurn } from '../turn.ts';
 import { Button } from './Button.tsx';
@@ -12,19 +11,6 @@ export function CategoryBadge({ category, small }: { category: CategoryNumber; s
     <span className={small ? 'badge small' : 'badge'} data-category={category}>
       <span className="visually-hidden">Triage </span>C{category}
     </span>
-  );
-}
-
-/** «8 h 47 min», and «8 h 47» where the row is narrow. */
-export function Duration({ minutes }: { minutes: number }) {
-  const long = durationLabel(minutes);
-  const short = shortDurationLabel(minutes);
-  if (long === short) return long;
-  return (
-    <>
-      <span className="long">{long}</span>
-      <span className="short">{short}</span>
-    </>
   );
 }
 

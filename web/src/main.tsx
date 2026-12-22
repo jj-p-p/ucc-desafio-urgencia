@@ -1,21 +1,9 @@
-import { lazy, StrictMode, Suspense } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { createApi, openStream } from './lib/api.ts';
-import {
-  applyPreferences,
-  readTheme,
-  safeStorage,
-  turnFromHash,
-  turnMemory,
-} from './lib/preferences.ts';
+import { safeStorage, turnFromHash, turnMemory } from './lib/preferences.ts';
 import { createSession } from './lib/session.ts';
-import { callsCodeFrom, placeFrom } from './lib/view.ts';
-
-const WaitingRoom = lazy(async () => ({
-  default: (await import('./views/WaitingRoom.tsx')).WaitingRoom,
-}));
-
 import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
@@ -45,19 +33,6 @@ function work() {
   return <App api={api} session={session} storage={storage} tab={tab} />;
 }
 
-/** The waiting room never opens a turn: this page may be on a wall anybody can touch. */
-function waitingRoom() {
-  applyPreferences(document.documentElement, readTheme(storage));
-  document.documentElement.dataset.view = 'espera';
-  document.title = 'Sala de espera · Urgencia';
-  return <WaitingRoom api={api} code={callsCodeFrom(location.hash)} />;
-}
-
 const root = document.getElementById('root');
 if (!root) throw new Error('Falta el elemento #root');
-const page = placeFrom(location.search).view === 'espera' ? waitingRoom() : work();
-createRoot(root).render(
-  <StrictMode>
-    <Suspense>{page}</Suspense>
-  </StrictMode>,
-);
+createRoot(root).render(<StrictMode>{work()}</StrictMode>);

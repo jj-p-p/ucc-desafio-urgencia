@@ -6,7 +6,7 @@ import { Sentence } from '../components/pieces.tsx';
 import { clockTime } from '../lib/format.ts';
 import * as T from '../lib/texts-views.ts';
 import { useOrder, useTurn } from '../turn.ts';
-import { Cancel, Close, Failure, hourOf, usePerson } from './shared.tsx';
+import { Cancel, Close, Failure, usePerson } from './shared.tsx';
 
 /** With `at`, the exit is the one before a visit that is already known. */
 export function DischargeDialog({ patient, at }: { patient: string; at?: LocalDateTime }) {
@@ -42,8 +42,9 @@ export function DischargeDialog({ patient, at }: { patient: string; at?: LocalDa
     if (!result.ok) return setFailure(result.message);
     const { episodio, evento_anulable, cambio } = result.value;
     // Closing the first visit lets the next one in: the answer is about the last one.
-    const hour = at ? clockTime(at) : hourOf(episodio?.hora_cierre) || clockTime(board.reloj.hora);
-    if (!cambio) tell({ text: T.RC6(patient, hour) });
+    const left = at ?? episodio?.hora_cierre ?? board.reloj.hora;
+    const hour = clockTime(left);
+    if (!cambio) tell({ text: T.RC6(patient, left) });
     else {
       tell({
         text: T.RC4(patient, tipo, hour),

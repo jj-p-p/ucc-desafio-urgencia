@@ -37,9 +37,7 @@ describe('respuesta a un evento', () => {
   const answer = (part: Parameters<typeof receipt>[0]) => receiptText(receipt(part), event, recent);
 
   test('aceptado: qué, de quién y a qué hora, sin nombrar códigos', () => {
-    expect(answer({})).toBe(
-      'Se registró el triage C2 de PAC-300, a las 10:00. Abre PAC-300 para ver dónde está ahora.',
-    );
+    expect(answer({})).toBe('Se registró el triage C2 de PAC-300, a las 10:00.');
   });
 
   test('dice qué otros hechos cambiaron con él', () => {

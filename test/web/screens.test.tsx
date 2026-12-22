@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Board } from '../../src/contract.ts';
+import type { Board, CareRow } from '../../src/contract.ts';
 import { App } from '../../web/src/App.tsx';
 import { Header, Tabs } from '../../web/src/components/Header.tsx';
 import { MoveDialog } from '../../web/src/dialogs/MoveDialog.tsx';
@@ -54,7 +54,6 @@ const BUSY: Partial<Board> = {
   boxes: boxes({
     'BOX-1': { en_atencion: ['PAC-203'] },
     'BOX-3': { asignado_a: ['PAC-1'] },
-    'BOX-6': { sin_uso: [{ paciente_id: 'PAC-90', clave: 'k' }] },
   }),
 };
 
@@ -423,13 +422,14 @@ describe('panel of a person', () => {
     expect(shown.indexOf('Visita 2')).toBeLessThan(shown.indexOf('Visita 1'));
   });
 
-  test('only a box left unused can be marked as reviewed', () => {
+  test('somebody in a box for long can be confirmed there; anybody else, not', () => {
     const [visit] = patient().episodios;
-    const episodios = [{ ...visit, etapa: 'en_atencion', box: 'BOX-2' }];
-    const of = (estado: 'box_sin_uso' | 'cerrada') =>
-      names(panel({ episodios, asignaciones: [assignment({ estado, box: 'BOX-4' })] }));
-    expect(of('box_sin_uso')).toContain('Marcar BOX-4 como revisado');
-    expect(of('cerrada')).not.toContain('Marcar BOX-4 como revisado');
+    const episodios = [{ ...visit, etapa: 'en_atencion', box: 'BOX-2' } as const];
+    const of = (salida: CareRow['salida']) =>
+      names(panel({ episodios }, { en_atencion: [careRow({ paciente_id: 'PAC-204', salida })] }));
+    expect(of('por_confirmar')).toContain('Sigue aquí');
+    expect(of('atrasada')).toContain('Sigue aquí');
+    expect(of('en_plazo')).not.toContain('Sigue aquí');
   });
 
   test('the history marks what a correction left without effect', () => {

@@ -4,7 +4,7 @@ import { useTurn } from '../turn.ts';
 
 /** The same action does the same from the row, the card, the box and the panel. */
 export function useRowAction() {
-  const { open, requestBox, callPerson, moveNow } = useTurn();
+  const { open, requestBox, moveNow } = useTurn();
   return (row: QueueRow, { tipo, box }: Pick<Step, 'tipo' | 'box'>) => {
     const { paciente_id } = row;
     switch (tipo) {
@@ -15,8 +15,6 @@ export function useRowAction() {
       case 'pedir':
       case 'reintentar':
         return requestBox(paciente_id);
-      case 'llamar':
-        return callPerson(paciente_id);
       case 'buscando':
         return undefined;
       case 'con_hora': {

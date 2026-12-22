@@ -88,8 +88,7 @@ export function marksOf(row: QueueRow, context: RowContext): Mark[] {
  * `mover` sends the person to the box at once; `pasar` opens the dialog, because there is
  * something to decide. `buscando` does nothing: the bed system is answering.
  */
-export type RowAction =
-  'mover' | 'pasar' | 'pedir' | 'reintentar' | 'llamar' | 'con_hora' | 'buscando';
+export type RowAction = 'mover' | 'pasar' | 'pedir' | 'reintentar' | 'con_hora' | 'buscando';
 
 export interface Step {
   tipo: RowAction;
@@ -97,9 +96,6 @@ export interface Step {
   short?: string;
   box: string | null;
 }
-
-/** Whether this turn can call people to the waiting room. */
-export const hasCalls = ({ turno }: Pick<Board, 'turno'>) => turno.codigo_llamados !== '';
 
 const choose: Step = { tipo: 'pasar', text: T.BF.choose, box: null };
 
@@ -136,8 +132,6 @@ export interface Done {
   tipo: 'paso' | 'salida';
   paciente: string;
   box: string;
-  /** «20:45», for whoever left without anybody here saying so. */
-  hour: string | null;
   /** What to annul, or null if another system had already reported it. */
   event: string | null;
   /** As they were in the queue, and their place within their group. */

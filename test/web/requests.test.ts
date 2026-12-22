@@ -27,14 +27,7 @@ test.each<[string, Partial<AssignmentView>, EpisodeView, boolean, string]>([
     { estado: 'cerrada', box: 'BOX-4' },
     moved,
     false,
-    'Solicitud de PAC-204 cerrada: pasó a BOX-2. BOX-4 se marcó como revisado.',
-  ],
-  [
-    'left unused',
-    { estado: 'box_sin_uso', box: 'BOX-4' },
-    moved,
-    false,
-    'BOX-4 sigue a nombre de PAC-204 en camas, pero PAC-204 pasó a BOX-2.',
+    'PAC-204 pasó a BOX-2.',
   ],
   ['in an ended turn', {}, visit, true, 'PAC-204 quedó sin box.'],
 ])('%s', (_, part, episode, ended, expected) => {
@@ -60,13 +53,13 @@ test('a request belongs to the last visit that had started by then', () => {
 });
 
 test('while the notice of the service stands, its words are shown', () => {
-  const request = assignment({ estado: 'box_sin_uso', box: 'BOX-4' });
-  const notice = alert({ tipo: 'box_sin_uso', mensaje: 'BOX-4 sigue a nombre de PAC-204.' });
+  const request = assignment({ estado: 'requiere_revision' });
+  const notice = alert({ tipo: 'requiere_revision', mensaje: 'Camas rechazó a PAC-204.' });
   expect(noticeText(board({ alertas: [notice] }), request)).toBe(notice.mensaje);
   for (const other of [
     { ...notice, vigente: false },
     { ...notice, paciente_id: 'PAC-1' },
-    { ...notice, mensaje: 'BOX-7 sigue a nombre de PAC-204.' },
+    { ...notice, tipo: 'pendiente_de_box' as const },
   ]) {
     expect(noticeText(board({ alertas: [other] }), request)).toBeNull();
   }

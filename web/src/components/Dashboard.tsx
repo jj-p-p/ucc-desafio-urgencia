@@ -23,7 +23,7 @@ import { isEnded, runsAlone } from '../lib/health.ts';
 import { heldChanges } from '../lib/held.ts';
 import { pendingOf, turnNoticesOf, waitingCount } from '../lib/pending.ts';
 import { dismissals, type KeyValueStorage, type Theme } from '../lib/preferences.ts';
-import { boxOf, clashOf, type Done, UNDO_MS, withDone } from '../lib/queue.ts';
+import { boxOf, type Done, UNDO_MS, withDone } from '../lib/queue.ts';
 import type { ReadyState, Session } from '../lib/session.ts';
 import { RECONNECTED } from '../lib/strip.ts';
 import * as T from '../lib/texts.ts';
@@ -239,7 +239,7 @@ export function Dashboard(props: DashboardProps) {
         const at = Date.now();
         setDone((all) => [
           ...all,
-          { tipo: 'paso', paciente: patient, box: where, hour: null, event, row, place, at },
+          { tipo: 'paso', paciente: patient, box: where, event, row, place, at },
         ]);
         // Only this person leaves the list: nobody else moves because of a click.
         show((shown) => without(shown, patient));
@@ -255,13 +255,32 @@ export function Dashboard(props: DashboardProps) {
     (care: CareRow, tipo: DischargeType) => {
       const { paciente_id: patient, visita, box } = care;
       void oneClick(patient, T.EXIT, async () => {
-        const { evento_anulable: event } = await api.discharge(turnId, patient, { visita, tipo });
+        const answer = await api.discharge(turnId, patient, { visita, tipo });
+        if (!answer.cambio) {
+          tell({ text: T.RC6(patient, answer.episodio?.hora_cierre ?? board.reloj.hora) });
+          await sync();
+          return;
+        }
+        const { evento_anulable: event } = answer;
         const at = Date.now();
         setDone((all) => [
           ...all,
-          { tipo: 'salida', paciente: patient, box, hour: null, event, row: null, place: 0, at },
+          { tipo: 'salida', paciente: patient, box, event, row: null, place: 0, at },
         ]);
         tell({ text: `${T.WENT_OUT(patient)}.`, quiet: true });
+        await sync();
+      });
+    },
+    [api, turnId, board.reloj.hora, tell, oneClick, sync],
+  );
+
+  /** «Sigue aquí»: nobody has registered that they left because they have not. */
+  const stays = useCallback(
+    (care: CareRow) => {
+      const { paciente_id: patient, visita, box } = care;
+      void oneClick(patient, null, async () => {
+        await api.stay(turnId, patient, { visita });
+        tell({ text: T.STAYS(patient, box) });
         await sync();
       });
     },
@@ -282,46 +301,6 @@ export function Dashboard(props: DashboardProps) {
       });
     },
     [api, turnId, tell, oneClick, sync],
-  );
-
-  const callPerson = useCallback(
-    async (patient: string, looked = false) => {
-      const row = board.cola.find(({ paciente_id }) => paciente_id === patient);
-      const box = row && boxOf(row);
-      if (!row || !box || asking.current.has(patient)) return;
-      const [inside] = clashOf(row, board).inside;
-      if (inside && !looked) {
-        tell({
-          text: T.LL3(box, inside),
-          action: { text: T.BS.call, run: () => void callPerson(patient, true) },
-        });
-        return;
-      }
-      asking.current.add(patient);
-      const { visita } = row;
-      try {
-        const { llamado } = await api.call(turnId, patient, {
-          visita,
-          box,
-          vez: row.llamado?.vez ?? 0,
-        });
-        tell({
-          text: T.LL1(patient, box),
-          ...(llamado && {
-            action: {
-              text: T.LL.annul,
-              dialog: { tipo: 'llamado', paciente: patient, visita, llamado },
-            },
-          }),
-        });
-      } catch (error) {
-        refuse(failureText(error, null, patient));
-      } finally {
-        asking.current.delete(patient);
-      }
-      await sync();
-    },
-    [api, board, turnId, tell, refuse, sync],
   );
 
   const extend = useCallback(async (): Promise<Extension> => {
@@ -445,6 +424,7 @@ export function Dashboard(props: DashboardProps) {
     done,
     moveNow,
     leaveNow,
+    stays,
     undo,
     stale: health === 'sin_datos',
     receipt,
@@ -459,7 +439,6 @@ export function Dashboard(props: DashboardProps) {
     dismiss,
     go,
     requestBox: (patient) => void requestBox(patient),
-    callPerson: (patient) => void callPerson(patient),
     extend,
     extendHere,
     newTurn,
@@ -491,7 +470,7 @@ export function Dashboard(props: DashboardProps) {
         {view === 'triage' && <TriageView />}
         {view === 'boxes' && <BoxesView />}
         {view === 'historial' && <HistoryView section={section} />}
-        {(view === 'cola' || view === 'espera') && <QueueView />}
+        {view === 'cola' && <QueueView />}
         <div className="foot-slot">
           {hasDemo && <DemoBar />}
           <Tabs current={view} className="bottom" />

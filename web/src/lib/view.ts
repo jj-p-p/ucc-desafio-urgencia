@@ -2,7 +2,7 @@
 
 export const WORK_VIEWS = ['cola', 'triage', 'boxes', 'historial'] as const;
 export type WorkView = (typeof WORK_VIEWS)[number];
-export type View = WorkView | 'personal' | 'espera';
+export type View = WorkView | 'personal';
 
 export const HISTORY_SECTIONS = [
   'relevo',
@@ -25,10 +25,9 @@ export const VIEW_NAME: Readonly<Record<View, string>> = {
   boxes: 'En atención',
   historial: 'Historial',
   personal: 'Pantalla del personal',
-  espera: 'Pantalla de la sala de espera',
 };
 
-const VIEWS: readonly View[] = [...WORK_VIEWS, 'personal', 'espera'];
+const VIEWS: readonly View[] = [...WORK_VIEWS, 'personal'];
 
 /** An unknown view opens the queue: a mistyped link must not leave anybody without a screen. */
 export function placeFrom(search: string): Place {
@@ -46,11 +45,3 @@ export function placeLink(view: View, section: HistorySection = 'relevo'): strin
 
 export const isWorkView = (view: View): view is WorkView =>
   WORK_VIEWS.some((candidate) => candidate === view);
-
-/** The waiting room opens with its own code, which does not lead to the turn. */
-export function callsCodeFrom(hash: string): string | null {
-  return new URLSearchParams(hash.replace(/^#/, '')).get('pantalla') || null;
-}
-
-export const callsLink = (code: string) =>
-  `${placeLink('espera')}#pantalla=${encodeURIComponent(code)}`;

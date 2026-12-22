@@ -16,10 +16,10 @@ import { UnclearContent } from '../components/Unclear.tsx';
 import { useDetail } from '../hooks.ts';
 import { durationLabel, hourLabel } from '../lib/format.ts';
 import { ATTEMPT_LABEL, LOG_LABEL, STAGE_LABEL } from '../lib/labels.ts';
-import { actionOf, boxOf, hasCalls, marksOf } from '../lib/queue.ts';
+import { actionOf, marksOf } from '../lib/queue.ts';
 import { noticeText, requestText, visitOfRequest } from '../lib/requests.ts';
 import * as T from '../lib/texts-views.ts';
-import { useOrder, useTurn } from '../turn.ts';
+import { useTurn } from '../turn.ts';
 import { Failure, usePerson } from './shared.tsx';
 
 function Facts({ rows }: { rows: readonly (readonly [string, ReactNode] | null | false)[] }) {
@@ -72,7 +72,7 @@ function PlaceInQueue({ row }: { row: QueueRow }) {
 
 /** Everything that can be done with this person now, besides the filled button. */
 function Actions({ patient, isIn }: { patient: string; isIn: 'cola' | 'triage' | 'box' }) {
-  const { board, open, close, leaveNow, ended, refused, stale } = useTurn();
+  const { board, open, close, leaveNow, stays, ended, refused, stale } = useTurn();
   const act = useRowAction();
   const { row, untriaged, care } = usePerson(patient);
   const button = (text: string, run: () => void) => (
@@ -83,7 +83,7 @@ function Actions({ patient, isIn }: { patient: string; isIn: 'cola' | 'triage' |
   const buttons: ReactNode[] = [];
   if (isIn === 'cola' && row) {
     const step = actionOf(row, { board, ended, refused });
-    const { llamado, visita, asignacion } = row;
+    const { asignacion } = row;
     if (!ended) {
       const choosing = step.tipo === 'pasar';
       if (!choosing)
@@ -94,15 +94,6 @@ function Actions({ patient, isIn }: { patient: string; isIn: 'cola' | 'triage' |
       if (asignacion?.estado === 'pendiente_de_box') {
         buttons.push(button(T.BS.retry, () => act(row, { tipo: 'reintentar', box: null })));
       }
-      if (llamado) {
-        buttons.push(
-          button(T.BS.called(llamado.vez, llamado.minutos), () =>
-            open({ tipo: 'llamado', paciente: patient, visita, llamado }),
-          ),
-        );
-      } else if (hasCalls(board) && boxOf(row)) {
-        buttons.push(button(T.BS.call, () => act(row, { tipo: 'llamar', box: null })));
-      }
     }
     if (!ended || row.evento_anulable) {
       buttons.push(
@@ -112,6 +103,14 @@ function Actions({ patient, isIn }: { patient: string; isIn: 'cola' | 'triage' |
   }
   if (isIn === 'box' && care) {
     if (!ended) {
+      if (care.salida !== 'en_plazo') {
+        buttons.push(
+          button(T.STILL_HERE, () => {
+            stays(care);
+            close(true);
+          }),
+        );
+      }
       buttons.push(
         button(T.OUT.hospitalizacion, () => {
           leaveNow(care, 'hospitalizacion');
@@ -128,9 +127,6 @@ function Actions({ patient, isIn }: { patient: string; isIn: 'cola' | 'triage' |
     buttons.push(
       button(T.BD.annulArrival, () => open({ tipo: 'anular_llegada', paciente: patient, evento })),
     );
-  }
-  if (isIn !== 'box' && hasCalls(board)) {
-    buttons.push(button(T.BD.giveCode, () => open({ tipo: 'codigo', paciente: patient })));
   }
   if (!ended) {
     buttons.push(
@@ -174,25 +170,7 @@ interface RequestProps {
 }
 
 function Request({ request, visits }: RequestProps) {
-  const { api, board, ended, tell, stale } = useTurn();
-  const { busy, send } = useOrder();
-  const [failure, setFailure] = useState<string | null>(null);
-  const { estado, box, paciente_id, clave } = request;
-
-  async function review() {
-    setFailure(null);
-    const result = await send(
-      () => api.confirmRelease(board.turno.turno_id, clave),
-      null,
-      paciente_id,
-    );
-    if (!result) return;
-    if (!result.ok) return setFailure(result.message);
-    tell({ text: T.RC16(box ?? '', paciente_id) });
-    // The button is about to go away and it had the focus.
-    document.getElementById(PANEL_TITLE)?.focus();
-  }
-
+  const { board, ended } = useTurn();
   return (
     <section>
       <h3>{T.UI22.title}</h3>
@@ -209,12 +187,6 @@ function Request({ request, visits }: RequestProps) {
           request.ultimo_resultado && [T.UI22.last, ATTEMPT_LABEL[request.ultimo_resultado]],
         ]}
       />
-      {estado === 'box_sin_uso' && box && (
-        <Button off={busy || stale} onClick={review}>
-          {T.BD.reviewed(box)}
-        </Button>
-      )}
-      <Failure message={failure} />
     </section>
   );
 }

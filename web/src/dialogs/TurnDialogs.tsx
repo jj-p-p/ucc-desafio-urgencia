@@ -10,9 +10,8 @@ import { dateLabel } from '../lib/format.ts';
 import { runsAlone } from '../lib/health.ts';
 import { waitingCount } from '../lib/pending.ts';
 import { nextTheme, turnLink } from '../lib/preferences.ts';
-import { hasCalls } from '../lib/queue.ts';
 import * as T from '../lib/texts-views.ts';
-import { callsLink, placeLink } from '../lib/view.ts';
+import { placeLink } from '../lib/view.ts';
 import { type Extension, useTurn } from '../turn.ts';
 
 /** Until when it goes, and the only place to extend it at any time. */
@@ -183,16 +182,6 @@ export function MoreDialog() {
           >
             {T.UI1.staff}
           </a>
-          {hasCalls(board) && (
-            <a
-              className="button"
-              href={callsLink(turno.codigo_llamados)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {T.UI1.waiting}
-            </a>
-          )}
           <Button onClick={() => setTheme(nextTheme(theme))}>
             <Icon name={{ sistema: 'system', claro: 'sun', oscuro: 'moon' }[theme] as IconName} />
             {T.UI2[theme]}

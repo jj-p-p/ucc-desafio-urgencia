@@ -33,10 +33,8 @@ export const RC4 = (patient: string, type: 'alta' | 'hospitalizacion', hour: str
   `${patient} salió ${type === 'alta' ? 'con alta' : 'a hospitalización'} a las ${hour}.`;
 export const RC5 = (patient: string, box: string, hour: string) =>
   `${patient} ya estaba en ${box} desde las ${hour}. No se cambió nada.`;
-export const RC6 = (patient: string, hour: string) =>
-  `${patient} ya salió a las ${hour}. No se cambió nada.`;
 export const RC9 = (fact: string, patient: string, hour: string) =>
-  `Se registró ${fact} de ${patient}, a las ${hour}. Abre ${patient} para ver dónde está ahora.`;
+  `Se registró ${fact} de ${patient}, a las ${hour}.`;
 export const RC10 = (fact: string, patient: string) =>
   `Ya estaba registrado: ${fact} de ${patient}. No se repitió.`;
 export const RC11 = (reason: string) =>
@@ -49,7 +47,7 @@ export const RC12 = (patient: string, facts: readonly string[], ids: readonly st
 };
 export const RC13 = (patient: string, fact: string | null, count: number) => {
   const what = count === 1 && fact ? `Dejó de contar ${fact}` : `Dejaron de contar ${count} hechos`;
-  return `${what} de ${patient}. Abre ${patient} para ver dónde está ahora.`;
+  return `${what} de ${patient}.`;
 };
 export const RC14 = (count: number) => many(count, '1 evento leído.', '{n} eventos leídos.');
 export const RC14_RESULTS = (ok: number, repeated: number, reused: number, refused: number) =>
@@ -58,8 +56,6 @@ export const RC15 = (count: number, first: number, reason: string) =>
   count === 1
     ? `1 línea sin guardar, la ${first}: ${reason}`
     : `${count} líneas sin guardar; la primera es la ${first}: ${reason}`;
-export const RC16 = (box: string, patient: string) =>
-  `${box} quedó como revisado. En camas puede seguir a nombre de ${patient}.`;
 export const RC17 = (patient: string, box: string, hour: string, before: string) =>
   `${patient} está ahora en ${box}, desde las ${hour}. Antes estaba en ${before}.`;
 export const RC18 = (patient: string, from: number, to: number, place: number | null) =>
@@ -74,7 +70,7 @@ export const RC23 = (patient: string) =>
 export const RC24 = (patient: string) =>
   `Se anuló el triage de ${patient}. Está en Esperando triage: falta su triage.`;
 export const RC27 = (patient: string, hour: string) =>
-  `La salida de ${patient} quedó a las ${hour}. Abre ${patient} para ver dónde está.`;
+  `La salida de ${patient} quedó a las ${hour}.`;
 /** A row of «Por aclarar» closed by hand. */
 export const CLARIFIED = (patient: string) => `Se aclaró el aviso de ${patient}.`;
 export const NOBODY_ENTERED = (box: string) => `Se aclaró que nadie pasó a ${box}.`;
@@ -98,8 +94,6 @@ export const CF5 = {
   some: (box: string, count: number) =>
     `En ${box} hay ${count} personas. Da salida a quienes ya no están.`,
   assigned: (box: string, patient: string) => `${box} está reservado para ${patient}.`,
-  leaveFirst: (box: string, patient: string) =>
-    `En ${box} está ${patient}. Dale salida antes de poner ahí a otra persona.`,
 };
 export const MOVE_ANYWAY = 'Pasar igual';
 export const LEFT_AND_MOVE = (inside: string, patient: string) =>
@@ -113,7 +107,7 @@ export const CF6 = (box: string) =>
   `${box} no se ha usado en este turno. Revisa que esté bien escrito.`;
 /** The person is no longer where this dialog was opened, and the board does not say where. */
 export const CF8_GONE = (patient: string) =>
-  `No se registró nada: los datos de ${patient} cambiaron. Abre ${patient} para ver dónde está.`;
+  `No se registró nada: los datos de ${patient} cambiaron.`;
 export const CF8 = (patient: string, box: string, hour: string) =>
   `${patient} ya pasó a ${box} a las ${hour}. No hay nada que confirmar.`;
 export const CF9 = {
@@ -276,18 +270,6 @@ export const PP5 = {
   ended: 'El turno terminó: la hora no avanza',
   day: (hour: string) => `La jornada terminó a las ${hour}`,
 };
-export const PS1 = (box: string) => `Acércate a ${box}`;
-export const PS2 = 'Acércate al mesón';
-export const PS3 = [
-  'Se atiende por gravedad, no por llegada.',
-  'Si te sientes peor, avisa ahora al personal.',
-] as const;
-export const PS4 = 'No hay llamados en este momento.';
-export const PS5 = 'Pantalla sin conexión. Pregunta en el mesón.';
-export const PS6 = 'Mira la pantalla de la sala.';
-export const PS7 = 'Esta pantalla ya no recibe llamados. Pregunta en el mesón.';
-export const LL2 = (patient: string) => `Se anuló el llamado de ${patient}. Sigue en su lugar.`;
-export const LL4 = (patient: string, box: string) => `Llamado de ${patient} a ${box}`;
 
 // ---------------------------------------------------------------- History
 
@@ -336,7 +318,6 @@ export const UI10 = {
   pending: 'Pendientes de box o con solicitud rechazada',
   triage: 'Sin triage o por aclarar',
   care: 'En atención',
-  unused: 'Box asignado sin uso',
 };
 export const UI12 = 'Últimos 50 eventos';
 export const UI13_LATE = 'se recibió con atraso';

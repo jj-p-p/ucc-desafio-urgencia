@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { Board, BoxView, CareRow, QueueRow } from '../../../src/contract.ts';
+import { Minutes } from '../components/BoxTiles.tsx';
 import { Button } from '../components/Button.tsx';
 import { EndedCard } from '../components/EndedCard.tsx';
 import { Icon } from '../components/Icon.tsx';
@@ -9,7 +10,6 @@ import { ReceiptLine } from '../components/ReceiptLine.tsx';
 import { Refusal } from '../components/Refusal.tsx';
 import { MissingStepContent } from '../components/Unclear.tsx';
 import { TITLE_ID } from '../hooks.ts';
-import { durationLabel } from '../lib/format.ts';
 import { actionOf, type Done, type RowContext } from '../lib/queue.ts';
 import * as T from '../lib/texts-views.ts';
 import { useTurn } from '../turn.ts';
@@ -18,13 +18,13 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 function Inside({ care }: { care: CareRow }) {
   const { open, stale, ended, leaveNow } = useTurn();
-  const { paciente_id, categoria_triage, minutos } = care;
+  const { paciente_id, categoria_triage } = care;
   return (
     <li className="inside" data-row={paciente_id}>
       <span className="who">
         <PatientCode id={paciente_id} />
         <CategoryBadge category={categoria_triage} small />
-        <span className="muted">{durationLabel(minutos)}</span>
+        <Minutes care={care} />
       </span>
       {!ended && (
         <Button
@@ -92,6 +92,7 @@ function BoxCard({ view, board, context }: BoxCardProps) {
     <section
       className={vacant ? 'panel box vacant' : 'panel box'}
       data-card={box}
+      data-ask={inside.some(({ salida }) => salida !== 'en_plazo') || undefined}
       aria-labelledby={id}
     >
       <header>

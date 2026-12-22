@@ -58,7 +58,6 @@ export function pendingOf(board: Board) {
   const missing = boxes.flatMap(({ box, paso_por_registrar }) =>
     paso_por_registrar ? [{ box, ...paso_por_registrar }] : [],
   );
-  const unused = boxes.flatMap(({ box, sin_uso }) => sin_uso.map((entry) => ({ box, ...entry })));
 
   return {
     c1_y_c2: group(cola.filter((row) => row.categoria_triage <= 2)),
@@ -116,11 +115,6 @@ export function pendingOf(board: Board) {
     por_aclarar: group(por_aclarar.filter((row) => !isUrgent(row))),
     excedidos: group(cola.filter((row) => row.excedido_min > 0)),
     en_atencion: group(en_atencion),
-    box_sin_uso: {
-      personas: unused.map(({ paciente_id }) => paciente_id),
-      avisos: [],
-      boxes: unused.map(({ box }) => box),
-    } satisfies BoxGroup,
   };
 }
 

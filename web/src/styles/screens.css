@@ -390,50 +390,6 @@
   white-space: normal;
 }
 
-.public {
-  grid-template: calc(96 * var(--unit)) minmax(0, 1fr) calc(176 * var(--unit)) / minmax(0, 1fr);
-}
-
-.public main {
-  min-height: 0;
-  padding: calc(24 * var(--unit)) calc(48 * var(--unit));
-}
-
-.calls {
-  display: grid;
-  grid-template-rows: repeat(8, minmax(0, 1fr));
-  height: 100%;
-}
-
-.calls li {
-  display: grid;
-  grid-template-columns: calc(360 * var(--unit)) 1fr;
-  align-items: center;
-  gap: calc(64 * var(--unit));
-  padding-inline: calc(32 * var(--unit));
-  border-block-end: 2px solid var(--border);
-  background: var(--surface);
-  font-size: calc(64 * var(--unit));
-  font-weight: var(--weight-strong);
-  line-height: 1;
-}
-
-.public .empty {
-  color: var(--text);
-  font-size: calc(64 * var(--unit));
-  font-weight: var(--weight-medium);
-  white-space: normal;
-}
-
-.public .say {
-  display: grid;
-  place-content: center;
-  background: var(--surface-raised);
-  font-size: calc(48 * var(--unit));
-  font-weight: var(--weight-medium);
-  text-align: center;
-}
-
 /* En un teléfono o una pantalla angosta se leen de cerca y se desplazan. */
 
 @media (max-width: 79.99em) {
@@ -611,47 +567,16 @@
     padding: 0.75rem;
     font-size: 0.875rem;
   }
-
-  .public {
-    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
-    height: 100dvh;
-  }
-
-  .public main {
-    padding: var(--space-2);
-  }
-
-  .calls li {
-    grid-template-columns: auto 1fr;
-    gap: 0.75rem;
-    padding-inline: 0.75rem;
-    font-size: 1.25rem;
-  }
-
-  .public .empty {
-    font-size: 1.5rem;
-  }
-
-  .public .say {
-    padding: 1rem;
-    font-size: 1.125rem;
-  }
 }
 
 @media (max-width: 22.49em) {
   .staff .panel li,
-  .next-up,
-  .calls li {
+  .next-up {
     display: flex;
     flex-wrap: wrap;
   }
 
   .next-up p {
     text-align: start;
-  }
-
-  .public,
-  .calls {
-    height: auto;
   }
 }

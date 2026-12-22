@@ -10,7 +10,6 @@ import { MissingStepContent, UnclearContent } from '../components/Unclear.tsx';
 import { TITLE_ID, useKeptScroll, useNarrow, useRovingRows } from '../hooks.ts';
 import { clockTime, durationLabel } from '../lib/format.ts';
 import { isUrgent } from '../lib/pending.ts';
-import { hasCalls } from '../lib/queue.ts';
 import * as T from '../lib/texts-views.ts';
 import { useOrder, useTurn } from '../turn.ts';
 
@@ -74,12 +73,7 @@ function ArrivalForm({ primary }: { primary: boolean }) {
     const hour = result.value.episodio?.hora_llegada.slice(11, 16) ?? '';
     // Another screen registered that code a moment before: it is not known to be the same person.
     if (!result.value.cambio) return setAsked({ code, hour });
-    tell({
-      text: T.RC1(code, hour),
-      ...(hasCalls(board) && {
-        action: { text: T.BD.giveCode, dialog: { tipo: 'codigo', paciente: code } },
-      }),
-    });
+    tell({ text: T.RC1(code, hour) });
     setCode('');
     focusField();
   }

@@ -238,19 +238,13 @@ function useOpenLines(): OpenLine[] {
         : '',
       to: 'boxes',
     },
-    {
-      text: T.UI10.unused,
-      count: pending.box_sin_uso.boxes.length,
-      detail: pending.box_sin_uso.boxes.join(', '),
-      to: 'boxes',
-    },
   ];
 }
 
 const LINK_TEXT: Readonly<Record<string, string>> = {
   cola: 'Cola',
   triage: 'Triage',
-  boxes: 'Boxes',
+  boxes: 'En atención',
 };
 
 function LeftOpen() {

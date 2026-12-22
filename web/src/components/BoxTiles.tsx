@@ -1,4 +1,4 @@
-import type { BoxView } from '../../../src/contract.ts';
+import type { BoxView, CareRow } from '../../../src/contract.ts';
 import { durationLabel } from '../lib/format.ts';
 import * as T from '../lib/texts.ts';
 import { useTurn } from '../turn.ts';
@@ -7,6 +7,18 @@ import { Icon } from './Icon.tsx';
 import { CategoryBadge, PatientCode } from './pieces.tsx';
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** How long somebody has been in, and past a point, the question nobody else will ask. */
+export function Minutes({ care }: { care: CareRow }) {
+  if (care.salida === 'en_plazo') {
+    return <span className="muted">{durationLabel(care.minutos)}</span>;
+  }
+  return (
+    <span className="long-in">
+      {durationLabel(care.minutos)} <b>{T.LEFT_ASK}</b>
+    </span>
+  );
+}
 
 function Tile({ view, lit }: { view: BoxView; lit: boolean }) {
   const { board, done, ended, stale, go, leaveNow, undo } = useTurn();
@@ -29,7 +41,7 @@ function Tile({ view, lit }: { view: BoxView; lit: boolean }) {
       <>
         <PatientCode id={first.paciente_id} />
         <CategoryBadge category={first.categoria_triage} small />
-        <span className="muted">{durationLabel(first.minutos)}</span>
+        <Minutes care={first} />
       </>
     );
     action = !ended && (
@@ -53,7 +65,11 @@ function Tile({ view, lit }: { view: BoxView; lit: boolean }) {
   }
   const vacant = !first && !left && !paso_por_registrar;
   return (
-    <li className={vacant ? 'tile vacant' : 'tile'} data-lit={lit || undefined}>
+    <li
+      className={vacant ? 'tile vacant' : 'tile'}
+      data-lit={lit || undefined}
+      data-ask={(first && first.salida !== 'en_plazo') || undefined}
+    >
       <b>{box}</b>
       <span className="in">
         {who}

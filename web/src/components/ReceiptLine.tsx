@@ -19,11 +19,7 @@ export function ReceiptLine() {
         </span>
       )}
       {action && (
-        <Button
-          kind="link"
-          off={stale}
-          onClick={() => ('run' in action ? action.run() : open(action.dialog))}
-        >
+        <Button kind="link" off={stale} onClick={() => open(action.dialog)}>
           {action.text}
         </Button>
       )}

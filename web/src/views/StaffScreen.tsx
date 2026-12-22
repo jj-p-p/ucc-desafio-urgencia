@@ -2,13 +2,13 @@ import { useRef } from 'react';
 import type { QueueRow } from '../../../src/contract.ts';
 import { HEALTH_LOOK } from '../components/Header.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { CategoryBadge, EmptyState, Sentence, Weighed } from '../components/pieces.tsx';
+import { CategoryBadge, EmptyState, Sentence } from '../components/pieces.tsx';
 import { clashText, useUpToDate } from '../components/state.ts';
 import { useFit, useStripInput } from '../components/Urgent.tsx';
 import { TITLE_ID } from '../hooks.ts';
 import { clockTime, durationLabel } from '../lib/format.ts';
 import { boxOf, clashOf } from '../lib/queue.ts';
-import { bedsModel, QUIET, type StripPiece, stripModel } from '../lib/strip.ts';
+import { bedsLine, counters, peoplePieces, QUIET, type StripPiece } from '../lib/strip.ts';
 import * as T from '../lib/texts-views.ts';
 import { useTurn } from '../turn.ts';
 
@@ -83,8 +83,7 @@ export function StaffScreen() {
   const { board, pending, health, notices, ended } = useTurn();
   const { cola, reloj, resumen, turno } = board;
   const input = useStripInput();
-  const strip = stripModel({ ...input, volvio: false, health: 'al_dia' });
-  const beds = bedsModel(input);
+  const beds = bedsLine(input);
   const nobody = useUpToDate(T.VA1, false);
   const noBox = useUpToDate(T.VA8, false);
   const nobodyOver = useUpToDate(T.ET21_NONE, false);
@@ -108,13 +107,13 @@ export function StaffScreen() {
   const claimed = (pieces: StripPiece[]) =>
     health === 'al_dia' ? pieces : pieces.filter(({ key }) => key !== QUIET);
   // The narrowest wording, and only the numbers if it does not fit: nobody can reach what is cut.
-  const wordings = [strip.steps.at(-1)?.pieces ?? [], strip.counters]
+  const wordings = [peoplePieces(input), counters(pending)]
     .map(claimed)
     .filter((pieces, index) => index === 0 || pieces.length > 0);
   const cell = useRef<HTMLDivElement>(null);
   const level = useFit(
     cell,
-    wordings.map((pieces) => pieces.map(({ text }) => text.strong + text.rest).join(' ')),
+    wordings.map((pieces) => pieces.map(({ text }) => text).join(' ')),
   );
   const people = wordings[level] ?? [];
   const more = cola.length - shown;
@@ -149,18 +148,14 @@ export function StaffScreen() {
           {people.map(({ key, text, tone, icon }) => (
             <span key={key} className="piece" data-tone={tone}>
               {icon && <Icon name={icon} />}
-              <span>
-                <Weighed text={text} />
-              </span>
+              <span>{text}</span>
             </span>
           ))}
           {people.length === 0 && <span className="piece">{T.DATA_OF(hour)}</span>}
         </div>
         <div className="beds" data-tone={beds.tone}>
           <Icon name="bed" />
-          <span>
-            <Weighed text={beds.short} />
-          </span>
+          <span>{beds.text}</span>
         </div>
       </section>
       <main>

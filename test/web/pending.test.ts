@@ -20,7 +20,7 @@ function person(paciente_id: string, part: Partial<QueueRow> = {}) {
 
 test('the empty board has every group, all empty', () => {
   const pending = pendingOf(board());
-  expect(Object.keys(pending)).toHaveLength(14);
+  expect(Object.keys(pending)).toHaveLength(13);
   for (const group of Object.values(pending))
     expect(group).toMatchObject({ personas: [], avisos: [] });
 });
@@ -133,7 +133,6 @@ test('a missing box step is read from the box, not from the row of whoever was r
       cola: [person('PAC-10', { paso_por_registrar: null })],
       boxes: boxes({
         'BOX-4': { paso_por_registrar: missing },
-        'BOX-6': { sin_uso: [{ paciente_id: 'PAC-10', clave: 'k' }] },
       }),
     }),
   );
@@ -142,7 +141,6 @@ test('a missing box step is read from the box, not from the row of whoever was r
     avisos: [{ clave: 'paso:tablero-1', paciente_id: 'PAC-10' }],
     boxes: ['BOX-4'],
   });
-  expect(pending.box_sin_uso).toMatchObject({ personas: ['PAC-10'], boxes: ['BOX-6'] });
   // Somebody else is missing from the records, besides PAC-10.
   expect(triageCount(pending)).toBe(1);
 });

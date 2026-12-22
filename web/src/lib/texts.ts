@@ -22,41 +22,20 @@ export const EXTENSION_MIN = 12 * 60;
 
 // ---------------------------------------------------------------- Strip: people
 
-export const FR1 = (hour: string, left: number) =>
-  weigh(
-    `El turno terminó a las ${hour}:`,
-    ` la hora y las esperas no avanzan${left > 0 ? `. Esperando o por aclarar: ${left}` : ''}`,
-  );
 export const FR1_SHORT = 'El turno terminó: la hora no avanza';
-export const FR1_LEFT = (left: number) => `${left} esperando o por aclarar`;
-export const FR1_WITH_C1 = (hour: string) => `El turno terminó a las ${hour}`;
-export const FR2 = (hour: string, left: number) =>
-  weigh(
-    `La jornada de ejemplo terminó a las ${hour}${left > 0 ? '.' : ''}`,
-    left > 0
-      ? ` ${many(left, '1 persona sigue en la cola', '{n} personas siguen en la cola')}`
-      : '',
-  );
-export const FR2_SHORT = (hour: string) => `Fin de la jornada: ${hour}`;
-export const FR3 = (hour: string) =>
-  weigh(`En pausa desde las ${hour}.`, ' Las esperas y los avisos no avanzan');
-export const FR3_SHORT = 'En pausa: las esperas no avanzan';
-export const FR4 = (age: string) =>
-  weigh('Sin conexión.', ` Datos de hace ${age}: pueden haber cambiado`);
 export const FR4_SHORT = (age: string) => `Sin conexión hace ${age}`;
 export const FR5 = (patient: string, wait: number, more: number) =>
   weigh(`C1 esperando: ${patient}`, `, ${durationLabel(wait)}${more > 0 ? `, y ${more} más` : ''}`);
 export const FR5_SHORT = (patient: string, more: number) =>
   `C1: ${patient}${more > 0 ? ` +${more}` : ''}`;
-export const FR6 = (patient: string, category: number, more: number) =>
-  weigh(`Por aclarar: ${patient}`, `, triage C${category}${more > 0 ? `, y ${more} más` : ''}`);
+export const FR6 = (patient: string, category: number) =>
+  weigh(`Por aclarar: ${patient}`, `, triage C${category}`);
 export const FR6_WORSE = (patient: string, triage: number, now: number) =>
   weigh(`Por aclarar: ${patient}`, ` empeoró. Triage C${triage}, ahora sería C${now}`);
 export const FR6_UNREGISTERED = (patient: string, category: number) =>
   weigh(`Por aclarar: ${patient}`, `, triage C${category} sin registrar`);
 export const FR6_SHORT = (count: number) => `Por aclarar: ${count}`;
 export const FR7 = (count: number) => `C2 atrasadas: ${count}`;
-export const FR7_WORST = (patient: string, over: number) => `; ${patient}, +${durationLabel(over)}`;
 export const FR7_SHORT = (count: number, over: number) =>
   `C2 atrasadas: ${count}, +${durationLabel(over)}`;
 export const FR8 = (patient: string, minutes: number) =>
@@ -70,18 +49,14 @@ export const FR9 = (patient: string, more: number) =>
   );
 export const FR10 = (patient: string, more: number) =>
   weigh('Pendiente de box, camas no contestó:', ` ${patient}${more > 0 ? ` y ${more} más` : ''}`);
-export const FR11 = (count: number) => (count === 0 ? 'Ver avisos' : `+${count}`);
 export const FR11_NAME = (count: number) =>
   count === 0 ? 'Ver avisos' : many(count, 'Ver 1 aviso más', 'Ver {n} avisos más');
 export const FR12 = 'Sin avisos urgentes';
 export const FR13 = '¿Pasó algo mientras no había conexión? Regístralo con su hora';
-export const FR13_SHORT = '¿Pasó algo sin conexión?';
 export const FR14 = (box: string, more: number) =>
   `Falta registrar quién pasó a ${box}${
     more > 0 ? ` y a ${many(more, '1 box más', '{n} boxes más')}` : ''
   }`;
-export const FR15 = (hour: string) =>
-  weigh(`La hora no avanza desde las ${hour}:`, ' las esperas y los avisos no están al día');
 export const FR15_SHORT = (hour: string) => `La hora no avanza: ${hour}`;
 /** Without dates when both hours are of the same day. */
 export const FR16 = (from: LocalDateTime, to: LocalDateTime) => {
@@ -91,7 +66,6 @@ export const FR16 = (from: LocalDateTime, to: LocalDateTime) => {
       : [dayHourLabel(from), dayHourLabel(to)];
   return `La hora saltó de ${a} a ${b}; las esperas también. ¿Falta registrar algo?`;
 };
-export const FR16_SHORT = (to: LocalDateTime) => `La hora saltó a las ${clockTime(to)}`;
 export const COUNTERS = {
   c1: (count: number) => `C1: ${count}`,
   unclear: (count: number) => `Por aclarar: ${count}`,
@@ -114,19 +88,11 @@ export const CA1 = (hour: string) => `Último box confirmado ${hour}`;
 export const CA2 = 'Camas no responde';
 export const CA2_BY_HAND = 'Elige el box a mano';
 export const CA2_SHORT = (count: number) =>
-  weigh(count > 0 ? `Camas no responde: ${count}.` : 'Camas no responde.', ' Elige el box a mano');
+  `${count > 0 ? `Camas no responde: ${count}` : CA2}. ${CA2_BY_HAND}`;
 export const CA3 = 'Camas falla al responder';
 export const CA3_SHORT = (count: number) => `${CA3}: ${count}`;
-export const PENDING_BY_HAND = (count: number) =>
-  many(count, '1 pendiente de box: elige a mano', '{n} pendientes de box: elige a mano');
-export const CA4 = 'Camas: nadie ha pedido box todavía';
+export const CA4 = 'Camas: sin solicitudes respondidas';
 export const CA5 = 'Sistema de camas simulado';
-export const CA8 = (hour: string, waiting: number, taken: number) => [
-  `Camas volvió a responder a las ${hour}.`,
-  `Con box, por pasar: ${waiting}.`,
-  ...(taken > 0 ? [`Con otra persona en ese box: ${taken}.`] : []),
-];
-export const CA9 = 'Camas: esperando la primera respuesta';
 export const TE13 = 'Camas: no se pide box, el turno terminó';
 export const TE13_PENDING = (count: number) =>
   many(count, '1 pendiente de box: extiende el turno', '{n} pendientes de box: extiende el turno');
@@ -152,47 +118,30 @@ export const ET10 = (box: string, people: readonly string[]) =>
   people.length === 1 ? `${box} lo usa ${people[0]}` : `en ${box} hay ${people.length} personas`;
 export const ET11 = 'Con box, por pasar';
 export const C1_WITHOUT_BOX = 'C1 sin box';
-export const ET14 = {
-  all: (count: number) => `Toda la cola (${count})`,
-  boxed: (count: number) => `Con box (${count})`,
-};
-export const UI6 = {
-  urgent: (count: number) => `C1 y C2 (${count})`,
-  over: (count: number) => `Atrasadas (${count})`,
-};
 export const ET15 = (box: string) => `se anuló su paso a ${box}`;
 export const ET16 = 'elige el box a mano';
 export const ET17 = (box: string, patient: string) => `${box} también espera a ${patient}`;
 export const ET18 = (box: string) => `${box}, por pasar`;
 export const ET19 = 'no se pidió: muchas a la vez';
 export const LEFT = (minutes: number) => many(minutes, 'queda 1 min', 'quedan {n} min');
-export const LATE = 'atrasada';
 export const HEAD_LATE = 'Atraso';
 export const TE9 = 'quedó sin box';
 export const TX2 = (shown: number, total: number, what: string) =>
   `Mostrando ${shown} de ${total}: ${what}.`;
-export const TX2_TRIAGE = (category: number) => `C${category} de triage`;
 export const TX2_CLEAR = 'Quitar filtro';
 export const TX3 = 'C1 y C2 más abajo:';
-export const BEDS_DOWN_SHORT = 'Camas no responde';
 export const BEDS_DOWN = 'El sistema de camas no responde. Elige el box tú.';
 export const TX3_GO = 'Ir a la primera';
 export const TX4 = (count: number) =>
   many(count, '1 cambio sin mostrar.', '{n} cambios sin mostrar.');
 export const TX4_DO = 'Actualizar';
 export const TX4_SHORT = (count: number) => `Actualizar (${count})`;
-export const TX5 = (count: number, threshold: number) =>
-  `Saturación: ${count} personas en C3. El límite es ${threshold}.`;
-export const TX6 = 'Sin saturación en C3.';
-
 /** Column titles, for the screen reader. */
 export const UI7 = {
   place: 'Lugar',
   person: 'Persona',
   triage: 'Triage',
-  state: 'Estado',
   wait: 'Espera',
-  box: 'Box',
 };
 
 export const MINI = {
@@ -208,16 +157,12 @@ export const CROWDED = 'saturación';
 export const OUT = { alta: 'Alta', hospitalizacion: 'Hospitalizar' } as const;
 export const MORE_OF = (patient: string) => `Más opciones de ${patient}`;
 export const ORDER_HELP = 'Cómo se ordena';
-export const ET20 = (over: number, total: number) => `${over} de ${total} atrasadas`;
 export const ET21_NONE = 'nadie atrasada';
 export const ET22 = 'La próxima:';
 export const ET22_ONE = (patient: string, minutes: number) =>
   `${patient}, ${minutes === 0 ? 'en este minuto' : LEFT(minutes)}`;
-export const ET22_NONE = 'nadie a tiempo';
 export const GOAL = (category: number, minutes: number) =>
   category === 1 ? 'Atención inmediata.' : `Objetivo: ${minutes} min.`;
-export const SEE = (category: number) => `Ver solo C${category}`;
-
 // ---------------------------------------------------------------- Receipts
 
 export const RC7 = (patient: string) => `Se pidió box para ${patient}.`;
@@ -247,14 +192,12 @@ export const BD = {
   discharged: 'Alta',
   admitted: 'Hospitalización',
   discharge: 'Registrar salida',
-  reviewed: (box: string) => `Marcar ${box} como revisado`,
   arrival: 'Registrar llegada',
   triage: 'Registrar triage',
   earlierDischarge: 'Registrar salida anterior',
   arrivalAt: (hour: string) => `Registrar su llegada de las ${hour}`,
   another: 'Es otra: usa otro código',
   copyLink: 'Copiar enlace del turno',
-  giveCode: 'Entregar código',
   annulStep: 'Anular el paso',
   dischargeInstead: 'Registrar su salida',
   correctTo: (category: CategoryNumber) => `Corregir a C${category}`,
@@ -292,14 +235,15 @@ export const WENT = (box: string) => `Pasó a ${box}`;
 /** For «No sabemos si se registró …». */
 export const STEP_TO = (box: string) => `el paso a ${box}`;
 export const EXIT = 'la salida';
+export const RC6 = (patient: string, at: LocalDateTime) =>
+  `${patient} ya había salido, ${clockTime(at)}.`;
+export const STAYS = (patient: string, box: string) => `${patient} sigue en ${box}.`;
+/** After «95 min»: long enough to ask, never to say it for them. */
+export const LEFT_ASK = '¿Ya salió?';
+export const STILL_HERE = 'Sigue aquí';
 export const WENT_OUT = (patient: string) => `${patient} salió`;
 export const BS = {
   retry: 'Reintentar',
-  call: 'Llamar',
-  called: (times: number, minutes: number) =>
-    times > 1
-      ? `${times} llamados, ${durationLabel(minutes)}`
-      : `Llamado, ${durationLabel(minutes)}`,
 };
 
 // ---------------------------------------------------------------- Empty
@@ -325,13 +269,6 @@ export const CAUSE = {
   no_avanza: ' La hora no avanza.',
 };
 
-// ---------------------------------------------------------------- Wall screens
-
-export const LL1 = (patient: string, box: string) => `Se llamó a ${patient} a ${box}.`;
-export const LL3 = (box: string, patient: string) =>
-  `En ${box} todavía está ${patient}. ¿Llamar igual?`;
-export const LL = { again: 'Llamar otra vez', annul: 'Anular llamado' };
-
 // ---------------------------------------------------------------- Person panel
 
 /** State of a request, for the panel. */
@@ -345,15 +282,9 @@ export const SB = {
     `Camas rechazó la solicitud de ${patient}. Sigue en la cola: elige el box a mano.`,
   replaced: (patient: string, box: string) =>
     `${patient} pasó a ${box} sin box confirmado. Si camas asignó otro a su nombre, aparecerá un aviso.`,
-  unused: (patient: string, box: string, went: string) =>
-    `${box} sigue a nombre de ${patient} en camas, pero ${patient} pasó a ${went}.`,
-  unusedNobody: (patient: string, box: string) => `${box} sigue a nombre de ${patient} en camas.`,
   used: (patient: string, box: string) => `Solicitud de ${patient} cerrada: pasó a ${box}.`,
-  reviewed: (patient: string, went: string, box: string) =>
-    `Solicitud de ${patient} cerrada: pasó a ${went}. ${box} se marcó como revisado.`,
+  elsewhere: (patient: string, box: string) => `${patient} pasó a ${box}.`,
   none: (patient: string) => `Solicitud de ${patient} cerrada: no quedó un box a su nombre.`,
-  reviewedWaiting: (patient: string, box: string) =>
-    `Camas dio ${box} a ${patient} y ya se marcó como revisado. No se puede pedir otro para esta espera: elige el box a mano.`,
 };
 
 // ---------------------------------------------------------------- Start
@@ -409,7 +340,7 @@ export const DE14 = {
 export const TE1 = (ended: LocalDateTime) =>
   weigh(
     `El turno terminó a las ${clockTime(ended)}.`,
-    ` Extiéndelo hasta las ${dayHourLabel(addMinutes(ended, EXTENSION_MIN))} para pedir box, llamar y registrar lo que pasa ahora: nadie pierde su lugar, su espera ni su box. Si ocurrió antes, usa Registrar con hora.`,
+    ` Extiéndelo hasta las ${dayHourLabel(addMinutes(ended, EXTENSION_MIN))} para pedir box y registrar lo que pasa ahora: nadie pierde su lugar, su espera ni su box. Si ocurrió antes, usa Registrar con hora.`,
   );
 export const TE17 = (end: LocalDateTime) => `Termina ${clockTime(end)}`;
 export const TE17_SHORT = (end: LocalDateTime) => `Fin ${clockTime(end)}`;
@@ -436,7 +367,6 @@ export const EXTEND_NAME = (end: LocalDateTime) =>
 export const UI1 = {
   more: 'Más',
   staff: 'Abrir pantalla del personal',
-  waiting: 'Abrir pantalla de la sala de espera',
 };
 export const UI3 = { queue: 'Ir a la cola', other: 'Ir al contenido' };
 export const UI4 = { retry: 'Reintentar', name: 'Reintentar la conexión' };

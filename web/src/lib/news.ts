@@ -28,7 +28,7 @@ export function spokenNews(board: Board, fresh: ReadonlySet<string>): string {
   }
   for (const code of news(pending.por_aclarar_urgente)) {
     const row = por_aclarar.find(({ paciente_id }) => paciente_id === code);
-    if (row) lines.push(say(unclearText(row, cola, 0)));
+    if (row) lines.push(say(unclearText(row, cola)));
   }
   const over = news(pending.c2_excedida);
   const [only] = over.flatMap((code) => rowOf(code) ?? []);

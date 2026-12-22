@@ -103,7 +103,6 @@ const FULL: Partial<Board> = {
     'BOX-1': { en_atencion: ['PAC-203', 'PAC-20'], asignado_a: ['PAC-10'] },
     'BOX-2': { paso_por_registrar: missing },
     'BOX-3': { asignado_a: ['PAC-12', 'PAC-30'] },
-    'BOX-6': { sin_uso: [{ paciente_id: 'PAC-90', clave: 'k' }] },
   }),
   resumen: {
     ...resumen,

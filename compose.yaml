@@ -10,9 +10,9 @@ services:
     stop_grace_period: 15s
     read_only: true
     cap_drop: [ALL]
-    security_opt: ['no-new-privileges:true']
-    ports: ['127.0.0.1:8080:8080']
-    volumes: ['datos:/data']
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["datos:/data"]
     # `docker compose up --watch` reconstruye la misma imagen al guardar un cambio.
     develop:
       watch:

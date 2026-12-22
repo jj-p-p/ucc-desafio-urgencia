@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import type {
   Board,
-  CallView,
   CareRow,
   CategoryNumber,
   ClockCommand,
@@ -40,8 +39,6 @@ export type DialogRequest =
   | { tipo: 'anular_llegada'; paciente: string; evento: string }
   | { tipo: 'otra_persona'; paciente: string }
   | { tipo: 'hecho'; draft: FactDraft }
-  | { tipo: 'codigo'; paciente: string }
-  | { tipo: 'llamado'; paciente: string; visita: string; llamado: CallView }
   | { tipo: 'turno' }
   | { tipo: 'nuevo_turno' }
   | { tipo: 'mas' };
@@ -53,7 +50,7 @@ export interface Receipt {
   short?: string;
   /** The row already shows it: only for whoever listens. */
   quiet?: true;
-  action?: { text: string; dialog: DialogRequest } | { text: string; run: () => void };
+  action?: { text: string; dialog: DialogRequest };
 }
 
 export interface Turn {
@@ -92,10 +89,11 @@ export interface Turn {
   view: View;
   go: (view: View, section?: HistorySection) => void;
   requestBox: (patient: string) => void;
-  callPerson: (patient: string) => void;
   /** One click: to the box the bed system gave, or out of it. Both can be undone for a while. */
   moveNow: (row: QueueRow, box: string) => void;
   leaveNow: (care: CareRow, type: DischargeType) => void;
+  /** Confirms that somebody who has been in a box for long has not left. */
+  stays: (care: CareRow) => void;
   undo: (done: Done) => void;
   /** Who just moved, still in their place. */
   done: readonly Done[];

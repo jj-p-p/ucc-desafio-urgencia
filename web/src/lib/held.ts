@@ -64,10 +64,9 @@ export function heldChanges(shown: Board, latest: Board): HeldChanges {
     ...changes(shown.por_aclarar, latest.por_aclarar, (row) => row.mensaje),
   ]);
   const holds = (board: Board) =>
-    board.boxes.flatMap(({ box, asignado_a, sin_uso }) => [
-      ...asignado_a.map((paciente_id) => ({ paciente_id, box })),
-      ...sin_uso.map(({ paciente_id }) => ({ paciente_id: `${paciente_id}-sin-uso`, box })),
-    ]);
+    board.boxes.flatMap(({ box, asignado_a }) =>
+      asignado_a.map((paciente_id) => ({ paciente_id, box })),
+    );
   const boxes = new Set([
     ...changes(shown.en_atencion, latest.en_atencion, ({ box }) => box),
     ...changes(holds(shown), holds(latest), ({ box }) => box),

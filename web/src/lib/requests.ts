@@ -34,29 +34,22 @@ export function requestText(
       return ended ? T.TE9_PANEL(patient) : T.SB.refused(patient);
     case 'reemplazada':
       return T.SB.replaced(patient, went ?? 'otro box');
-    case 'box_sin_uso':
-      return went ? T.SB.unused(patient, box ?? '', went) : T.SB.unusedNobody(patient, box ?? '');
-    case 'cerrada':
+    default:
       if (!box) return T.SB.none(patient);
-      if (waiting) return T.SB.reviewedWaiting(patient, box);
       if (sameBox(box, went)) return T.SB.used(patient, box);
-      return went ? T.SB.reviewed(patient, went, box) : T.SB.none(patient);
+      return went ? T.SB.elsewhere(patient, went) : T.SB.none(patient);
   }
 }
 
 /** The service says it better while it is a notice: it knows who appears there now. */
 export function noticeText(board: Board, request: AssignmentView): string | null {
-  const types: readonly AlertType[] = ['pendiente_de_box', 'requiere_revision', 'box_sin_uso'];
-  const { estado, pendiente_desde, paciente_id, box } = request;
+  const types: readonly AlertType[] = ['pendiente_de_box', 'requiere_revision'];
+  const { estado, pendiente_desde, paciente_id } = request;
   const type = pendiente_desde
     ? 'pendiente_de_box'
     : types.find((candidate) => candidate === estado);
   const notice = board.alertas.find(
-    (alert) =>
-      alert.vigente &&
-      alert.tipo === type &&
-      alert.paciente_id === paciente_id &&
-      (type !== 'box_sin_uso' || box === null || alert.mensaje.includes(box)),
+    (alert) => alert.vigente && alert.tipo === type && alert.paciente_id === paciente_id,
   );
   return notice?.mensaje ?? null;
 }

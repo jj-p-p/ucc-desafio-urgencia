@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
 import type { Board } from '../../src/contract.ts';
 import { healthOf } from '../../web/src/lib/health.ts';
-import { pendingOf, triageCount, turnNoticesOf } from '../../web/src/lib/pending.ts';
+import { pendingOf, triageCount } from '../../web/src/lib/pending.ts';
 import { filterRows } from '../../web/src/lib/queue.ts';
 import { noticeKeys } from '../../web/src/lib/session.ts';
-import { stripModel } from '../../web/src/lib/strip.ts';
+import { counters, peoplePieces } from '../../web/src/lib/strip.ts';
 import { officialTurn } from '../application/support.ts';
 
 /** The counts of the screen over the boards that the service really publishes. */
@@ -16,19 +16,16 @@ const clock = (minutes: number) =>
 const stripOf = (shown: Board) => {
   const heard = { at: 0, hourSince: 0 };
   const running = { ...shown, reloj: { ...shown.reloj, estado: 'en_marcha' as const } };
-  const { steps, phone } = stripModel({
+  const input = {
     board: running,
     pending: pendingOf(running),
-    notices: turnNoticesOf(running),
     health: healthOf(running, heard, 0),
     heardAt: 0,
     now: 0,
     seen: new Map(noticeKeys(running).map((key) => [key, null])),
-    volvio: false,
-    dismissed: new Set(),
-  });
-  return [...steps.map(({ pieces }) => pieces), phone.lines.flat()].map((pieces) =>
-    pieces.map(({ text }) => text.strong + text.rest).join(' '),
+  };
+  return [peoplePieces(input), counters(input.pending)].map((pieces) =>
+    pieces.map(({ text }) => text).join(' '),
   );
 };
 

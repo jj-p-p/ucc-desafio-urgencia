@@ -3,10 +3,8 @@ import type { Board } from '../../src/contract.ts';
 import { DemoBar } from '../../web/src/components/Demo.tsx';
 import { DemoTools } from '../../web/src/components/DemoTools.tsx';
 import { AnyDialog } from '../../web/src/dialogs/Dialogs.tsx';
-import { createApi } from '../../web/src/lib/api.ts';
 import type { DialogRequest } from '../../web/src/turn.ts';
-import { WaitingRoom } from '../../web/src/views/WaitingRoom.tsx';
-import { elements, html, text } from './html.ts';
+import { elements, text } from './html.ts';
 import { assignment, board, boxes, careRow, queueRow, untriagedRow } from './sample.ts';
 import { inTurn } from './turn.tsx';
 
@@ -30,7 +28,6 @@ const TURN: Partial<Board> = {
   boxes: boxes({ 'BOX-1': { en_atencion: ['PAC-4'] }, 'BOX-3': { asignado_a: ['PAC-1'] } }),
 };
 
-const llamado = { box: 'BOX-3', llamado_en: reloj.hora, minutos: 4, vez: 2 };
 const onePerson: DialogRequest[] = [
   { tipo: 'persona', paciente: 'PAC-1' },
   { tipo: 'pasar', paciente: 'PAC-1' },
@@ -41,8 +38,6 @@ const onePerson: DialogRequest[] = [
   { tipo: 'salida_anterior', paciente: 'PAC-4', hora: '2026-12-16T06:50' },
   { tipo: 'anular_salida', paciente: 'PAC-4', box: 'BOX-1', evento: EVENT },
   { tipo: 'anular_llegada', paciente: 'PAC-3', evento: EVENT },
-  { tipo: 'codigo', paciente: 'PAC-3' },
-  { tipo: 'llamado', paciente: 'PAC-1', visita: 'v:0', llamado },
 ];
 const others: DialogRequest[] = [
   { tipo: 'hecho', draft: { paciente_id: 'PAC-1', hecho: 'atencion', box: 'BOX-3' } },
@@ -185,12 +180,11 @@ describe('this turn', () => {
     expect(text(show({ tipo: 'nuevo_turno' }))).toContain('3 personas siguen en este turno');
   });
 
-  test('«Más» always has the past facts, both wall screens and the theme', () => {
+  test('«Más» always has the past facts, the wall screen and the theme', () => {
     const shown = text(show({ tipo: 'mas' }));
     for (const entry of [
       'Registrar con hora',
       'Abrir pantalla del personal',
-      'Abrir pantalla de la sala de espera',
       'Este turno',
       'Tema: sistema',
     ]) {
@@ -199,15 +193,10 @@ describe('this turn', () => {
   });
 });
 
-test('without a code for the wall, nothing about calls is offered', () => {
-  const all = (codigo_llamados: string) =>
-    [...onePerson, ...others]
-      .filter(({ tipo }) => tipo === 'persona' || tipo === 'mas')
-      .map((request) => text(show(request, { ...TURN, turno: { ...turno, codigo_llamados } })))
-      .join(' ');
-  const calls = /Llamar|Entregar código|sala de espera/;
-  expect(all('llamados-1')).toMatch(calls);
-  expect(all('')).not.toMatch(calls);
+test('a message about somebody never sends to look for them without a way to go', () => {
+  for (const request of onePerson) {
+    expect(text(show(request, { reloj: RUNNING }))).not.toMatch(/\bAbre\b/);
+  }
 });
 
 describe('demonstration', () => {
@@ -224,11 +213,4 @@ describe('demonstration', () => {
     }
     expect(shown).toContain('Semilla 7.');
   });
-});
-
-test('the waiting room asks to come closer to staff until it knows something', () => {
-  const api = createApi(async () => Response.error());
-  const shown = text(html(<WaitingRoom api={api} code="llamados-1" />));
-  expect(shown).toContain('Se atiende por gravedad, no por llegada.');
-  expect(shown).not.toMatch(/PAC-|C1|triage/);
 });

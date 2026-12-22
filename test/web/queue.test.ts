@@ -155,7 +155,6 @@ describe('whoever just moved', () => {
     tipo: 'paso',
     paciente,
     box: 'BOX-1',
-    hour: null,
     event: 'e',
     row: person(paciente, 3),
     place,

@@ -28,7 +28,6 @@ describe('solicitudes', () => {
     await api.sendBatch('t', '{"a":1}\n');
     await api.patient('t', 'PAC-1');
     await api.requestBox('t', 'PAC-1');
-    await api.confirmRelease('t', '2026-12-16:PAC-1:EV-1');
     await api.metrics('t');
     await api.controlClock('t', { accion: 'pausar' });
     await api.controlSimulator('t', { caido: true });
@@ -45,7 +44,6 @@ describe('solicitudes', () => {
       ['POST', '/api/turnos/t/eventos/lote', '{"a":1}\n', 'application/x-ndjson'],
       ['GET', '/api/turnos/t/pacientes/PAC-1', null, null],
       ['POST', '/api/turnos/t/pacientes/PAC-1/asignacion', null, null],
-      ['POST', '/api/turnos/t/asignaciones/2026-12-16%3APAC-1%3AEV-1/cierre', null, null],
       ['GET', '/api/turnos/t/metricas', null, null],
       ['PUT', '/api/turnos/t/reloj', '{"accion":"pausar"}', type],
       ['PUT', '/api/turnos/t/simulador', '{"caido":true}', type],
@@ -102,11 +100,7 @@ describe('órdenes de una persona', () => {
       (api) => api.discharge('t', 'PAC-1', { visita, tipo: 'alta' }),
       'pacientes/PAC-1/salida',
     ],
-    [
-      'llamado',
-      (api) => api.call('t', 'PAC-1', { visita, box: 'B', vez: 1 }),
-      'pacientes/PAC-1/llamado',
-    ],
+    ['sigue aquí', (api) => api.stay('t', 'PAC-1', { visita }), 'pacientes/PAC-1/permanencia'],
     ['extensión', (api) => api.extend('t', '2026-12-17T06:00'), 'extension'],
     [
       'anulación',

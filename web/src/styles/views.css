@@ -297,7 +297,7 @@
   margin: var(--space-3);
 }
 
-:is(.done-slot, .held-foot):empty {
+.done-slot:empty {
   display: none;
 }
 
@@ -319,10 +319,6 @@
   width: 17.5rem;
   margin-inline-start: auto;
   font-size: var(--text-sm);
-}
-
-.held-foot {
-  display: none;
 }
 
 .done {
@@ -654,6 +650,19 @@
 .tile .waits {
   flex-basis: 100%;
   color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.125rem;
+}
+
+/* Más de 90 minutos: una pregunta, no una alarma. */
+:is(.tile, .box)[data-ask] {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+}
+
+.long-in {
+  flex-basis: 100%;
+  color: var(--warning);
   font-size: var(--text-sm);
   line-height: 1.125rem;
 }

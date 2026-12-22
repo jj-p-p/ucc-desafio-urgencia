@@ -5,9 +5,6 @@ import {
   type AssignmentView,
   type BatchReceipt,
   type Board,
-  type CallAnnulmentOrder,
-  type CallOrder,
-  type CallResponse,
   type CareOrder,
   type ClarificationOrder,
   type ClockCommand,
@@ -23,12 +20,12 @@ import {
   type MetricsResponse,
   type OrderResponse,
   type PatientResponse,
-  type PublicCalls,
   type QueueResponse,
   type SimulatorCommand,
   type SimulatorView,
   STREAM_BOARD_EVENT,
   STREAM_END_EVENT,
+  type StayOrder,
   type TriageOrder,
 } from '../../../src/contract.ts';
 import { ER1, ER3 } from './texts.ts';
@@ -122,10 +119,10 @@ export function createApi(fetcher: typeof fetch = (input, init) => fetch(input, 
     `${turn(id)}/pacientes/${encodeURIComponent(patientId)}`;
   /** What a person says on the board happened. */
   const order =
-    <Order, Answer = OrderResponse>(path: string) =>
-    async (id: string, patientId: string, order: Order): Promise<Answer & Done> => {
+    <Order>(path: string) =>
+    async (id: string, patientId: string, order: Order): Promise<OrderResponse & Done> => {
       const url = `${person(id, patientId)}/${path}`;
-      const { body, created } = await exchange<Answer>('POST', url, JSON.stringify(order));
+      const { body, created } = await exchange<OrderResponse>('POST', url, JSON.stringify(order));
       return { ...body, cambio: created };
     };
 
@@ -150,8 +147,6 @@ export function createApi(fetcher: typeof fetch = (input, init) => fetch(input, 
         'POST',
         `${turn(id)}/pacientes/${encodeURIComponent(patientId)}/asignacion`,
       ),
-    confirmRelease: (id: string, key: string) =>
-      call<AssignmentView>('POST', `${turn(id)}/asignaciones/${encodeURIComponent(key)}/cierre`),
     metrics: (id: string) => call<MetricsResponse>('GET', `${turn(id)}/metricas`),
     controlClock: (id: string, command: ClockCommand) =>
       call<Board>('PUT', `${turn(id)}/reloj`, JSON.stringify(command)),
@@ -160,8 +155,7 @@ export function createApi(fetcher: typeof fetch = (input, init) => fetch(input, 
     care: order<CareOrder>('atencion'),
     discharge: order<DischargeOrder>('salida'),
     clarify: order<ClarificationOrder>('aclaracion'),
-    call: order<CallOrder, CallResponse>('llamado'),
-    annulCall: order<CallAnnulmentOrder, CallResponse>('llamado/anulacion'),
+    stay: order<StayOrder>('permanencia'),
     annul: async (id: string, eventId: string, order: AnnulmentOrder) => {
       const url = `${turn(id)}/eventos/${encodeURIComponent(eventId)}/anulacion`;
       const { body, created } = await exchange<OrderResponse>('POST', url, JSON.stringify(order));
@@ -182,8 +176,6 @@ export function createApi(fetcher: typeof fetch = (input, init) => fetch(input, 
       ),
     queueAt: (id: string, cut: LocalDateTime) =>
       call<QueueResponse>('GET', `${turn(id)}/cola?corte=${cut}`),
-    publicCalls: (code: string) =>
-      call<PublicCalls>('GET', `/llamados/${encodeURIComponent(code)}`),
     controlSimulator: (id: string, command: SimulatorCommand) =>
       call<SimulatorView>('PUT', `${turn(id)}/simulador`, JSON.stringify(command)),
   };

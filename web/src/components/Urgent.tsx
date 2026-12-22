@@ -4,23 +4,11 @@ import { type StripInput, urgentPieces } from '../lib/strip.ts';
 import * as T from '../lib/texts.ts';
 import { useTurn } from '../turn.ts';
 import { Icon } from './Icon.tsx';
-import { Weighed } from './pieces.tsx';
 
 /** The model of the strip follows the last board, never the one the list holds. */
 export function useStripInput(): StripInput {
-  const { board, pending, notices, health, heard, seen, volvio, dismissed } = useTurn();
-  const now = useNow();
-  return {
-    board,
-    pending,
-    notices,
-    health,
-    heardAt: heard.at,
-    now,
-    seen,
-    volvio,
-    dismissed,
-  };
+  const { board, pending, health, heard, seen } = useTurn();
+  return { board, pending, health, heardAt: heard.at, now: useNow(), seen };
 }
 
 /**
@@ -65,9 +53,7 @@ export function Urgent() {
   const content = (
     <>
       {icon && <Icon name={icon} />}
-      <span>
-        <Weighed text={text} />
-      </span>
+      <span>{text}</span>
     </>
   );
   return (
