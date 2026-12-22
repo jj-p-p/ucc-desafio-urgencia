@@ -238,8 +238,6 @@ export const BOX = {
   go: 'Pasar',
   owed: (count: number) => (count === 1 ? 'Falta 1 salida' : `Faltan ${count} salidas`),
 };
-/** Leaving a box, in one click. */
-export const OUT = { alta: 'Alta', hospitalizacion: 'Hospitalizar' } as const;
 
 // ---------------------------------------------------------------- Empty
 
@@ -258,7 +256,7 @@ export const PP3 = (people: readonly string[]) =>
 export const PP4 = {
   more: (count: number) => many(count, '1 más en la cola', '{n} más en la cola'),
   saturation: (count: number, threshold: number) =>
-    `Saturación: ${count} en C3. El límite es ${threshold}`,
+    `Saturación: ${count} en C3. Se avisa desde ${threshold}`,
   untriaged: (count: number) => `Sin triage: ${count}`,
 };
 export const PP5 = {

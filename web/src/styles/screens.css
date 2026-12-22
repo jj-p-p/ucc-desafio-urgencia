@@ -199,6 +199,7 @@
 }
 
 .staff .strip {
+  display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr) fit-content(calc(520 * var(--unit)));
   height: auto;
   font-size: calc(36 * var(--unit));
@@ -207,6 +208,19 @@
 
 .staff .people {
   display: flex;
+}
+
+.staff :is(.piece, .beds) {
+  display: flex;
+  align-items: center;
+}
+
+.staff .strip [data-tone="danger"] {
+  color: var(--danger);
+}
+
+.staff .strip [data-tone="warning"] {
+  color: var(--warning);
 }
 
 .staff .piece {

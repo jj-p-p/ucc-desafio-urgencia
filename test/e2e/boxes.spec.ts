@@ -1,7 +1,4 @@
-import { expect, test } from './support.ts';
-
-/** Las demoras del sistema de camas son al azar: una solicitud puede tomar varias rondas. */
-const BOX_TIMEOUT = 25_000;
+import { BOX_TIMEOUT, expect, test } from './support.ts';
 
 test('un clic pide el box y otro pasa a la persona, que se va sola de la lista', async ({
   page,

@@ -43,7 +43,7 @@ export type DialogRequest =
   | { tipo: 'nuevo_turno' }
   | { tipo: 'mas' };
 
-/** What the last action did. It lasts until the next one. */
+/** What the last action did. It lasts until the next one, for a while and only in its view. */
 export interface Receipt {
   text: string;
   /** For the narrow footer of the queue. */

@@ -36,9 +36,7 @@ test('a las 11:05 y a las 12:00 muestra el orden oficial', async ({ page, board 
   for (const [index, { paciente_id, categoria_efectiva, escalada }] of noon.entries()) {
     expect(groups[index]?.title, paciente_id).toContain(`Se atienden como C${categoria_efectiva}`);
     expect(groups[index]?.isNext, paciente_id).toBe(index === 0);
-    await expect(board.row(paciente_id).getByText(/sube a C\d por espera/)).toHaveCount(
-      escalada ? 1 : 0,
-    );
+    await expect(board.row(paciente_id).locator('.raised')).toHaveCount(escalada ? 1 : 0);
   }
 });
 

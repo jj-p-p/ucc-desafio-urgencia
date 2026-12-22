@@ -2,7 +2,7 @@ import { useTurn } from '../turn.ts';
 import { Button } from './Button.tsx';
 import { Sentence } from './pieces.tsx';
 
-/** What the last action did, until the next one. */
+/** What the last action did. */
 export function ReceiptLine() {
   const { receipt, open, stale } = useTurn();
   if (!receipt) return null;

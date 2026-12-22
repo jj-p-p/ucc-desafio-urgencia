@@ -55,6 +55,21 @@ test('las atrasadas aparecen solas cuando se cumple el plazo', async ({ page, bo
   }
 });
 
+test('quien abre el tablero después ve lo mismo en el encabezado: C2 atrasadas y pendientes', async ({
+  board,
+  newTurn,
+}) => {
+  const turn = await newTurn('12:00');
+  await board.open(turn);
+  await expect(board.urgent).toContainText('C2 atrasadas: 3');
+  await turn.setBedSystemDown(true);
+  await turn.requestBox('PAC-225');
+  await expect.poll(async () => (await turn.board()).resumen.pendientes_de_box).toBe(1);
+  await board.goTo('Triage');
+  // Se lee lo que acaba de pasar y se cuenta el resto.
+  await expect(board.urgent).toContainText('PAC-225 pendiente de box+1');
+});
+
 test('el pie cuenta las C1 y C2 que no se ven, y lleva a la primera', async ({
   page,
   board,

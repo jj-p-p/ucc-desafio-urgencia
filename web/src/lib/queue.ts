@@ -61,7 +61,7 @@ function boxMark(row: QueueRow, { board, ended }: RowContext): Mark | null {
   const status = row.asignacion?.estado;
   if (status === 'cerrada') return warning(ended ? T.TE9 : T.ET16);
   if (isPending(row)) return ended ? warning(T.TE9) : warning(T.ET5);
-  if (status === 'requiere_revision') return warning(ended ? T.TE9 : T.ET6);
+  if (status === 'requiere_revision') return warning(ended ? T.TE9 : T.ET5);
   const box = boxOf(row);
   if (!box) return null;
   const { inside, shared } = clashOf(row, board);
@@ -152,6 +152,8 @@ export function actionOf(row: QueueRow, { board, ended }: RowContext): Step {
 
 /** How long «Deshacer» stays where the person was. */
 export const UNDO_MS = 6_000;
+/** What an action answered stays on the screen this long: enough to read it twice. */
+export const RECEIPT_MS = 15_000;
 
 /** Somebody who just went into a box or left it, still in their place. */
 export interface Done {

@@ -1,7 +1,6 @@
 import * as T from '../lib/texts.ts';
 import { useTurn } from '../turn.ts';
 import { Button } from './Button.tsx';
-import { Weighed } from './pieces.tsx';
 
 /** The buttons of an ended turn. «Extender 12 horas» is the only filled one. */
 export function EndedActions({ pastFact = true }: { pastFact?: boolean }) {
@@ -36,11 +35,13 @@ interface EndedCardProps {
 /** Takes the place the card of each view already has: nothing changes size when a turn ends. */
 export function EndedCard({ className = '', pastFact = true }: EndedCardProps) {
   const { board } = useTurn();
+  const { strong, rest } = T.TE1(board.reloj.fin);
   return (
     <section className={`now ended ${className}`} aria-label="Turno terminado">
       <div className="ended-text">
         <p>
-          <Weighed text={T.TE1(board.reloj.fin)} />
+          <b>{strong}</b>
+          <span className="long">{rest}</span>
         </p>
       </div>
       <EndedActions pastFact={pastFact} />

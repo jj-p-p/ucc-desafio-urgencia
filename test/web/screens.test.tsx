@@ -191,16 +191,15 @@ describe('frame', () => {
   test('says in the header only what cannot wait, and who it is about', () => {
     const urgent = (part: Partial<Board>) =>
       text(inTurn(<Header current="cola" />, part).match(/class="urgent".*?<\/div>/s)?.[0] ?? '');
-    expect(urgent({ ...BUSY, por_aclarar: [] })).toBe('');
+    expect(urgent({ reloj: RUNNING })).toBe('');
+    expect(urgent({ ...BUSY, por_aclarar: [] })).toMatch(/PAC-3 pendiente de box.*\+1/);
     const c1 = queueRow({ paciente_id: 'PAC-9', categoria_triage: 1 });
     expect(urgent({ ...BUSY, cola: [c1] })).toContain('C1: PAC-9');
     // Also in pause: the person waits the same.
     expect(urgent({ cola: [c1] })).toContain('C1: PAC-9');
     const { sistema_camas } = board();
     const down = { ...sistema_camas, estado: 'caido' } as const;
-    expect(urgent({ ...BUSY, por_aclarar: [], sistema_camas: down })).toContain(
-      'Camas no responde',
-    );
+    expect(urgent({ reloj: RUNNING, sistema_camas: down })).toContain('Camas no responde');
     expect(urgent({ ...BUSY, cola: [c1], sistema_camas: down })).toMatch(/PAC-9.*\+2/);
   });
 });
@@ -213,6 +212,18 @@ describe('queue', () => {
     const [body = ''] = elements(inTurn(<QueueView />, { reloj: RUNNING, cola }), 'table');
     const rows = [...body.matchAll(/data-row="([^"]+)"/g)].map(([, code]) => code);
     expect(rows).toEqual(['PAC-9', 'PAC-1', 'PAC-5']);
+  });
+
+  test('whoever moved up by waiting says it in the row, next to the triage they keep', () => {
+    const up = queueRow({
+      paciente_id: 'PAC-4',
+      categoria_triage: 3,
+      categoria_efectiva: 2,
+      escalada: true,
+    });
+    const shown = inTurn(<QueueView />, { cola: [up, queueRow({ paciente_id: 'PAC-5' })] });
+    expect(text(shown)).toContain('sube a C2 por espera');
+    expect(shown.split('class="raised"')).toHaveLength(2);
   });
 
   test('is a table: every row has its header, and every button says for whom it is', () => {
@@ -424,7 +435,7 @@ test('a screen that breaks says so and offers to load again', () => {
   const broken = new ErrorBoundary({ children: 'Cola' });
   expect(broken.render()).toBe('Cola');
   broken.state = ErrorBoundary.getDerivedStateFromError();
-  const shown = html(<>{broken.render()}</>);
+  const shown = html(<main>{broken.render()}</main>);
   expect(text(shown)).toContain('Lo que registraste está guardado');
   expect(elements(shown, 'button')).toHaveLength(1);
 });

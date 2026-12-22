@@ -63,8 +63,8 @@ describe('people', () => {
       por_aclarar: [unresolvedRow()],
     });
     expect(people(from)).toEqual(['C1: PAC-1 +1', 'Por aclarar: 1', 'C2 atrasadas: 2']);
-    // The rows already say who is late: only what cannot wait takes the header.
-    expect(urgent(from)).toEqual(['C1: PAC-1 +1', 'Por aclarar: 1']);
+    // In the header too, and also on a screen that opened after they were late.
+    expect(urgent(from)).toEqual(people(from));
     expect(urgentPieces(from)[0]).toMatchObject({ patient: 'PAC-1', tone: 'danger' });
   });
 
@@ -74,9 +74,13 @@ describe('people', () => {
     const key = [...seen.keys()].find((name) => name.includes('PAC-2')) ?? '';
     expect(key).not.toBe('');
     seen.set(key, NOW);
-    expect(urgent({ ...from, seen })).toEqual(['PAC-2, C2, superó 10 min']);
-    expect(urgent({ ...from, seen, now: NOW + FRESH_MS - 1 })).toHaveLength(1);
-    expect(urgent({ ...from, seen, now: NOW + FRESH_MS })).toEqual([]);
+    const both = ['PAC-2, C2, superó 10 min', 'C2 atrasadas: 2'];
+    expect(urgent({ ...from, seen })).toEqual(both);
+    expect(urgent({ ...from, seen, now: NOW + FRESH_MS - 1 })).toEqual(both);
+    expect(urgent({ ...from, seen, now: NOW + FRESH_MS })).toEqual(['C2 atrasadas: 2']);
+    // Alone, the name says it all.
+    const alone = input({ cola: [c2('PAC-2', 11)] });
+    expect(urgent({ ...alone, seen })).toEqual(['PAC-2, C2, superó 10 min']);
   });
 
   test('without anybody urgent, a step nobody registered is said', () => {
@@ -84,6 +88,50 @@ describe('people', () => {
     const owed = { boxes: boxes({ 'BOX-2': { paso_por_registrar } }) };
     expect(people(input(owed))).toEqual(['Falta registrar quién pasó a BOX-2']);
     expect(people(input({ ...owed, cola: [c1()] }))).toEqual(['C1: PAC-1']);
+  });
+});
+
+describe('without an answer of the bed system', () => {
+  const pending = (paciente_id: string) =>
+    queueRow({
+      paciente_id,
+      categoria_triage: 4,
+      excedido_min: 0,
+      asignacion: assignment({
+        clave: paciente_id,
+        estado: 'pendiente_de_box',
+        pendiente_desde: reloj.hora,
+      }),
+    });
+
+  test('names who is pending, or counts them, in the header of every view', () => {
+    const one = input({ cola: [pending('PAC-5')] });
+    expect(urgentPieces(one)).toEqual([
+      expect.objectContaining({
+        patient: 'PAC-5',
+        tone: 'warning',
+        text: 'PAC-5 pendiente de box',
+      }),
+    ]);
+    const two = input({ cola: [pending('PAC-5'), pending('PAC-6')] });
+    expect(urgent(two)).toEqual(['Pendientes de box: 2']);
+  });
+
+  test('the outage says it for everybody, and an ended turn asks nothing', () => {
+    const cola = [pending('PAC-5')];
+    const down = { ...sistema_camas, estado: 'caido' as const };
+    expect(urgent(input({ cola, sistema_camas: down }))).toEqual(['Camas no responde']);
+    expect(urgent(input({ cola }, { health: 'terminado' }))).toEqual([]);
+  });
+
+  test('how many C2 are late never hides it', () => {
+    const cola = [c2('PAC-2', 90), pending('PAC-5')];
+    const down = { ...sistema_camas, estado: 'caido' as const };
+    expect(urgent(input({ cola }))).toEqual(['PAC-5 pendiente de box', 'C2 atrasadas: 1']);
+    expect(urgent(input({ cola, sistema_camas: down }))).toEqual([
+      'Camas no responde',
+      'C2 atrasadas: 1',
+    ]);
   });
 });
 

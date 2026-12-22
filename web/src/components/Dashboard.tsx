@@ -23,7 +23,7 @@ import { clockTime } from '../lib/format.ts';
 import { isEnded, runsAlone } from '../lib/health.ts';
 import { pendingOf, turnNoticesOf, waitingCount } from '../lib/pending.ts';
 import { dismissals, type KeyValueStorage, type Theme } from '../lib/preferences.ts';
-import { type Done, UNDO_MS, withDone } from '../lib/queue.ts';
+import { type Done, RECEIPT_MS, UNDO_MS, withDone } from '../lib/queue.ts';
 import type { ReadyState, Session } from '../lib/session.ts';
 import { RECONNECTED } from '../lib/strip.ts';
 import * as T from '../lib/texts.ts';
@@ -107,7 +107,7 @@ export function Dashboard(props: DashboardProps) {
   const { api, session, state, tab, theme, setTheme, onLeave } = props;
   const { board, heard, seen, volvio } = state;
   const turnId = board.turno.turno_id;
-  const [place, go] = usePlace();
+  const [place, setPlace] = usePlace();
   const { view, section } = place;
   const { stack, open, close } = useDialogs();
   const health = useHealth(board, heard);
@@ -128,6 +128,19 @@ export function Dashboard(props: DashboardProps) {
     setReceipt(next);
     setRefusal(null);
   }, []);
+  useEffect(() => {
+    if (!receipt) return;
+    const timer = setTimeout(() => setReceipt(null), RECEIPT_MS);
+    return () => clearTimeout(timer);
+  }, [receipt]);
+  // Another view has nothing to say about what was done in this one.
+  const go = useCallback(
+    (...to: Parameters<typeof setPlace>) => {
+      tell(null);
+      setPlace(...to);
+    },
+    [setPlace, tell],
+  );
   const refuse = useCallback((message: string | null) => setRefusal(message), []);
 
   const onBoard = session.accept;

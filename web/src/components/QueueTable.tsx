@@ -105,7 +105,14 @@ function Row({ row, context, next }: { row: QueueRow; context: RowContext; next:
       <th scope="row" className="who-line">
         <PatientCode id={row.paciente_id} stop />
         <CategoryBadge category={row.categoria_triage} />
-        {next && <b className="next">{T.NEXT}</b>}
+        {next && <b className="next">{T.ET3}</b>}
+        {row.escalada && (
+          <span className="raised" aria-hidden="true">
+            <Icon name="arrowUp" />
+            <span className="long">{T.ET4(row.categoria_efectiva)}</span>
+            <span className="short">C{row.categoria_efectiva}</span>
+          </span>
+        )}
         {needsReason(row, step) && marks[0] && (
           <span className="mark" aria-hidden="true">
             {marks[0].text}

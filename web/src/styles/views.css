@@ -545,6 +545,20 @@
   min-width: 0;
 }
 
+.raised {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.raised .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
 .mark {
   color: var(--warning);
   font-size: var(--text-sm);
@@ -795,10 +809,13 @@ footer:has(.done) .when-idle {
   font-size: var(--text-sm);
 }
 
-/* Dos personas a la vista; con más, la lista de ese box se desplaza. */
+/*
+ * El alto sale de la ventana y no de cuántas personas hay: las tarjetas no se mueven. Con más gente
+ * de la que cabe, la lista de ese box se desplaza.
+ */
 .box {
   grid-template-rows: 2.5rem minmax(0, 1fr) auto;
-  height: 13.25rem;
+  height: clamp(13.25rem, (100dvh - 17rem) / 2, 17.25rem);
 }
 
 .box > header {
@@ -842,9 +859,14 @@ footer:has(.done) .when-idle {
 }
 
 .inside .patient {
-  flex-basis: 100%;
   font-size: var(--text-md);
   line-height: 1.375rem;
+}
+
+/* Código y categoría arriba, el tiempo abajo: dos líneas, con pregunta o sin ella. */
+.inside .who > :is(.muted, .long-in) {
+  flex-basis: 100%;
+  line-height: 1.125rem;
 }
 
 .box .button {
@@ -1313,7 +1335,7 @@ footer:has(.done) .when-idle {
 
   /* Quién y cuánto a la izquierda; la acción, a la derecha y al alcance del pulgar. */
   .row {
-    grid-template: 1.625rem 1.375rem / auto minmax(0, 1fr) 9.5rem;
+    grid-template: minmax(1.625rem, auto) 1.375rem / auto minmax(0, 1fr) 9.5rem;
     align-content: center;
     gap: 0 var(--space-2);
     padding-inline: var(--space-3) var(--space-2);
@@ -1321,7 +1343,19 @@ footer:has(.done) .when-idle {
 
   .row .who-line {
     grid-area: 1 / 1 / 2 / 3;
-    gap: var(--space-2);
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+  }
+
+  .row .who-line .badge {
+    width: 1.75rem;
+    height: 1.25rem;
+    font-size: var(--text-sm);
+  }
+
+  .raised {
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
   }
 
   .row :is(.wait, .left) {
@@ -1474,6 +1508,8 @@ footer:has(.done) .when-idle {
     padding-inline: var(--space-3) 0;
     border: 0;
     font-size: var(--text-sm);
+    line-height: 1.125rem;
+    white-space: normal;
   }
 
   .v-boxes .box > header h3 {
@@ -1494,6 +1530,10 @@ footer:has(.done) .when-idle {
     padding-block: var(--space-1);
   }
 
+  .inside .long-in {
+    white-space: normal;
+  }
+
   .inside:last-child {
     border: 0;
   }
@@ -1509,21 +1549,29 @@ footer:has(.done) .when-idle {
     background: var(--bg);
   }
 
-  /* Terminado: el encabezado ya lo dice; aquí quedan solo los botones. */
+  /* Terminado: qué pasó y las dos salidas; la explicación queda para la pantalla ancha. */
   .ended,
   .ended.wide {
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    align-items: center;
+    grid-template: auto auto / minmax(0, 1fr);
   }
 
-  .ended-text,
+  .v-cola > .ended {
+    margin: var(--space-2);
+  }
+
   .ended-do .link {
     display: none;
   }
 
-  .ended-do {
+  .ended-text,
+  :is(.v-boxes, .v-triage) .ended-text {
+    padding-block-start: var(--space-2);
+  }
+
+  .ended-do,
+  :is(.v-boxes, .v-triage) .ended-do {
     flex-wrap: nowrap;
-    padding: 0 var(--space-2);
+    padding: var(--space-1) var(--space-2) var(--space-2);
   }
 
   .ended-do .button {

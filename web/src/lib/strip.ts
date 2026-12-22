@@ -76,13 +76,9 @@ export function peoplePieces({ board, pending, now, seen }: StripInput): StripPi
     const text = T.FR8_SHORT(patient, limit);
     pieces.push({ key: 'c2-nueva', tone: 'danger', icon: 'clock', patient, text });
   }
-  if (over.personas.length > 0) {
-    pieces.push({
-      key: 'c2',
-      icon: 'clock',
-      ...(crossed.size > 1 && { tone: 'danger' }),
-      text: T.FR7(over.personas.length),
-    });
+  // Whoever is already named is not counted alone right after.
+  if (over.personas.length > (single ? 1 : 0)) {
+    pieces.push({ key: 'c2', tone: 'danger', icon: 'clock', text: T.FR7(over.personas.length) });
   }
   if (pieces.length > 0) return pieces;
 
@@ -106,17 +102,29 @@ export function counters(pending: Pending): StripPiece[] {
     ...(unclear > 0
       ? [{ key: 'aclarar', tone: 'danger' as const, text: T.COUNTERS.unclear(unclear) }]
       : []),
-    ...(c2 > 0 ? [{ key: 'c2', text: T.COUNTERS.c2(c2) }] : []),
+    ...(c2 > 0 ? [{ key: 'c2', tone: 'danger' as const, text: T.COUNTERS.c2(c2) }] : []),
   ];
 }
 
-/** What cannot wait, in order. What the views already say in their place is left out. */
+/**
+ * What cannot wait, in order: only the first one is read. How many C2 are late goes last, because it
+ * is there for hours and would hide what just happened.
+ */
 export function urgentPieces(input: StripInput): StripPiece[] {
-  const { health, board, heardAt, now } = input;
-  const pieces = peoplePieces(input).filter(({ tone }) => tone);
-  if (board.sistema_camas.estado === 'caido' && health !== 'terminado') {
-    pieces.push({ key: 'camas', tone: 'danger', icon: 'bed', text: T.CA2 });
+  const { health, board, pending, heardAt, now } = input;
+  const people = peoplePieces(input).filter(({ tone }) => tone);
+  const pieces = people.filter(({ key }) => key !== 'c2');
+  const waiting = pending.pendiente_de_box.personas;
+  if (health !== 'terminado') {
+    if (board.sistema_camas.estado === 'caido') {
+      pieces.push({ key: 'camas', tone: 'danger', icon: 'bed', text: T.CA2 });
+    } else if (waiting[0]) {
+      const text = T.WITHOUT_ANSWER(waiting[0], waiting.length - 1);
+      const patient = waiting.length === 1 && { patient: waiting[0] };
+      pieces.push({ key: 'pendientes', tone: 'warning', icon: 'bed', ...patient, text });
+    }
   }
+  pieces.push(...people.filter(({ key }) => key === 'c2'));
   if (health === 'sin_datos') {
     const text = T.FR4_SHORT(ageLabel(now - heardAt));
     return [{ key: 'estado', tone: 'warning', icon: 'offline', text }, ...pieces];

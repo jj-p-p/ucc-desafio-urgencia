@@ -1,4 +1,5 @@
 import {
+  BOX_TIMEOUT,
   type BoardPage,
   coveredFocus,
   cutTexts,
@@ -162,7 +163,7 @@ test('en cada estado del turno el encabezado y la lista conservan su lugar', asy
   const paused = await place();
   await turn.setBedSystemDown(true);
   for (const patient of ['PAC-204', 'PAC-221', 'PAC-223']) await turn.requestBox(patient);
-  await expect(board.header).toContainText('Camas no responde');
+  await expect(board.header).toContainText('Camas no responde', { timeout: BOX_TIMEOUT });
   expect(await place(), 'camas').toEqual(paused);
   await turn.put('/reloj', { accion: 'reproducir', velocidad: 'real' });
   await expect(board.header).toHaveAttribute('data-health', 'ok');
@@ -294,6 +295,15 @@ for (const width of [360, 768, 1280]) {
         if (below) expect(below.top, selector).toBeGreaterThanOrEqual(bottom - 1);
       }
     }
+    // Lo escrito en el título del box y en cada persona queda dentro de su propio lugar.
+    const spilled = await page
+      .locator('[data-card] > header, [data-card] [data-row], [data-card] [data-row] > .who')
+      .evaluateAll((all) =>
+        all
+          .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+          .map((e) => e.textContent),
+      );
+    expect(spilled).toEqual([]);
   });
 }
 

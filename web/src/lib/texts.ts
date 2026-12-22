@@ -47,6 +47,8 @@ export const FR9 = (patient: string, more: number) =>
   );
 export const FR10 = (patient: string, more: number) =>
   weigh('Pendiente de box, camas no contestó:', ` ${patient}${more > 0 ? ` y ${more} más` : ''}`);
+export const WITHOUT_ANSWER = (patient: string, more: number) =>
+  more > 0 ? `Pendientes de box: ${more + 1}` : `${patient} ${ET5}`;
 export const FR11_NAME = (count: number) =>
   count === 0 ? 'Ver avisos' : many(count, 'Ver 1 aviso más', 'Ver {n} avisos más');
 export const FR12 = 'Sin avisos urgentes';
@@ -102,12 +104,10 @@ export const ET1 = (category: number, count: number) =>
   `Se atienden como C${category}: ${many(count, '1 persona', '{n} personas')}`;
 export const ET2 = (category: number, count: number) =>
   many(count, `1 sube desde C${category}`, `{n} suben desde C${category}`);
-export const NEXT = 'Sigue';
 export const ET3 = 'Sigue';
 export const ET4 = (category: number) => `sube a C${category} por espera`;
 /** The state of the challenge, with its own words. */
 export const ET5 = 'pendiente de box';
-export const ET6 = 'pendiente de box';
 export const ET7 = (category: number, hour: string) => `empeoró: sería C${category}, ${hour}`;
 export const ET8 = (category: number, hour: string) => `C${category} por aclarar, ${hour}`;
 export const ET9 = (from: number, to: number) => `corregida de C${from} a C${to}`;
