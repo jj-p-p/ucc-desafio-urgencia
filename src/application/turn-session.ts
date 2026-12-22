@@ -24,6 +24,8 @@ export interface TurnSession {
    */
   commit<T>(work: (draft: TurnDraft) => T): T;
   board(): Board;
+  /** Si ese evento viene de la jornada de ejemplo. */
+  isScripted(eventId: string): boolean;
   subscribe(listener: BoardListener): () => void;
   readonly screens: number;
   /** Alguien usó el turno: el plazo para eliminarlo empieza de nuevo. */
@@ -109,6 +111,8 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
         ...content,
       };
     },
+
+    isScripted: (eventId) => script.some(({ id }) => id === eventId),
 
     subscribe(listener) {
       if (listeners.size >= LIMITS.maxStreamsPerTurn) {

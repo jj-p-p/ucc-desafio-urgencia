@@ -67,7 +67,7 @@ describe('archivo', () => {
     const second = open();
     expect(contents(second, 'a')).toEqual(saved);
     expect(second.turns().map((stored) => stored.id)).toEqual(['a', 'b']);
-    expect(second.appendReceipt('a', receipt('EV-2')).sequence).toBe(2);
+    expect(second.appendReceipt('a', receipt('EV-2')).sequence).toBe(3);
     expect(second.appendLog('a', [logEntry()])[0]?.sequence).toBe(3);
   });
 

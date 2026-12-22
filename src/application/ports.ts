@@ -6,6 +6,7 @@
 
 import type { BedConnector, Timers } from '../beds/types.ts';
 import type {
+  AnnulmentReason,
   AssignmentView,
   AttemptResult,
   BatchReceipt,
@@ -48,6 +49,7 @@ export interface Application {
   registerTriage(turnId: string, patientId: string, order: unknown): OrderResult;
   startCare(turnId: string, patientId: string, order: unknown): OrderResult;
   endCare(turnId: string, patientId: string, order: unknown): OrderResult;
+  annul(turnId: string, eventId: string, order: unknown): OrderResult;
   /** Guarda la solicitud y vuelve de inmediato; la ronda sigue en segundo plano. */
   requestBox(turnId: string, patientId: string): AssignmentView;
   confirmRelease(turnId: string, key: string): AssignmentView;
@@ -138,6 +140,24 @@ export interface ReceiptRecord {
   readonly receipt: EventReceipt;
 }
 
+/** Lo que una persona decidió y no es un hecho clínico. */
+export type Order = {
+  readonly type: 'annulment';
+  readonly patientId: string;
+  readonly eventId: string;
+  /** Null si se corrigió: el evento correcto es `replacedBy`. */
+  readonly reason: AnnulmentReason | null;
+  readonly replacedBy: string | null;
+};
+
+export interface OrderRecord {
+  /** Comparte la numeración de las recepciones: dice qué se supo antes. */
+  readonly sequence: number;
+  readonly receivedAt: Instant;
+  readonly turnClock: Minute;
+  readonly order: Order;
+}
+
 export interface LogRecord {
   readonly sequence: number;
   readonly type: LogType;
@@ -193,6 +213,8 @@ export interface Store {
   appendReceipt(turnId: string, receipt: Omit<ReceiptRecord, 'sequence'>): ReceiptRecord;
   /** En orden de recepción. */
   receipts(turnId: string): ReceiptRecord[];
+  appendOrder(turnId: string, order: Omit<OrderRecord, 'sequence'>): OrderRecord;
+  orders(turnId: string): OrderRecord[];
 
   appendLog(turnId: string, entries: ReadonlyArray<Omit<LogRecord, 'sequence'>>): LogRecord[];
   log(turnId: string, after: number, limit: number): LogRecord[];

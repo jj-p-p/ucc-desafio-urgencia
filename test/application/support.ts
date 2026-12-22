@@ -237,6 +237,8 @@ export function shortcuts({ app }: Pick<Service, 'app'>, turnId: string) {
       }),
     passTo: (box: string, order: object = {}, patientId = 'P') =>
       app.startCare(turnId, patientId, { visita: visitOf(patientId), box, ...order }),
+    undo: (eventId: string | null | undefined, motivo = 'persona_equivocada') =>
+      app.annul(turnId, eventId ?? 'ninguno', { motivo }),
     leave: (tipo: 'alta' | 'hospitalizacion' = 'alta', order: object = {}, patientId = 'P') =>
       app.endCare(turnId, patientId, { visita: visitOf(patientId), tipo, ...order }),
     board: () => app.board(turnId),

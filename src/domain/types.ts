@@ -144,6 +144,8 @@ export interface Projection {
   readonly events: readonly ClinicalEvent[];
   readonly episodes: ReadonlyMap<string, readonly Episode[]>;
   readonly rejections: ReadonlyMap<string, RejectionReason>;
+  /** Eventos que alguien dejó sin efecto: siguen en `events`, pero no cuentan ni se rechazan. */
+  readonly annulled: ReadonlySet<string>;
   readonly saturationAlerts: ReadonlyArray<{ readonly at: Minute; readonly waiting: number }>;
 }
 
@@ -222,7 +224,14 @@ export interface QueueEntry {
 export interface Engine {
   empty(rules: Rules, window: EventWindow): Projection;
   /** Rehace la proyección desde cero. Los identificadores repetidos se ignoran tras el primero. */
-  project(rules: Rules, window: EventWindow, events: Iterable<ClinicalEvent>): Projection;
+  project(
+    rules: Rules,
+    window: EventWindow,
+    events: Iterable<ClinicalEvent>,
+    annulled?: Iterable<string>,
+  ): Projection;
+  /** Equivale a `project` con ese evento también anulado. */
+  annul(projection: Projection, eventId: string): Projection;
   /** Equivale a `project` con el evento agregado. No modifica la proyección recibida. */
   ingest(projection: Projection, event: ClinicalEvent): IngestResult;
   /** Cola a esa hora: solo considera eventos con hora menor o igual y no emite nada. */
@@ -305,7 +314,9 @@ export type AssignmentSignal =
    * consulta falla no hay señal: la asignación sigue `superseded` y se vuelve a consultar.
    */
   | { readonly type: 'reservation_checked'; readonly box: string | null }
-  | { readonly type: 'released_by_hand' };
+  | { readonly type: 'released_by_hand' }
+  /** Se anuló el paso a `box` que cerró la solicitud: la persona vuelve a esperar. */
+  | { readonly type: 'care_annulled'; readonly box: string; readonly at: Minute };
 
 /**
  * src/domain/assignment.ts exporta `assignmentMachine: AssignmentMachine`.

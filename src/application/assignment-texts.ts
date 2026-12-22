@@ -63,6 +63,11 @@ export function unusedBoxText(
   return `${fact} Ahí ${who} en atención: no pases a nadie más sin revisar.`;
 }
 
+/** Volver a pedirlo daría el mismo box, que ya se revisó. */
+export function reviewedBoxText(patientId: string, box: string | null): string {
+  return `No se pidió box para ${patientId}: camas daría otra vez ${box}, que ya se marcó como revisado. Sigue en la cola: elige el box a mano.`;
+}
+
 const ATTEMPT_TEXT: Readonly<Record<AttemptResult, string>> = {
   asignado: 'box asignado',
   no_disponible: 'sistema no disponible',

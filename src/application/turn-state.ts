@@ -7,6 +7,7 @@ import type {
   AssignmentRecord,
   AttemptRecord,
   LogRecord,
+  OrderRecord,
   ReceiptRecord,
   Store,
   TurnRecord,
@@ -21,6 +22,7 @@ export interface TurnState {
   readonly turn: TurnRecord;
   readonly projection: Projection;
   readonly receipts: readonly ReceiptRecord[];
+  readonly orders: readonly OrderRecord[];
   /** Hechos registrados y vigentes: clave -> secuencia en la bitácora. */
   readonly activeFacts: ReadonlyMap<string, number>;
   /** Entradas de la bitácora que dieron un aviso. */
@@ -91,6 +93,7 @@ export function newTurnState(turn: TurnRecord): TurnState {
     turn,
     projection: engine.empty(RULES, eventWindow(turn.startsAt)),
     receipts: [],
+    orders: [],
     activeFacts: new Map(),
     notices: [],
     assignments: new Map(),
@@ -102,6 +105,7 @@ export function newTurnState(turn: TurnRecord): TurnState {
 
 export function loadTurnState(store: Store, turn: TurnRecord): TurnState {
   const receipts = store.receipts(turn.id);
+  const orders = store.orders(turn.id);
   const notices: LogRecord[] = [];
   let lastBedSystemEntry: LogRecord | null = null;
   for (const entry of store.log(turn.id, 0, Number.MAX_SAFE_INTEGER)) {
@@ -115,8 +119,10 @@ export function loadTurnState(store: Store, turn: TurnRecord): TurnState {
       RULES,
       eventWindow(turn.startsAt),
       receipts.map(({ event }) => event),
+      orders.map(({ order }) => order.eventId),
     ),
     receipts,
+    orders,
     activeFacts: store.activeFacts(turn.id),
     notices,
     assignments: new Map(store.assignments(turn.id).map((record) => [record.key, record])),

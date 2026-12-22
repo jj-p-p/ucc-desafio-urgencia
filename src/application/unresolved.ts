@@ -36,7 +36,8 @@ export function unresolvedRows(state: TurnState): UnresolvedRow[] {
 const urgency = ({ categoria }: UnresolvedRow) => categoria ?? NO_CATEGORY;
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-function rejectedRows({ projection, turn }: TurnState): UnresolvedRow[] {
+function rejectedRows(state: TurnState): UnresolvedRow[] {
+  const { projection, turn } = state;
   return engine.unresolved(projection).map((person) => {
     const visit = engine.currentEpisode(projection, person.patientId);
     const ids = new Set(person.eventIds);
@@ -51,7 +52,7 @@ function rejectedRows({ projection, turn }: TurnState): UnresolvedRow[] {
       desde: parser.formatTime(person.since),
       eventos: [...person.eventIds],
       mensaje: unresolvedText(person, { events, visit, end: endOf(turn), now: turn.clock }),
-      visita: visit && visitToken(visit),
+      visita: visit && visitToken(state, visit),
       hora_categoria: decisive ? parser.formatTime(decisive.at) : null,
       origen: originOf((decisive ?? events[0])?.id ?? ''),
     };
@@ -62,7 +63,8 @@ function rejectedRows({ projection, turn }: TurnState): UnresolvedRow[] {
  * Eventos que no se guardaron porque su código ya era de otra persona o de otro hecho. Salen cuando
  * esa persona tiene un registro aceptado del mismo tipo, de esa hora o posterior.
  */
-function lostRows({ projection, receipts, turn }: TurnState): UnresolvedRow[] {
+function lostRows(state: TurnState): UnresolvedRow[] {
+  const { projection, receipts, turn } = state;
   const conflicts = receipts.filter(({ receipt }) => receipt.conflicto);
   if (conflicts.length === 0) return [];
   const known = new Map(projection.events.map((event) => [event.id, event]));
@@ -70,7 +72,7 @@ function lostRows({ projection, receipts, turn }: TurnState): UnresolvedRow[] {
   // En orden de hora: queda la última de cada persona y tipo.
   const latest = new Map(
     projection.events
-      .filter(({ id }) => !projection.rejections.has(id))
+      .filter(({ id }) => !projection.rejections.has(id) && !projection.annulled.has(id))
       .map((event) => [subject(event), event.at]),
   );
   const wasRecorded = (event: ClinicalEvent) =>
@@ -95,7 +97,7 @@ function lostRows({ projection, receipts, turn }: TurnState): UnresolvedRow[] {
       desde: parser.formatTime(oldest.at),
       eventos: [...new Set(events.map(({ id }) => id))],
       mensaje: lostText(triage ?? oldest, visit, turn.clock),
-      visita: visit && visitToken(visit),
+      visita: visit && visitToken(state, visit),
       hora_categoria: triage && parser.formatTime(triage.at),
       origen: 'sistema',
     };

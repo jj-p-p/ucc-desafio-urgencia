@@ -1,12 +1,14 @@
 import type { BedConnector, RoundOutcome } from '../beds/types.ts';
 import type { AssignmentView, ErrorCode } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
+import { reviewedBoxText } from './assignment-texts.ts';
 import {
   abandonRound,
   assignmentFor,
   beginRound,
   finishAttempt,
   finishRound,
+  isReviewed,
   keyOf,
   recordBedFailure,
   requestByHand,
@@ -290,6 +292,9 @@ export function createBedDesk(
       );
     }
     const known = assignmentFor(state, episode);
+    if (known?.state.status === 'closed' && isReviewed(known)) {
+      throw new ApplicationError('estado_no_permite', reviewedBoxText(patientId, known.state.box));
+    }
     if (known && (known.state.status === 'assigned' || live.has(known.key))) {
       return assignmentView(state, known);
     }

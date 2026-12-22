@@ -68,6 +68,9 @@ export class FakeApplication implements Application {
   endCare(turnId: string, patientId: string, order: unknown) {
     return this.#record(this.order, 'endCare', turnId, patientId, order);
   }
+  annul(turnId: string, eventId: string, order: unknown) {
+    return this.#record(this.order, 'annul', turnId, eventId, order);
+  }
   requestBox(turnId: string, patientId: string) {
     return this.#record(assignment(), 'requestBox', turnId, patientId);
   }

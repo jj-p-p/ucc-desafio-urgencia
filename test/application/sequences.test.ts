@@ -99,6 +99,7 @@ const step = fc.oneof(
       .constantFrom<BedReply>('ok', 'lost', 'silent', 503, 409, { body: null })
       .map((reply) => ({ type: 'beds' as const, reply })),
   },
+  { weight: 5, arbitrary: who.patient.map((patient) => ({ type: 'undo' as const, patient })) },
   { weight: 3, arbitrary: fc.nat(40_000).map((ms) => ({ type: 'wait' as const, ms })) },
   { weight: 1, arbitrary: fc.boolean().map((caido) => ({ type: 'down' as const, caido })) },
   {
@@ -124,6 +125,7 @@ const DISK_ERROR = 'Disco lleno.';
 const WRITES: ReadonlySet<PropertyKey> = new Set([
   'updateTurn',
   'appendReceipt',
+  'appendOrder',
   'appendLog',
   'saveAssignment',
   'saveAttempt',
@@ -177,7 +179,8 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
     case 'request': {
       const row = app.board(turnId).cola[action.place];
       const { hora, fin } = app.board(turnId).reloj;
-      if (!row || hora === fin) return;
+      // Con su box ya revisado no se puede pedir otro.
+      if (!row || hora === fin || row.asignacion?.estado === 'cerrada') return;
       const { clave } = app.requestBox(turnId, row.paciente_id);
       const { cola } = app.board(turnId);
       expect(
@@ -187,6 +190,8 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
     }
     case 'order':
       return runOrder(action, app, turnId);
+    case 'undo':
+      return undoLast(action.patient, app, turnId);
     case 'wait':
       return timers.advance(action.ms);
     case 'play':
@@ -239,6 +244,20 @@ function runOrder(
   expect(changes(send), 'repetida enseguida').toBe(false);
 }
 
+/** Quien se anula vuelve a verse donde estaba, y repetirlo ya no cambia nada. */
+function undoLast(patientId: string, app: Service['app'], turnId: string): void {
+  if (errorCode(() => app.patient(turnId, patientId)) !== null) return;
+  const { evento_anulable: target } = app.patient(turnId, patientId);
+  if (target === null) return;
+  const send = () => app.annul(turnId, target, { motivo: 'no_entro' });
+  const isNew = changes(send);
+  const { hora_triage: before } = app.patient(turnId, patientId).episodios.at(-1) ?? {};
+  if (!isNew) return;
+  expect(changes(send), 'anulada enseguida').toBe(false);
+  const row = app.board(turnId).cola.find(({ paciente_id }) => paciente_id === patientId);
+  if (row) expect(row.hora_triage, 'conserva su espera').toBe(before);
+}
+
 function changes(send: () => OrderResult): boolean {
   try {
     return send().isNew;
@@ -272,7 +291,9 @@ function checkTurn(app: Service['app'], store: Store, turnId: string): void {
     expect(open.length, 'solicitudes abiertas').toBeLessThanOrEqual(1);
     if (open.length > 0) expect(visible, 'pide box y no espera').toContain(patientId);
     const row = board.cola.find(({ paciente_id }) => paciente_id === patientId);
-    if (row) expect(row.asignacion?.clave).toBe(open[0]?.key);
+    if (row?.asignacion?.estado !== 'cerrada') {
+      expect(row?.asignacion?.clave).toBe(row && open[0]?.key);
+    }
   }
 
   const current = board.alertas.filter(({ vigente }) => vigente);

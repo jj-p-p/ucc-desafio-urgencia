@@ -61,7 +61,7 @@ const RECEIPT_STATUS: Readonly<Record<EventReceipt['resultado'], number>> = {
   rechazado: 409,
 };
 
-type OrderName = 'registerArrival' | 'registerTriage' | 'startCare' | 'endCare';
+type OrderName = 'registerArrival' | 'registerTriage' | 'startCare' | 'endCare' | 'annul';
 
 /** Las rutas de `src/contract.ts`, en el mismo orden. */
 export function createRoutes(
@@ -149,6 +149,7 @@ export function createRoutes(
     order('pacientes/:paciente/triage', 'registerTriage'),
     order('pacientes/:paciente/atencion', 'startCare'),
     order('pacientes/:paciente/salida', 'endCare'),
+    order('eventos/:evento/anulacion', 'annul'),
     {
       method: 'POST',
       path: `${TURN}/pacientes/:paciente/asignacion`,

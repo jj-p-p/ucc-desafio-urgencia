@@ -79,8 +79,7 @@ const progress = (projection: Projection, patientId: string): number => {
   return (episode.number - 1) * 4 + Math.min(STAGES.indexOf(episode.stage), 3) + 1;
 };
 
-const check = (property: fc.IProperty<[ClinicalEvent[]]>) =>
-  fc.assert(property, { numRuns: 1_000 });
+const check = <T>(property: fc.IProperty<T>) => fc.assert(property, { numRuns: 1_000 });
 
 describe('el orden de recepción no importa', () => {
   test('la jornada oficial da el mismo resultado en 200 órdenes al azar', () => {
@@ -143,6 +142,35 @@ const eachStep = (
     before = result.projection;
   }
 };
+
+describe('anular un evento', () => {
+  /** Lo que se ve de una proyección, sin la lista de todo lo recibido. */
+  const seen = ({ episodes, rejections, saturationAlerts }: Projection) => ({
+    episodes,
+    rejections,
+    saturationAlerts,
+  });
+
+  test('deja lo mismo que si nunca hubiera llegado, también con lo que llegue después', () => {
+    check(
+      fc.property(events, fc.nat(23), fc.nat(23), (list, target, cut) => {
+        const { id } = list[target % list.length] ?? { id: '' };
+        const known = list.slice(0, Math.max(1, cut % list.length));
+        const rest = list.slice(known.length);
+        const without = project(list.filter((event) => event.id !== id));
+        const early = rest.reduce(
+          (projection, event) => engine.ingest(projection, event).projection,
+          engine.annul(project(known), id),
+        );
+        for (const annulled of [engine.annul(project(list), id), early]) {
+          expect(seen(annulled)).toEqual(seen(without));
+          expect(engine.factsAt(annulled, LAST)).toEqual(engine.factsAt(without, LAST));
+          expect(annulled.events).toHaveLength(list.length);
+        }
+      }),
+    );
+  });
+});
 
 describe('agregar un evento', () => {
   test('nunca hace retroceder a nadie y no toca a las demás personas', () => {

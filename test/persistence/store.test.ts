@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { Store } from '../../src/application/ports.ts';
 import { openStore } from '../../src/persistence/store.ts';
-import { assignment, attempt, contents, fillTurn, logEntry, receipt, turn } from './records.ts';
+import {
+  assignment,
+  attempt,
+  contents,
+  fillTurn,
+  logEntry,
+  order,
+  receipt,
+  turn,
+} from './records.ts';
 
 let store: Store;
 
@@ -72,6 +81,18 @@ describe('recepciones', () => {
     expect(other.sequence).toBe(1);
     expect(store.receipts('a')).toEqual([first, second]);
     expect(store.receipts('b')).toEqual([other]);
+  });
+
+  test('las órdenes comparten su numeración y se leen aparte', () => {
+    store.insertTurn(turn());
+    const before = store.appendReceipt('turno-a', receipt('EV-1'));
+    const first = store.appendOrder('turno-a', order());
+    const after = store.appendReceipt('turno-a', receipt('EV-2'));
+    const second = store.appendOrder('turno-a', order({ turnClock: 5 }));
+    expect(first).toEqual({ sequence: 2, ...order() });
+    expect([after.sequence, second.sequence]).toEqual([3, 4]);
+    expect(store.receipts('turno-a')).toEqual([before, after]);
+    expect(store.orders('turno-a')).toEqual([first, second]);
   });
 
   test('vuelven en orden de recepción también con más de una cifra', () => {

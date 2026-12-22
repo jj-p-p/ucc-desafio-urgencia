@@ -5,6 +5,7 @@ import type {
   AssignmentRecord,
   AttemptRecord,
   LogRecord,
+  OrderRecord,
   ReceiptRecord,
   Store,
   TurnRecord,
@@ -12,6 +13,8 @@ import type {
 import { SCHEMA, SCHEMA_VERSION, UPGRADABLE_VERSIONS } from './schema.ts';
 
 const IN_MEMORY = ':memory:';
+/** Las órdenes van en la tabla de recepciones, sin recibo: así conservan su orden entre ellas. */
+const NO_RECEIPT = "'null'";
 const SQLITE_BUSY = 5;
 
 /** Abre o crea el diario. Con `:memory:` no toca el disco. */
@@ -111,7 +114,10 @@ function createStore(database: DatabaseSync): Omit<Store, 'close'> {
     INSERT INTO receipts VALUES ($turnId, $sequence, $receivedAt, $turnClock, $event, $receipt)`);
   const selectReceipts = database.prepare(`
     SELECT sequence, received_at AS receivedAt, turn_clock AS turnClock, event, receipt
-    FROM receipts WHERE turn_id = ? ORDER BY sequence`);
+    FROM receipts WHERE turn_id = ? AND receipt <> ${NO_RECEIPT} ORDER BY sequence`);
+  const selectOrders = database.prepare(`
+    SELECT sequence, received_at AS receivedAt, turn_clock AS turnClock, event
+    FROM receipts WHERE turn_id = ? AND receipt = ${NO_RECEIPT} ORDER BY sequence`);
 
   const logColumns = `
     sequence, type, at, turn_clock AS turnClock, recorded_at AS recordedAt,
@@ -192,6 +198,13 @@ function createStore(database: DatabaseSync): Omit<Store, 'close'> {
       return { ...receipt, sequence };
     },
     receipts: (turnId) => selectReceipts.all(turnId).map(readReceipt),
+    appendOrder(turnId, { order, receivedAt, turnClock }) {
+      const sequence = Number(lastReceipt.get(turnId)?.sequence) + 1;
+      const event = JSON.stringify({ order });
+      insertReceipt.run({ turnId, sequence, receivedAt, turnClock, event, receipt: 'null' });
+      return { sequence, receivedAt, turnClock, order };
+    },
+    orders: (turnId) => selectOrders.all(turnId).map(readOrder),
 
     appendLog(turnId, entries) {
       const append = (): LogRecord[] => {
@@ -257,6 +270,10 @@ function readReceipt(row: Row): ReceiptRecord {
     event: readJson(row.event),
     receipt: readJson(row.receipt),
   };
+}
+
+function readOrder({ event, ...row }: Row): OrderRecord {
+  return { ...readPlain<OrderRecord>(row), ...readJson<Pick<OrderRecord, 'order'>>(event) };
 }
 
 function readAssignment(row: Row): AssignmentRecord {

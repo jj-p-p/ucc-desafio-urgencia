@@ -3,10 +3,11 @@ import type { Episode, Fact, Minute, Projection, Rules } from './types.ts';
 import { escalationOf, escalationReason, waitedSinceTriage } from './waiting.ts';
 
 export function factsAt(projection: Projection, at: Minute): readonly Fact[] {
-  const { rules, events, rejections, episodes, saturationAlerts } = projection;
+  const { rules, events, rejections, annulled, episodes, saturationAlerts } = projection;
   const facts: Fact[] = [];
 
   for (const { id, kind, at: eventAt, patientId } of events) {
+    if (annulled.has(id)) continue;
     const base = { at: eventAt, patientId, eventId: id };
     const reason = rejections.get(id);
     if (reason) {

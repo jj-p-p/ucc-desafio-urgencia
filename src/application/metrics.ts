@@ -18,12 +18,12 @@ export function metricsOf(state: TurnState): MetricsResponse {
     hora: parser.formatTime(turn.clock),
     eventos: {
       recibidos: receipts.length,
-      aceptados: projection.events.length - projection.rejections.size,
+      aceptados: projection.events.length - projection.rejections.size - projection.annulled.size,
       duplicados: receipts.length - uniqueReceipts.length,
       rechazados: projection.rejections.size,
       atrasados: uniqueReceipts.filter(({ receipt }) => receipt.atrasado).length,
       en_conflicto: receipts.filter(({ receipt }) => receipt.conflicto).length,
-      anulados: 0,
+      anulados: projection.annulled.size,
     },
     esperas: ([1, 2, 3, 4, 5] as const).map((category) => waitMetrics(state, category)),
     escalamientos: episodes.filter(

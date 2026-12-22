@@ -12,12 +12,13 @@ import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
 import type { Minute } from '../domain/types.ts';
 import { alertsOf } from './alerts.ts';
-import { isOpen, visitOf } from './assignments.ts';
+import { isOpen, isReviewed, visitOf } from './assignments.ts';
 import { boxViews } from './boxes.ts';
 import { BACKGROUND } from './limits.ts';
 import type { AssignmentRecord } from './ports.ts';
 import { summaryOf } from './summary.ts';
 import { endOf, isRunning, type TurnState } from './turn-state.ts';
+import { undoableEvents } from './undoable.ts';
 import { unresolvedRows } from './unresolved.ts';
 import { assignmentView, recentEventView } from './views.ts';
 import { currentlyIn, visitToken } from './visits.ts';
@@ -56,6 +57,7 @@ export function boardOf(
 
 export function queueRows(state: TurnState, at: Minute): QueueRow[] {
   const assignments = assignmentsInQueue(state);
+  const undoable = undoableEvents(state.projection);
   return engine.queueAt(state.projection, at).map((entry) => {
     // Al consultar una hora pasada, la fila puede ser de una visita anterior.
     const visits = state.projection.episodes.get(entry.patientId) ?? [];
@@ -73,8 +75,8 @@ export function queueRows(state: TurnState, at: Minute): QueueRow[] {
       objetivo_min: entry.target,
       excedido_min: entry.overdue,
       asignacion: (isCurrentVisit && assignments.get(entry.patientId)) || null,
-      visita: visit ? visitToken(visit) : '',
-      evento_anulable: null,
+      visita: visit ? visitToken(state, visit) : '',
+      evento_anulable: (isCurrentVisit && undoable.get(entry.patientId)) || null,
       llamado: null,
       triage_corregido: null,
       paso_por_registrar: null,
@@ -82,12 +84,12 @@ export function queueRows(state: TurnState, at: Minute): QueueRow[] {
   });
 }
 
-/** Solicitudes abiertas de la visita actual de cada persona. */
+/** Solicitudes de la visita actual de cada persona: abiertas, o con su box ya revisado. */
 function assignmentsInQueue(state: TurnState): Map<string, AssignmentView> {
   const { projection, assignments } = state;
   const found = new Map<string, AssignmentView>();
   for (const record of assignments.values()) {
-    if (isOpen(record) && isForCurrentVisit(record)) {
+    if ((isOpen(record) || isReviewed(record)) && isForCurrentVisit(record)) {
       found.set(record.patientId, assignmentView(state, record));
     }
   }
@@ -100,24 +102,26 @@ function assignmentsInQueue(state: TurnState): Map<string, AssignmentView> {
 }
 
 function untriagedRows(state: TurnState): UntriagedRow[] {
+  const undoable = undoableEvents(state.projection);
   return currentlyIn(state, 'arrived').map((visit) => ({
     paciente_id: visit.patientId,
     hora_llegada: parser.formatTime(visit.arrivedAt),
     espera_min: state.turn.clock - visit.arrivedAt,
-    visita: visitToken(visit),
-    evento_anulable: null,
+    visita: visitToken(state, visit),
+    evento_anulable: undoable.get(visit.patientId) ?? null,
   }));
 }
 
 function careRows(state: TurnState): CareRow[] {
   const { clock } = state.turn;
+  const undoable = undoableEvents(state.projection);
   return currentlyIn(state, 'in_care').flatMap((visit) => {
     const { patientId, careStart, triage } = visit;
     if (!careStart || !triage) return [];
     return {
       paciente_id: patientId,
-      visita: visitToken(visit),
-      evento_anulable: null,
+      visita: visitToken(state, visit),
+      evento_anulable: undoable.get(patientId) ?? null,
       box: careStart.box,
       categoria_triage: triage.category,
       desde: parser.formatTime(careStart.at),

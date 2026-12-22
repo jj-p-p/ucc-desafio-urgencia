@@ -46,7 +46,7 @@ describe('llegada', () => {
           hora_llegada: time('08:00'),
           visita: 'tablero-orden-1-1:0',
         }),
-        evento_anulable: null,
+        evento_anulable: 'tablero-orden-1-1',
       },
     });
     expect(turn.board()).toMatchObject({

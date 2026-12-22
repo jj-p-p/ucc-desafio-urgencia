@@ -2,6 +2,7 @@ import type {
   AssignmentRecord,
   AttemptRecord,
   LogRecord,
+  OrderRecord,
   ReceiptRecord,
   Store,
   TurnRecord,
@@ -62,6 +63,21 @@ export function logEntry(
   };
 }
 
+export function order(changes: Partial<Omit<OrderRecord, 'sequence'>> = {}) {
+  return {
+    receivedAt: '2026-12-22T14:03:11.250Z',
+    turnClock: 29_940_845,
+    order: {
+      type: 'annulment',
+      patientId: 'PAC-1',
+      eventId: 'EV-1',
+      reason: 'no_entro',
+      replacedBy: null,
+    },
+    ...changes,
+  } satisfies Omit<OrderRecord, 'sequence'>;
+}
+
 export function assignment(changes: Partial<AssignmentRecord> = {}): AssignmentRecord {
   return {
     key: '2026-12-16:PAC-1:EV-1',
@@ -93,6 +109,7 @@ export function attempt(changes: Partial<AttemptRecord> = {}): AttemptRecord {
 export function fillTurn(store: Store, id: string): void {
   store.insertTurn(turn({ id }));
   store.appendReceipt(id, receipt('EV-1'));
+  store.appendOrder(id, order());
   store.appendLog(id, [
     logEntry({ factKey: 'transition:EV-1' }),
     logEntry({ type: 'correccion', corrects: 1 }),
@@ -106,6 +123,7 @@ export function contents(store: Store, id: string) {
   return {
     turn: store.turns().find((stored) => stored.id === id),
     receipts: store.receipts(id),
+    orders: store.orders(id),
     log: store.log(id, 0, 1_000),
     facts: store.activeFacts(id),
     assignments: store.assignments(id),

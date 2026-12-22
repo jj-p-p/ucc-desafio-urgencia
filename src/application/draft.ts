@@ -1,6 +1,13 @@
 import type { EventReceipt, Instant } from '../contract.ts';
 import type { ClinicalEvent, Minute } from '../domain/types.ts';
-import type { AssignmentRecord, AttemptRecord, LogRecord, Store, TurnRecord } from './ports.ts';
+import type {
+  AssignmentRecord,
+  AttemptRecord,
+  LogRecord,
+  Order,
+  Store,
+  TurnRecord,
+} from './ports.ts';
 import { isNotice, type TurnState } from './turn-state.ts';
 
 /** Lo que hay que decir de una entrada; el resto lo completa el borrador. */
@@ -62,6 +69,15 @@ export class TurnDraft {
       receipt,
     });
     this.update({ receipts: [...this.#state.receipts, record] });
+  }
+
+  addOrder(order: Order): void {
+    const record = this.#store.appendOrder(this.#state.turn.id, {
+      receivedAt: this.now,
+      turnClock: this.clock,
+      order,
+    });
+    this.update({ orders: [...this.#state.orders, record] });
   }
 
   /** Devuelve la secuencia de la entrada. */

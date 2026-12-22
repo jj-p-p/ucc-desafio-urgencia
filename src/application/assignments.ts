@@ -53,6 +53,11 @@ export function isOpen({ state }: AssignmentRecord): boolean {
   );
 }
 
+/** Alguien marcó su box como revisado: para esa espera ya no se puede pedir otro. */
+export function isReviewed({ state }: AssignmentRecord): boolean {
+  return state.status === 'closed' && state.usedBox !== undefined;
+}
+
 /** Desde cuándo está pendiente de box. Un reintento de fondo no interrumpe la espera. */
 export function pendingSince(state: AssignmentState): Minute | null {
   if (state.status === 'pending') return state.since;
@@ -218,17 +223,27 @@ function careStartFor(
   if (visit) return visit.careStart;
   // Mientras falte el cierre de la visita anterior, su inicio de atención se rechaza. Igual dice que
   // ya la atienden: seguir pidiendo reservaría un box que nadie va a usar.
-  const { events, rejections } = projection;
+  const { events, rejections, annulled } = projection;
   const arrivedAt = events.find(({ id }) => id === arrivalId)?.at ?? Infinity;
   const later = events.filter(
     (event) =>
       event.patientId === patientId &&
+      !annulled.has(event.id) &&
       event.at >= arrivedAt &&
       rejections.get(event.id) !== 'outside_window',
   );
   const triagedAt = later.find(({ kind }) => kind === 'triage')?.at ?? Infinity;
   const start = later.find((event) => event.kind === 'care_start' && event.at >= triagedAt);
   return start?.kind === 'care_start' ? { at: Math.min(start.at, clock), box: start.box } : null;
+}
+
+/** Se anuló el paso a `box` de esa visita: sus solicitudes vuelven a estar abiertas. */
+export function reopenRequests(draft: TurnDraft, { arrivalId }: Episode, box: string): void {
+  const { assignments, projection } = draft.state;
+  for (const record of assignments.values()) {
+    if (visitOf(projection, record.arrivalId)?.arrivalId !== arrivalId) continue;
+    apply(draft, record.key, { type: 'care_annulled', box, at: draft.clock });
+  }
 }
 
 export function settleReservation(draft: TurnDraft, key: string, box: string | null): void {

@@ -4,6 +4,7 @@ import type {
   EventReceipt,
   IncomingEvent,
   LogEntryView,
+  Origin,
   RecentEvent,
   RejectionCode,
 } from '../contract.ts';
@@ -84,13 +85,14 @@ export function recentEventView(
 ): RecentEvent {
   const { event, receipt } = record;
   const reason = projection.rejections.get(event.id) ?? null;
+  const isAnnulled = projection.annulled.has(event.id);
   return {
     ...receipt,
     evento: incomingEventOf(event),
     vigente: {
-      aceptado: reason === null,
+      aceptado: reason === null && !isAnnulled,
       ...rejectionView(reason, event, projection, turn.clock),
-      anulado: false,
+      anulado: isAnnulled,
     },
     origen: originOf(event.id),
   };
@@ -147,13 +149,20 @@ export function logEntryView(entry: LogRecord): LogEntryView {
     estado_nuevo: entry.to,
     detalle: entry.detail,
     corrige: entry.corrects,
-    origen: null,
+    origen: entryOrigin(entry),
   };
 }
 
-export function episodeView(episode: Episode, clock: Minute): EpisodeView {
+function entryOrigin({ type, factKey }: LogRecord): Origin | null {
+  if (type === 'anulacion') return 'tablero';
+  // `transition:EV-1` y `rejection:EV-1:no_arrival`: los demás hechos los deduce el servicio.
+  const [fact, eventId] = factKey?.split(':') ?? [];
+  return eventId && (fact === 'transition' || fact === 'rejection') ? originOf(eventId) : null;
+}
+
+export function episodeView(state: TurnState, episode: Episode): EpisodeView {
   const { triage, careStart } = episode;
-  const escalation = engine.escalationOf(RULES, episode, clock);
+  const escalation = engine.escalationOf(RULES, episode, state.turn.clock);
   return {
     episodio: episode.number,
     etapa: STAGE_NAME[episode.stage],
@@ -165,6 +174,6 @@ export function episodeView(episode: Episode, clock: Minute): EpisodeView {
     hora_atencion: formatOptional(careStart?.at),
     box: careStart?.box ?? null,
     hora_cierre: formatOptional(episode.closedAt),
-    visita: visitToken(episode),
+    visita: visitToken(state, episode),
   };
 }

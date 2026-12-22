@@ -1,5 +1,5 @@
 import { sameBox } from './boxes.ts';
-import type { AssignmentMachine, AssignmentSignal, AssignmentState } from './types.ts';
+import type { AssignmentMachine, AssignmentSignal, AssignmentState, Minute } from './types.ts';
 
 type StateOf<Status extends AssignmentState['status']> = Extract<
   AssignmentState,
@@ -11,6 +11,7 @@ function start(): AssignmentState {
 }
 
 function next(state: AssignmentState, signal: AssignmentSignal): AssignmentState | null {
+  if (signal.type === 'care_annulled') return reopen(state, signal.box, signal.at);
   switch (state.status) {
     case 'requesting':
       return fromRequesting(state, signal);
@@ -33,7 +34,9 @@ function next(state: AssignmentState, signal: AssignmentSignal): AssignmentState
         ? { status: 'closed', box: state.box, usedBox: state.usedBox }
         : null;
     case 'closed':
-      return signal.type === 'round_started' ? start() : null;
+      // Ese box ya se dio por revisado: con la misma clave volvería a salir, y con otra quedarían dos
+      // reservas para una sola espera.
+      return signal.type === 'round_started' && state.usedBox === undefined ? start() : null;
   }
 }
 
@@ -59,6 +62,23 @@ function fromRequesting(
 /** La atención empezó sin box confirmado: no se sabe si quedó uno reservado. */
 function supersede(signal: AssignmentSignal): AssignmentState | null {
   return signal.type === 'care_started' ? { status: 'superseded', usedBox: signal.box } : null;
+}
+
+/** La solicitud vuelve a como estaba antes de ese paso, siempre con la misma clave. */
+function reopen(state: AssignmentState, box: string, at: Minute): AssignmentState | null {
+  switch (state.status) {
+    case 'superseded':
+      return { status: 'pending', since: at };
+    case 'orphaned':
+      return { status: 'assigned', box: state.box };
+    case 'closed':
+      if (state.box === null) return { status: 'pending', since: at };
+      return state.usedBox === undefined && sameBox(state.box, box)
+        ? { status: 'assigned', box: state.box }
+        : null;
+    default:
+      return null;
+  }
 }
 
 /** Compara el box reservado con el que se usó. */

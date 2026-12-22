@@ -46,6 +46,7 @@ const signals = {
   care_started: careIn('BOX-9'),
   reservation_checked: checked('BOX-1'),
   released_by_hand: released,
+  care_annulled: { type: 'care_annulled', box: 'BOX-1', at: 300 },
 } satisfies Record<AssignmentSignal['type'], AssignmentSignal>;
 
 /** Solo las combinaciones con sentido; todas las demás deben devolver null. */
@@ -73,12 +74,17 @@ const allowed: Record<
   superseded: {
     round_started: { status: 'requesting', attempt: 0, pendingSince: null },
     reservation_checked: { status: 'orphaned', box: 'BOX-1', usedBox: 'BOX-9' },
+    care_annulled: { status: 'pending', since: 300 },
   },
   orphaned: {
     round_started: { status: 'requesting', attempt: 0, pendingSince: null },
     released_by_hand: { status: 'closed', box: 'BOX-1', usedBox: 'BOX-9' },
+    care_annulled: { status: 'assigned', box: 'BOX-1' },
   },
-  closed: { round_started: { status: 'requesting', attempt: 0, pendingSince: null } },
+  closed: {
+    round_started: { status: 'requesting', attempt: 0, pendingSince: null },
+    care_annulled: { status: 'assigned', box: 'BOX-1' },
+  },
 };
 
 describe('cada señal en cada estado', () => {
@@ -91,6 +97,28 @@ describe('cada señal en cada estado', () => {
       });
     }
   }
+});
+
+describe('al anular el paso que cerró la solicitud', () => {
+  const annulled = (box: string): AssignmentSignal => ({ type: 'care_annulled', box, at: 300 });
+
+  test('sin box reservado vuelve a quedar pendiente', () => {
+    expect(next({ status: 'closed', box: null }, annulled('BOX-9'))).toEqual({
+      status: 'pending',
+      since: 300,
+    });
+  });
+
+  test('recupera su box aunque el paso lo escriba en minúsculas, y no el de otro paso', () => {
+    expect(next(states.closed, annulled('box-1'))).toEqual({ status: 'assigned', box: 'BOX-1' });
+    expect(next(states.closed, annulled('BOX-2'))).toBeNull();
+  });
+
+  test('un box ya revisado no vuelve, ni se puede pedir otro para esa espera', () => {
+    const reviewed: AssignmentState = { status: 'closed', box: 'BOX-1', usedBox: 'BOX-1' };
+    expect(next(reviewed, annulled('BOX-1'))).toBeNull();
+    expect(next(reviewed, roundStarted)).toBeNull();
+  });
 });
 
 test('empieza solicitando, antes del primer intento', () => {

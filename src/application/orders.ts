@@ -19,6 +19,7 @@ import { invalid, readEvent, readTime } from './requests.ts';
 import { FULL_TURN_TEXT } from './texts.ts';
 import type { TurnSession } from './turn-session.ts';
 import { endedAt, endOf, type TurnState } from './turn-state.ts';
+import { undoableEvents } from './undoable.ts';
 import { episodeView } from './views.ts';
 import { visitToken } from './visits.ts';
 
@@ -80,7 +81,7 @@ export function visitSeen({ turn, patientId }: OrderRequest, seen: unknown): Epi
 /** Lo que mostraba la pantalla cambió después: una orden pensada para eso no se aplica a lo de hoy. */
 export function requireUpToDate({ turn, patientId }: OrderRequest, seen: unknown): void {
   const visit = engine.currentEpisode(turn.state.projection, patientId);
-  if (!visit || visitToken(visit) !== seen) throw changed(turn.state, patientId);
+  if (!visit || visitToken(turn.state, visit) !== seen) throw changed(turn.state, patientId);
 }
 
 function changed({ projection, turn }: TurnState, patientId: string): ApplicationError {
@@ -134,20 +135,20 @@ export function latestStepAt({ closedAt, careStart, triage, arrivedAt }: Episode
   return closedAt ?? careStart?.at ?? triage?.at ?? arrivedAt;
 }
 
-/** Cómo quedó la visita a la que se refería la orden. */
+/** Cómo quedó la visita a la que se refería la orden, o la última si esa ya no existe. */
 export function answer(
-  { turn, patientId }: OrderRequest,
-  arrivalId: string,
+  { turn, patientId }: Pick<OrderRequest, 'turn' | 'patientId'>,
+  arrivalId: string | undefined,
   isNew: boolean,
 ): OrderResult {
-  const { projection, turn: record } = turn.state;
+  const { projection } = turn.state;
   const visits = projection.episodes.get(patientId) ?? [];
   const visit = visits.find((known) => known.arrivalId === arrivalId) ?? visits.at(-1);
   return {
     isNew,
     response: {
-      episodio: visit ? episodeView(visit, record.clock) : null,
-      evento_anulable: null,
+      episodio: visit ? episodeView(turn.state, visit) : null,
+      evento_anulable: undoableEvents(projection).get(patientId) ?? null,
     },
   };
 }

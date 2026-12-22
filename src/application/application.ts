@@ -1,6 +1,7 @@
 import type { BatchReceipt, Board } from '../contract.ts';
 import { parser } from '../domain/parse.ts';
 import type { Minute } from '../domain/types.ts';
+import { annul } from './annulments.ts';
 import { abandonRound, releaseByHand } from './assignments.ts';
 import { receiveLines } from './batch.ts';
 import type { RoundCounter } from './bed-desk.ts';
@@ -26,6 +27,7 @@ import { endCare, registerArrival, registerTriage, startCare } from './steps.ts'
 import { FULL_TURN_TEXT } from './texts.ts';
 import { openTurnSession, type TurnSession } from './turn-session.ts';
 import { endOf, isRunning, loadTurnState, newTurnState, type TurnState } from './turn-state.ts';
+import { undoableEvents } from './undoable.ts';
 import { assignmentView, episodeView, logEntryView } from './views.ts';
 
 /** Cada cuánto se revisa qué turnos vencieron y qué reproducciones nadie mira. */
@@ -213,12 +215,12 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
         const episodes = state.projection.episodes.get(patientId) ?? [];
         return {
           paciente_id: patientId,
-          episodios: episodes.map((episode) => episodeView(episode, state.turn.clock)),
+          episodios: episodes.map((episode) => episodeView(state, episode)),
           asignaciones: [...state.assignments.values()]
             .filter((record) => record.patientId === patientId)
             .map((record) => assignmentView(state, record)),
           historial: history.map(logEntryView),
-          evento_anulable: null,
+          evento_anulable: undoableEvents(state.projection).get(patientId) ?? null,
         };
       }),
 
@@ -226,6 +228,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
     registerTriage: order(registerTriage),
     startCare: order(startCare),
     endCare: order(endCare),
+    annul: (turnId, eventId, command) => use(turnId, (turn) => annul(turn, eventId, command)),
 
     requestBox: (turnId, patientId) => use(turnId, (turn) => turn.beds.request(patientId)),
 
