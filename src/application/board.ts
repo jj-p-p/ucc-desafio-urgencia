@@ -49,7 +49,7 @@ export function boardOf(
     cola,
     esperando_triage,
     por_aclarar,
-    alertas: alertsOf(state, por_aclarar, resumen.saturacion.esperando_c3),
+    alertas: alertsOf(state, cola, por_aclarar, resumen.saturacion.esperando_c3),
     sistema_camas: bedSystemView(state),
     simulador: simulatorView(state, timeScale),
     eventos_recientes: state.receipts

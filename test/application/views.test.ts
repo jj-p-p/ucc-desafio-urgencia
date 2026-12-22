@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { percentile } from '../../src/application/metrics.ts';
+import type { AlertType } from '../../src/contract.ts';
 import {
   alerts,
   arrival,
@@ -195,6 +196,16 @@ describe('avisos', () => {
     expect(notices.length).toBeGreaterThan(1);
   });
 
+  test('el aviso de saturación más nuevo reemplaza al anterior aunque cambie la cuenta', () => {
+    const { send, board } = emptyTurn();
+    for (const name of ['A', 'B', 'C', 'D', 'E']) send(...waiting(name, '07:00'));
+    send(...waiting('F', '07:30'), arrival('X', '08:00', 'X'));
+    expect(alerts(board(), 'saturacion')).toMatchObject([
+      { vigente: true, mensaje: '6 personas en C3 esperando. El umbral es 5.' },
+      { vigente: false, mensaje: '5 personas en C3 esperando. El umbral es 5.' },
+    ]);
+  });
+
   test('el exceso de una visita anterior no sigue vigente en la siguiente', () => {
     const { send, advanceTo, board } = emptyTurn();
     send(...waiting('P', '07:00', 2));
@@ -224,6 +235,42 @@ describe('avisos', () => {
     expect(after.X).toEqual(before.X);
     expect(after.Y?.nivel).toBe(1);
     expect(after.Y?.alerta_id).not.toBe(before.Y?.alerta_id);
+  });
+
+  test('dentro de cada nivel siguen la cola: quien sigue va primero, no el aviso más nuevo', async () => {
+    const { send, advanceTo, app, turnId, timers, beds } = emptyTurn();
+    beds.reply = () => 503;
+    for (const category of [1, 2, 3, 4, 5] as const) {
+      send(...waiting(`C${category}`, '07:00', category));
+      app.requestBox(turnId, `C${category}`);
+      await timers.advance(1_000);
+    }
+    // Volvió durante una atención sin cierre: pidió box y ya no está en la cola.
+    send(...waiting('X', '07:00', 1));
+    app.requestBox(turnId, 'X');
+    await timers.advance(1_000);
+    send(arrival('L0', '06:00', 'X'), triage('T0', '06:00', 4, 'X'), careStart('I0', '06:10', 'X'));
+
+    const board = advanceTo('12:00');
+    const queued = ['C1', 'C2', 'C3', 'C4', 'C5'];
+    expect(board.cola.map(({ paciente_id }) => paciente_id)).toEqual(queued);
+    const named = (type: AlertType) => alerts(board, type).map(({ paciente_id }) => paciente_id);
+    expect(named('pendiente_de_box')).toEqual([...queued, 'X']);
+    expect(named('tiempo_excedido')).toEqual(queued);
+    expect(board.alertas[0]).toMatchObject({ tipo: 'por_aclarar', paciente_id: 'X', nivel: 1 });
+  });
+
+  test('un conflicto que se repite es el mismo aviso; con otra persona es otro', () => {
+    const { send, board } = emptyTurn();
+    send(arrival('L', '07:00'), arrival('L', '08:00'), arrival('L', '08:00'));
+    send(arrival('L', '07:00', 'Q'));
+    expect(
+      alerts(board(), 'evento_en_conflicto').map(({ mensaje, vigente }) => [mensaje, vigente]),
+    ).toEqual([
+      ['L llegó otra vez con otro contenido, para Q. Se conserva el primero.', true],
+      ['L llegó otra vez con otro contenido, para P. Se conserva el primero.', true],
+      ['L llegó otra vez con otro contenido, para P. Se conserva el primero.', false],
+    ]);
   });
 
   test('van de más a menos urgente', () => {

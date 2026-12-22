@@ -1,4 +1,4 @@
-import type { AlertType, AlertView, UnresolvedRow } from '../contract.ts';
+import type { AlertType, AlertView, QueueRow, UnresolvedRow } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
 import { RULES } from '../domain/rules.ts';
@@ -41,6 +41,7 @@ const LEVEL: Readonly<Record<NoticeType, AlertView['nivel']>> = {
  */
 export function alertsOf(
   state: TurnState,
+  queue: readonly QueueRow[],
   unresolved: readonly UnresolvedRow[],
   waitingInC3: number,
 ): AlertView[] {
@@ -56,8 +57,20 @@ export function alertsOf(
     if (!isActive && past.length === PAST_ALERTS) continue;
     (isActive ? current : past).push(noticeAlert(entry, triages, isActive));
   }
-  // El orden es estable: dentro de cada nivel quedan primero los vigentes y los más recientes.
+  const place = placeInQueue(queue);
+  // La pantalla solo nombra a los primeros: quien sigue en la cola no puede quedar detrás de un aviso
+  // más nuevo. El orden es estable: en lo demás van primero los vigentes y los más recientes.
+  current.sort((a, b) => place(a) - place(b));
   return [...current, ...past].sort((a, b) => a.nivel - b.nivel);
+}
+
+/** Primero lo que afecta a todos y a quienes la cola no muestra bien; al final, quien ya no espera. */
+function placeInQueue(queue: readonly QueueRow[]): (alert: AlertView) => number {
+  const places = new Map(queue.map(({ paciente_id, posicion }) => [paciente_id, posicion]));
+  return ({ tipo, paciente_id }) =>
+    tipo === 'por_aclarar' || paciente_id === null
+      ? 0
+      : (places.get(paciente_id) ?? queue.length + 1);
 }
 
 /** El tipo de aviso se llama igual que el de la entrada, salvo en las solicitudes de box. */
@@ -115,8 +128,9 @@ function currentNotices(
   const { projection, activeFacts, notices, assignments, bedSystem } = state;
   const isActiveFact = ({ factKey, sequence }: LogRecord) =>
     factKey !== null && activeFacts.get(factKey) === sequence;
-  const isLatest = (entry: LogRecord, same: (other: LogRecord) => boolean) =>
-    notices.findLast(same) === entry;
+  // El mismo aviso otra vez reemplaza al anterior.
+  const latest = new Map(notices.map((entry) => [subjectOf(entry), entry]));
+  const isLatest = (entry: LogRecord) => latest.get(subjectOf(entry)) === entry;
 
   return (entry) => {
     switch (entry.type) {
@@ -133,16 +147,10 @@ function currentNotices(
         );
       }
       case 'saturacion':
-        return (
-          waitingInC3 >= RULES.saturation.threshold &&
-          isLatest(entry, ({ type }) => type === 'saturacion')
-        );
+        return waitingInC3 >= RULES.saturation.threshold && isLatest(entry);
       case 'asignacion':
         if (entry.to === BED_SYSTEM_DOWN) {
-          return (
-            bedSystem.failures >= BACKGROUND.downAfterFailures &&
-            isLatest(entry, ({ to }) => to === BED_SYSTEM_DOWN)
-          );
+          return bedSystem.failures >= BACKGROUND.downAfterFailures && isLatest(entry);
         }
         // Una persona puede tener dos boxes sin uso, de dos visitas: el texto los distingue.
         return (
@@ -152,11 +160,16 @@ function currentNotices(
               visibleStatus(assignment) === entry.to &&
               (assignment.status === 'requesting' ||
                 assignmentText(assignment, patientId, key) === entry.detail),
-          ) && isLatest(entry, ({ to, detail }) => to === entry.to && detail === entry.detail)
+          ) && isLatest(entry)
         );
       default:
         // Un conflicto no se resuelve: queda como información.
-        return true;
+        return isLatest(entry);
     }
   };
+}
+
+/** De qué trata un aviso. El de saturación cambia de texto con la cuenta, pero es el mismo. */
+function subjectOf({ type, to, detail }: LogRecord): string {
+  return type === 'saturacion' ? type : `${type}:${to}:${detail}`;
 }
