@@ -70,8 +70,7 @@ test('lo que no se puede hacer se explica a quien lo pidió', async () => {
     messageOf(() => app.patient(turnId, 'X')),
     messageOf(() => app.requestBox(turnId, 'X')),
     messageOf(() => app.requestBox(turnId, 'Q')),
-    messageOf(() => app.confirmRelease(turnId, 'otra')),
-    messageOf(() => app.confirmRelease(turnId, '2026-12-16:P:P-llegada')),
+    messageOf(() => app.annul(turnId, 'otro', { motivo: 'error_de_registro' })),
     messageOf(() => app.subscribe(turnId, { ...watch })),
     messageOf(() => turn.advanceTo('06:59')),
   ]).toEqual([
@@ -80,7 +79,6 @@ test('lo que no se puede hacer se explica a quien lo pidió', async () => {
     'No se registró nada. X no está en este turno. Revisa el código; si llegó, registra su llegada.',
     'No se pidió box para Q: solo se pide para quien está en la cola. Q espera triage.',
     'No se cambió nada: ese registro ya no está en el turno. Actualiza la página.',
-    'No se marcó nada: la solicitud de P no tiene un box por revisar.',
     'Este turno ya tiene 10 pantallas conectadas y esta no pudo sumarse. Cierra una y actualiza esta.',
     'La hora del turno ya es 07:00 y no retrocede. Elige una posterior.',
   ]);

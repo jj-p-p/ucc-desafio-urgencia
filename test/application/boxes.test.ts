@@ -14,7 +14,6 @@ test('los ocho figuran siempre, aunque no haya nadie', () => {
       box,
       en_atencion: [],
       asignado_a: [],
-      sin_uso: [],
       paso_por_registrar: null,
     })),
   );
@@ -47,12 +46,10 @@ test('dice a quién se lo asignaron, hasta que pasa a ese box o a otro', async (
   expect(boxOf(board(), 'BOX-1')).toMatchObject({
     en_atencion: [],
     asignado_a: ['P'],
-    sin_uso: [],
   });
   send(careStart('I', '06:05', 'P', 'BOX-3'));
   expect(boxOf(board(), 'BOX-1')).toMatchObject({
     asignado_a: [],
-    sin_uso: [],
   });
   expect(boxOf(board(), 'BOX-3')?.en_atencion).toEqual(['P']);
 });

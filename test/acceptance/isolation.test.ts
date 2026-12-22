@@ -39,7 +39,7 @@ test('lo que pasa en un turno no se ve ni cambia nada en otro', async () => {
   await mine.sendBatch(JSON.stringify(triage('EV-4', '08:35', 'PAC-2', 1)));
   await mine.controlClock({ accion: 'avanzar', hasta: at('14:00') });
   await mine.setBedsDown(true);
-  const { clave } = await mine.requestBox('PAC-1');
+  await mine.requestBox('PAC-1');
   await until('pendiente de box', async () =>
     (await mine.board()).resumen.pendientes_de_box === 1 ? true : undefined,
   );
@@ -49,9 +49,6 @@ test('lo que pasa en un turno no se ve ni cambia nada en otro', async () => {
   const unknown = await client.call<ErrorResponse>('GET', `/turnos/${other.id}/pacientes/PAC-2`);
   expect(unknown.status).toBe(404);
   expect(unknown.body.error.codigo).toBe('paciente_no_encontrado');
-  // La clave es la misma en los dos turnos, pero la asignación es solo de uno.
-  const release = `/turnos/${other.id}/asignaciones/${encodeURIComponent(clave)}/cierre`;
-  expect((await client.call('POST', release)).status).toBe(404);
 
   // La caída era del otro sistema de camas.
   await other.requestBox('PAC-1');

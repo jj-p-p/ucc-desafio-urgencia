@@ -55,7 +55,6 @@ export interface Application {
   confirmStay(turnId: string, patientId: string, order: unknown): OrderResult;
   /** Guarda la solicitud y vuelve de inmediato; la ronda sigue en segundo plano. */
   requestBox(turnId: string, patientId: string): AssignmentView;
-  confirmRelease(turnId: string, key: string): AssignmentView;
   log(turnId: string, after: number, limit: number): LogResponse;
   /** De la más nueva a la más antigua, todas anteriores a `before`. Sin él, las últimas. */
   newestLog(turnId: string, before: number | null, limit: number): LogResponse;

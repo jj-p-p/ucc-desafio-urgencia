@@ -26,13 +26,6 @@ test.each([
   ['POST', `${base}/eventos/lote`, lines, 200, ['receiveBatch', TURN, lines]],
   ['GET', `${base}/pacientes/PAC-204`, undefined, 200, ['patient', TURN, 'PAC-204']],
   ['POST', `${base}/pacientes/PAC-204/asignacion`, undefined, 202, ['requestBox', TURN, 'PAC-204']],
-  [
-    'POST',
-    `${base}/asignaciones/2026-12-16%3APAC-204%3AEV-0004/cierre`,
-    undefined,
-    200,
-    ['confirmRelease', TURN, '2026-12-16:PAC-204:EV-0004'],
-  ],
   ['GET', `${base}/bitacora`, undefined, 200, ['log', TURN, 0, 200]],
   ['GET', `${base}/bitacora?desde=40&limite=10`, undefined, 200, ['log', TURN, 40, 10]],
   ['GET', `${base}/bitacora?desde=0&limite=200`, undefined, 200, ['log', TURN, 0, 200]],

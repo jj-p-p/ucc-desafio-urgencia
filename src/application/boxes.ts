@@ -19,7 +19,7 @@ export function boxViews(state: TurnState): BoxView[] {
     const key = box.toUpperCase();
     const known = views.get(key);
     if (known) return known;
-    const view = { box, en_atencion: [], asignado_a: [], sin_uso: [], paso_por_registrar: null };
+    const view = { box, en_atencion: [], asignado_a: [], paso_por_registrar: null };
     views.set(key, view);
     return view;
   };

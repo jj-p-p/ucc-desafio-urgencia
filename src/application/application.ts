@@ -2,9 +2,7 @@ import type { BatchReceipt, Board, ClockSpeed, EventReceipt, LogResponse } from 
 import { parser } from '../domain/parse.ts';
 import type { Minute } from '../domain/types.ts';
 import { advanceClock } from './advance.ts';
-import { UNKNOWN_RECORD_TEXT } from './annulment-texts.ts';
 import { annul } from './annulments.ts';
-import { nothingToReviewText } from './assignment-texts.ts';
 import { abandonRound } from './assignments.ts';
 import { receiveLines } from './batch.ts';
 import type { RoundCounter } from './bed-desk.ts';
@@ -305,13 +303,6 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
     annul: (turnId, eventId, command) => use(turnId, (turn) => annul(turn, eventId, command)),
 
     requestBox: (turnId, patientId) => use(turnId, (turn) => turn.beds.request(patientId)),
-
-    confirmRelease: (turnId, key) =>
-      use(turnId, (turn) => {
-        const request = turn.state.assignments.get(key);
-        if (!request) throw new ApplicationError('no_encontrado', UNKNOWN_RECORD_TEXT);
-        throw new ApplicationError('estado_no_permite', nothingToReviewText(request.patientId));
-      }),
 
     log: (turnId, after, limit) =>
       logPage(turnId, after, limit, (count) => store.log(turnId, after, count)),

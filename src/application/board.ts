@@ -83,7 +83,6 @@ export function queueRows(state: TurnState, at: Minute): QueueRow[] {
       asignacion: (isCurrentVisit && assignments.get(entry.patientId)) || null,
       visita: visit ? visitToken(state, visit) : '',
       evento_anulable: (isCurrentVisit && undoable.get(entry.patientId)) || null,
-      llamado: null,
       triage_corregido: corrections.get(visit?.triage?.eventId ?? '') ?? null,
       paso_por_registrar: (isCurrentVisit && wrongSteps.get(entry.patientId)) || null,
     };

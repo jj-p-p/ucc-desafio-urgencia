@@ -43,7 +43,6 @@ export const LOG_LABEL: Readonly<Record<LogType, string>> = {
   simulador: 'Sistema de camas simulado',
   correccion: 'Corrección',
   anulacion: 'Anulación',
-  llamado: 'Llamado',
   aclaracion: 'Aclaración',
 };
 

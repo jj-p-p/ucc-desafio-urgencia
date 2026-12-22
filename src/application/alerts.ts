@@ -28,7 +28,6 @@ const LEVEL: Readonly<Record<NoticeType, AlertView['nivel']>> = {
   pendiente_de_box: 1,
   requiere_revision: 1,
   tiempo_excedido: 2,
-  box_sin_uso: 2,
   saturacion: 2,
   escalamiento: 3,
   evento_rechazado: 3,

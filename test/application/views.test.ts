@@ -60,7 +60,6 @@ describe('tablero', () => {
       asignacion: null,
       visita: 'C1-llegada:0',
       evento_anulable: null,
-      llamado: null,
       triage_corregido: null,
       paso_por_registrar: null,
     });

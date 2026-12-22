@@ -112,7 +112,6 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
           ...sourceView(state.turn),
           creado_en: createdAt,
           expira_en: expiresAt(),
-          codigo_llamados: '',
           registros: records,
         },
         ...content,

@@ -101,9 +101,6 @@ export class FakeApplication implements Application {
   requestBox(turnId: string, patientId: string) {
     return this.#record(assignment(), 'requestBox', turnId, patientId);
   }
-  confirmRelease(turnId: string, key: string) {
-    return this.#record(assignment({ estado: 'cerrada' }), 'confirmRelease', turnId, key);
-  }
   log(turnId: string, after: number, limit: number) {
     return this.#record(this.page, 'log', turnId, after, limit);
   }

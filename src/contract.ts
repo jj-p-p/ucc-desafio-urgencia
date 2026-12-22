@@ -163,18 +163,6 @@ export interface ExtensionOrder {
   fin: LocalDateTime;
 }
 
-/** `vez` es la que muestra la fila, 0 si no hay llamado. Si no es la vigente, no hace nada. */
-export interface CallOrder {
-  visita: string;
-  box: string;
-  vez: number;
-}
-
-export interface CallAnnulmentOrder {
-  visita: string;
-  vez: number;
-}
-
 /** Cómo quedó la persona. 201 si la orden cambió algo; 200 si ya estaba así. */
 export interface OrderResponse {
   /** Null si no le queda ninguna visita, porque se anuló su llegada. */
@@ -183,42 +171,10 @@ export interface OrderResponse {
   evento_anulable: string | null;
 }
 
-/** Llamado vigente a un box. No mueve a nadie en la cola. */
-export interface CallView {
-  box: string;
-  vez: number;
-  /** Hora real: la pantalla pública lo deja de mostrar a los 5 minutos. */
-  llamado_en: Instant;
-  minutos: number;
-}
-
-export interface CallResponse {
-  llamado: CallView | null;
-}
-
-/** Lo único que ve la sala de espera: sin categoría, hora ni lugar en la cola. */
-export interface PublicCalls {
-  simulada?: true;
-  llamados: {
-    paciente_id: string;
-    /** Null si el nombre no es `BOX-` y un número. */
-    box: string | null;
-    /** Cambia cuando se repite el llamado. */
-    aviso: number;
-  }[];
-}
-
 // ---------------------------------------------------------------- Asignación de box
 
 export type AssignmentStatus =
-  | 'solicitando'
-  | 'pendiente_de_box'
-  | 'asignado'
-  | 'requiere_revision'
-  | 'reemplazada'
-  /** Ya no ocurre: si la persona pasó a otro box, la solicitud queda `cerrada`. */
-  | 'box_sin_uso'
-  | 'cerrada';
+  'solicitando' | 'pendiente_de_box' | 'asignado' | 'requiere_revision' | 'reemplazada' | 'cerrada';
 
 export type AttemptResult =
   | 'asignado'
@@ -276,7 +232,6 @@ export interface QueueRow {
   visita: string;
   /** Su triage, si se registró en el tablero. Null si lo informó otro sistema. */
   evento_anulable: string | null;
-  llamado: CallView | null;
   /** La última corrección de su categoría, o null. */
   triage_corregido: { categoria_anterior: CategoryNumber; hora: LocalDateTime } | null;
   /** Se anuló su paso por ser la persona equivocada y falta saber quién entró a ese box. */
@@ -336,8 +291,6 @@ export interface BoxView {
   en_atencion: string[];
   /** A quiénes se lo asignó el sistema de camas y todavía no pasan. */
   asignado_a: string[];
-  /** Siempre vacía: un box que quedó sin uso no necesita que nadie lo revise. */
-  sin_uso: { paciente_id: string; clave: string }[];
   /** Se anuló el paso de esa persona por no ser ella, y falta registrar quién entró. */
   paso_por_registrar: { paciente_id: string; hora: LocalDateTime; evento: string } | null;
 }
@@ -384,7 +337,7 @@ export interface UnresolvedRow {
  * Nivel de cada tipo:
  * 1: `sistema_camas_caido`, `pendiente_de_box`, `requiere_revision`; `tiempo_excedido` en C1;
  *    `por_aclarar` con un triage C1 o C2.
- * 2: `tiempo_excedido` y `por_aclarar` en los demás casos, `saturacion`, `box_sin_uso`.
+ * 2: `tiempo_excedido` y `por_aclarar` en los demás casos, `saturacion`.
  * 3: `escalamiento`, `evento_rechazado`, `evento_en_conflicto`.
  */
 export type AlertType =
@@ -393,7 +346,6 @@ export type AlertType =
   | 'requiere_revision'
   | 'tiempo_excedido'
   | 'por_aclarar'
-  | 'box_sin_uso'
   /** Como máximo una por hora del turno. Sigue vigente mientras se supere el umbral. */
   | 'saturacion'
   | 'escalamiento'
@@ -430,7 +382,6 @@ export type LogType =
   | 'correccion'
   /** Se anuló o se corrigió un paso registrado en el tablero. */
   | 'anulacion'
-  | 'llamado'
   | 'aclaracion';
 
 /** Registro de solo agregar. Una corrección es una entrada nueva que apunta a la anterior. */
@@ -576,8 +527,6 @@ export interface TurnView {
   expira_en: Instant | null;
   /** Null si el turno no es simulado. */
   decide: 'persona' | 'simulacion' | null;
-  /** Abre la pantalla de la sala de espera, y nada más. No permite llegar al turno. */
-  codigo_llamados: string;
   registros: RecordsView;
 }
 
@@ -809,7 +758,6 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
  * | POST /api/turnos/:t/eventos/lote       | JSON Lines         | 200 BatchReceipt          |
  * | GET /api/turnos/:t/pacientes/:p        |                    | 200 PatientResponse       |
  * | POST /api/turnos/:t/pacientes/:p/asignacion |               | 202 AssignmentView        |
- * | POST /api/turnos/:t/asignaciones/:clave/cierre |            | 200 AssignmentView        |
  * | POST /api/turnos/:t/pacientes/:p/llegada | ArrivalOrder     | 201 o 200 OrderResponse   |
  * | POST /api/turnos/:t/pacientes/:p/triage | TriageOrder       | 201 o 200 OrderResponse   |
  * | POST /api/turnos/:t/pacientes/:p/atencion | CareOrder       | 201 o 200 OrderResponse   |
@@ -817,15 +765,12 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
  * | POST /api/turnos/:t/eventos/:e/anulacion | AnnulmentOrder   | 201 o 200 OrderResponse   |
  * | POST /api/turnos/:t/pacientes/:p/aclaracion | ClarificationOrder | 201 o 200 OrderResponse |
  * | POST /api/turnos/:t/pacientes/:p/permanencia | StayOrder  | 201 o 200 OrderResponse   |
- * | POST /api/turnos/:t/pacientes/:p/llamado | CallOrder        | 201 o 200 CallResponse    |
- * | POST /api/turnos/:t/pacientes/:p/llamado/anulacion | CallAnnulmentOrder | 200 CallResponse |
  * | POST /api/turnos/:t/extension          | ExtensionOrder     | 201 o 200 Board           |
  * | GET /api/turnos/:t/relevo?desde=       |                    | 200 HandoverResponse      |
  * | GET /api/turnos/:t/bitacora?orden=&desde=&limite= |         | 200 LogResponse           |
  * | GET /api/turnos/:t/metricas            |                    | 200 MetricsResponse       |
  * | PUT /api/turnos/:t/reloj               | ClockCommand       | 200 Board                 |
  * | PUT /api/turnos/:t/simulador           | SimulatorCommand   | 200 SimulatorView         |
- * | GET /api/llamados/:codigo              |                    | 200 PublicCalls           |
  *
  * `POST /eventos` devuelve siempre un EventReceipt: 201 si se aceptó, 200 si es un duplicado y
  * 409 si se rechazó, también por estar fuera de la ventana. Un duplicado de un evento rechazado da
@@ -847,8 +792,6 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
  * antes de saber el resultado, que llega en el tablero. Es idempotente: si la solicitud está en curso
  * o ya tiene box devuelve la misma. Si está pendiente o requiere revisión, inicia otra ronda con la
  * misma clave.
- *
- * `POST .../cierre` confirma que una persona liberó a mano un box sin uso.
  */
 
 /**

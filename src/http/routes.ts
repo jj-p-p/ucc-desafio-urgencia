@@ -166,11 +166,6 @@ export function createRoutes(
       run: ({ turnId, id }) => ({ status: 202, body: application.requestBox(turnId, id) }),
     },
     {
-      method: 'POST',
-      path: `${TURN}/asignaciones/:clave/cierre`,
-      run: ({ turnId, id }) => ok(application.confirmRelease(turnId, id)),
-    },
-    {
       method: 'GET',
       path: `${TURN}/bitacora`,
       run({ turnId, query }) {

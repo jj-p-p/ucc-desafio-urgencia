@@ -68,7 +68,6 @@ const FULL: Partial<Board> = {
       motivo: 'escalada de C3 a C2: 130 min de espera',
       triage_corregido: { categoria_anterior: 4, hora: reloj.hora },
       asignacion: holding('BOX-3'),
-      llamado: { box: 'BOX-3', llamado_en: reloj.hora, minutos: 3, vez: 1 },
     }),
     queueRow({ paciente_id: 'PAC-13', posicion: 4, asignacion: pending }),
     queueRow({

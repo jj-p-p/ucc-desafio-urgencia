@@ -574,7 +574,6 @@ describe('empieza la atención', () => {
       box: 'BOX-1',
       en_atencion: ['P263'],
       asignado_a: [],
-      sin_uso: [],
       paso_por_registrar: null,
     });
     expect(turn.board().alertas).toEqual([]);
@@ -645,18 +644,6 @@ describe('empieza la atención', () => {
     await timers.advance(0);
     send(careStart('I', '07:00', 'P', 'BOX-1'));
     expect(app.patient(turnId, 'P').asignaciones).toMatchObject([{ estado: 'cerrada' }]);
-  });
-
-  test('nadie tiene que marcar un box como revisado', async () => {
-    const { send, request, timers, board, app, turnId } = pausedTurn();
-    send(...waiting('P', '07:00'));
-    request();
-    await timers.advance(0);
-    send(careStart('I', '07:05', 'P', 'BOX-7'));
-    const { version } = board();
-    expect(errorCode(() => app.confirmRelease(turnId, keyFor('P')))).toBe('estado_no_permite');
-    expect(errorCode(() => app.confirmRelease(turnId, 'otra'))).toBe('no_encontrado');
-    expect(board().version).toBe(version);
   });
 
   test('con la solicitud en curso no se envía más, y 10 segundos después se detecta el box sin uso', async () => {

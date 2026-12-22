@@ -46,7 +46,6 @@ export function queueRow(part: Partial<QueueRow> = {}): QueueRow {
     asignacion: null,
     visita: 'EV-0004:0',
     evento_anulable: null,
-    llamado: null,
     triage_corregido: null,
     paso_por_registrar: null,
     ...part,
@@ -100,7 +99,6 @@ export function boxes(parts: Record<string, Partial<BoxView>> = {}): BoxView[] {
     box: `BOX-${number}`,
     en_atencion: [],
     asignado_a: [],
-    sin_uso: [],
     paso_por_registrar: null,
     ...parts[`BOX-${number}`],
   }));
@@ -158,7 +156,6 @@ export function board(part: Partial<Board> = {}): Board {
       creado_en: '2026-12-22T14:00:00.000Z',
       expira_en: null,
       decide: null,
-      codigo_llamados: 'llamados-1',
       registros: { estado: 'con_lugar', quedan: 200 },
     },
     reloj: {

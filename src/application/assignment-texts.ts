@@ -52,10 +52,6 @@ export function notInQueueText(patientId: string, visit: Episode | null, now: Mi
   return `No se pidió box para ${patientId}: solo se pide para quien está en la cola. ${whereText(patientId, visit, now)}`;
 }
 
-export function nothingToReviewText(patientId: string): string {
-  return `No se marcó nada: la solicitud de ${patientId} no tiene un box por revisar.`;
-}
-
 const ATTEMPT_TEXT: Readonly<Record<AttemptResult, string>> = {
   asignado: 'box asignado',
   no_disponible: 'sistema no disponible',

@@ -129,10 +129,6 @@ export const TX2_CLEAR = 'Quitar filtro';
 export const TX3 = 'C1 y C2 fuera de la vista:';
 export const BEDS_DOWN = 'El sistema de camas no responde. Elige el box tú.';
 export const TX3_GO = 'Ir a la primera';
-export const TX4 = (count: number) =>
-  many(count, '1 cambio sin mostrar.', '{n} cambios sin mostrar.');
-export const TX4_DO = 'Actualizar';
-export const TX4_SHORT = (count: number) => `Actualizar (${count})`;
 /** Column titles, for the screen reader. */
 export const UI7 = {
   place: 'Lugar',
