@@ -1,7 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
 import type { Board } from '../../src/contract.ts';
@@ -22,14 +21,24 @@ import {
 const main = fileURLToPath(new URL('../../src/main.ts', import.meta.url));
 const MORNING = acceptanceExamples().criterios_1_y_2.corte;
 
-/** Al volver, el servicio debe usar la misma dirección: es la que conoce la pantalla. */
+/**
+ * Al volver, el servicio debe usar la misma dirección: es la que conoce la pantalla. Se busca bajo
+ * los puertos que el sistema reparte solo, porque otra prueba podría recibir ese mismo mientras el
+ * servicio está abajo.
+ */
 async function freePort(): Promise<number> {
-  const server = createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, 'close');
-  return port;
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 12_000);
+    const server = createServer().listen(port, '127.0.0.1');
+    const isFree = await once(server, 'listening').then(
+      () => true,
+      () => false,
+    );
+    if (!isFree) continue;
+    server.close();
+    await once(server, 'close');
+    return port;
+  }
 }
 
 /** El servicio como proceso aparte, con sus archivos. `kill` lo termina sin avisarle. */

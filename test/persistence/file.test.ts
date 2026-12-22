@@ -121,16 +121,20 @@ describe('archivo', () => {
     expect(open().turns()).toHaveLength(1);
   });
 
-  test('uno sin permiso de escritura se rechaza al abrirlo, no al primer cambio', () => {
-    close(open());
-    chmodSync(path, 0o444);
-    try {
-      expect(() => open()).toThrow('readonly');
-    } finally {
-      // Windows no borra un archivo de solo lectura.
-      chmodSync(path, 0o666);
-    }
-  });
+  // Al administrador de Linux los permisos no lo detienen.
+  test.skipIf(process.getuid?.() === 0)(
+    'uno sin permiso de escritura se rechaza al abrirlo, no al primer cambio',
+    () => {
+      close(open());
+      chmodSync(path, 0o444);
+      try {
+        expect(() => open()).toThrow('readonly');
+      } finally {
+        // Windows no borra un archivo de solo lectura.
+        chmodSync(path, 0o666);
+      }
+    },
+  );
 
   test('otra conexión puede leer mientras el servicio escribe', () => {
     const store = open();
