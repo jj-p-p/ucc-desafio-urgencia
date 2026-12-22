@@ -19,6 +19,7 @@ export function empty(rules: Rules, window: EventWindow): Projection {
     episodes: new Map(),
     rejections: new Map(),
     annulled: new Set(),
+    missed: new Set(),
     saturationAlerts: [],
   };
 }
@@ -28,24 +29,39 @@ export function project(
   window: EventWindow,
   events: Iterable<ClinicalEvent>,
   annulled: Iterable<string> = [],
+  missed: Iterable<string> = [],
 ): Projection {
   const unique = new Map<string, ClinicalEvent>();
   for (const event of events) {
     if (!unique.has(event.id)) unique.set(event.id, event);
   }
-  const base = { ...empty(rules, window), annulled: new Set(annulled) };
+  const base = {
+    ...empty(rules, window),
+    annulled: new Set(annulled),
+    missed: new Set(missed),
+  };
   return extend(base, [...unique.values()].sort(compareEvents));
 }
 
 export function annul(projection: Projection, eventId: string): Projection {
-  const { rules, window, events, annulled } = projection;
-  return project(rules, window, events, [...annulled, eventId]);
+  const { rules, window, events, annulled, missed } = projection;
+  return project(rules, window, events, [...annulled, eventId], missed);
+}
+
+export function extendTo(projection: Projection, to: Minute): Projection {
+  const { window, events, missed } = projection;
+  const late = events.filter(({ at }) => at > window.to).map(({ id }) => id);
+  return {
+    ...projection,
+    window: { ...window, to },
+    missed: new Set([...missed, ...late]),
+  };
 }
 
 export function ingest(projection: Projection, event: ClinicalEvent): IngestResult {
-  const { rules, window, events, rejections, annulled } = projection;
+  const { rules, window, events, rejections, annulled, missed } = projection;
   // Una hora imposible no puede hacer pasar por atrasado todo lo que llegue después.
-  const latest = events.findLast((known) => known.at <= window.to);
+  const latest = events.findLast(({ id, at }) => at <= window.to && !missed.has(id));
   const late = latest !== undefined && event.at < latest.at;
 
   const original = events.find((known) => known.id === event.id);
@@ -68,7 +84,7 @@ export function ingest(projection: Projection, event: ClinicalEvent): IngestResu
   const next =
     last && event.at > last.at
       ? extend(projection, [event])
-      : project(rules, window, events.toSpliced(position, 0, event), annulled);
+      : project(rules, window, events.toSpliced(position, 0, event), annulled, missed);
 
   const reason = next.rejections.get(event.id) ?? null;
   return {
@@ -101,7 +117,7 @@ export function episodeOf(projection: Projection, arrivalId: string): Episode | 
 
 /** Agrega eventos en orden canónico, todos de minutos posteriores a los que `base` ya tiene. */
 function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
-  const { rules, window, annulled } = base;
+  const { rules, window, annulled, missed } = base;
   // Listas propias de este cálculo: así se pueden modificar sin tocar las de `base`.
   const episodes = new Map<string, Episode[]>(
     Array.from(base.episodes, ([patientId, list]) => [patientId, [...list]]),
@@ -134,14 +150,17 @@ function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
     if (waiting >= threshold) saturationAlerts.push({ at, waiting });
   };
 
+  const isOutside = ({ id, at }: ClinicalEvent) =>
+    at < window.from || at > window.to || missed.has(id);
+
   const counted = added.filter(({ id }) => !annulled.has(id));
   for (const [at, sameMinute] of Map.groupBy(counted, (event) => event.at)) {
-    if (at < window.from || at > window.to) {
-      for (const event of sameMinute) rejections.set(event.id, 'outside_window');
-      continue;
-    }
+    const outside = sameMinute.filter(isOutside);
+    for (const { id } of outside) rejections.set(id, 'outside_window');
+    if (outside.length === sameMinute.length) continue;
     count.moveTo(at);
-    const refused = settleMinute(sameMinute, (event, isRetry) => {
+    const inside = sameMinute.filter((event) => !isOutside(event));
+    const refused = settleMinute(inside, (event, isRetry) => {
       const accepted = apply(event);
       // Se evalúa una vez por evento y otra al aceptarse, no en cada reintento.
       if (accepted || !isRetry) checkSaturation(at);
@@ -160,6 +179,7 @@ function extend(base: Projection, added: readonly ClinicalEvent[]): Projection {
     episodes,
     rejections,
     annulled,
+    missed,
     saturationAlerts,
   };
 }

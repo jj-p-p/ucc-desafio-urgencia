@@ -119,6 +119,14 @@ const step = fc.oneof(
       .constantFrom('real', 1, 15)
       .map((velocidad) => ({ type: 'play' as const, velocidad })),
   },
+  { weight: 1, arbitrary: fc.constant({ type: 'extend' as const }) },
+  {
+    weight: 1,
+    arbitrary: fc.constantFrom(600, 1_430, 1_439).map((minutes) => ({
+      type: 'advance' as const,
+      minutes,
+    })),
+  },
   { weight: 1, arbitrary: fc.nat(90).map((minutes) => ({ type: 'advance' as const, minutes })) },
   { weight: 1, arbitrary: fc.constant({ type: 'pause' as const }) },
   { weight: 1, arbitrary: fc.constant({ type: 'release' as const }) },
@@ -218,6 +226,8 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
       clock({ accion: 'avanzar', hasta: timeAt(now + action.minutes * MINUTE) });
       return;
     }
+    case 'extend':
+      return extendTurn(app, turnId);
     case 'release':
       for (const { paciente_id } of app.board(turnId).alertas) {
         if (paciente_id === null) continue;
@@ -226,6 +236,20 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
         }
       }
   }
+}
+
+/** Extender no cambia nada de lo que se ve, salvo el fin. */
+function extendTurn(app: Service['app'], turnId: string): void {
+  const before = app.board(turnId);
+  const { board, isNew } = app.extend(turnId, { fin: before.reloj.fin });
+  expect(isNew).toBe(true);
+  expect(app.extend(turnId, { fin: before.reloj.fin }).isNew, 'doble toque').toBe(false);
+  expect({ ...board.reloj, fin: '' }).toEqual({ ...before.reloj, fin: '' });
+  const people = ({ cola, esperando_triage, en_atencion, por_aclarar }: Board) => [
+    ...[...cola, ...esperando_triage, ...en_atencion, ...por_aclarar].map(idOf),
+    ...cola.map(({ espera_min }) => espera_min),
+  ];
+  expect(people(board)).toEqual(people(before));
 }
 
 /**
@@ -405,7 +429,8 @@ test('con cualquier secuencia de eventos, fallas, cortes y reinicios nadie se pi
           connect();
         } else {
           await run(action, service, turnId).catch((error: Error) => {
-            if (error.message !== DISK_ERROR) throw error;
+            const { message } = error.cause instanceof Error ? error.cause : error;
+            if (message !== DISK_ERROR) throw error;
           });
         }
         check();

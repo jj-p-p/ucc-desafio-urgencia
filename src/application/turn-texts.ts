@@ -1,0 +1,50 @@
+import type { Minute } from '../domain/types.ts';
+import { dateTimeText } from './texts.ts';
+
+/** Cómo termina, sigue y se extiende un turno. */
+
+export interface PeopleLeft {
+  readonly queued: number;
+  readonly untriaged: number;
+  readonly inCare: number;
+  readonly withoutBox: number;
+}
+
+/** Para el historial. */
+export function turnEndedText(
+  endedAt: string,
+  { queued, untriaged, inCare, withoutBox }: PeopleLeft,
+): string {
+  return `El turno terminó a las ${endedAt}. En la cola: ${queued}. Esperando triage: ${untriaged}. En atención: ${inCare}. Solicitudes sin box: ${withoutBox}.`;
+}
+
+export function endedClockText(endedAt: string): string {
+  return `El turno terminó a las ${endedAt}. Extiéndelo para reproducir.`;
+}
+
+export function backwardsText(now: string): string {
+  return `La hora del turno ya es ${now} y no retrocede. Elige una posterior.`;
+}
+
+export function beyondEndText(end: Minute): string {
+  return `Termina a las ${dateTimeText(end)}. Elige una hora anterior o extiende el turno.`;
+}
+
+export function extendedText(end: Minute): string {
+  return `Se extendió el turno 12 horas, hasta las ${dateTimeText(end)}.`;
+}
+
+export const STALE_END_TEXT =
+  'No se extendió el turno: esta pantalla no tenía al día su hora de término. Actualiza la página y revisa hasta cuándo sigue.';
+
+export function selfExtendingText(end: Minute): string {
+  return `Este turno se extiende solo: no hace falta hacerlo. Por ahora llega hasta las ${dateTimeText(end)}.`;
+}
+
+export function tooManyExtensionsText(times: number, end: Minute): string {
+  return `No se extendió el turno: ya se extendió ${times} veces, que es el máximo. Termina a las ${dateTimeText(end)}. Lo que ocurra después, regístralo en un turno nuevo.`;
+}
+
+export function extensionFailedText(end: Minute): string {
+  return `No se extendió el turno: algo falló en la aplicación. El fin sigue a las ${dateTimeText(end)}. Intenta otra vez.`;
+}

@@ -1,7 +1,12 @@
 import type { ClockSpeed } from '../contract.ts';
+import { engine } from '../domain/engine.ts';
 import type { Minute } from '../domain/types.ts';
+import { isOpen } from './assignments.ts';
 import type { TurnDraft } from './draft.ts';
-import { endOf, isRunning, type TurnState } from './turn-state.ts';
+import { timeText } from './texts.ts';
+import { endOf, hasEnded, isRunning, type TurnState } from './turn-state.ts';
+import { type PeopleLeft, turnEndedText } from './turn-texts.ts';
+import { currentlyIn } from './visits.ts';
 
 const MS_PER_MINUTE = 60_000;
 
@@ -15,7 +20,7 @@ export function dueMinute(state: TurnState, wallNow: number, processNow: number)
     const elapsed = wallNow - Date.parse(turn.realTime.since);
     due = turn.realTime.clock + Math.floor(elapsed / MS_PER_MINUTE);
   }
-  return Math.min(due, endOf(turn));
+  return Math.min(due, endOf(state));
 }
 
 /** Milisegundos que faltan para que cambie el minuto a ritmo `real`. */
@@ -38,14 +43,34 @@ export function pause(draft: TurnDraft, detail: string): void {
   draft.log({ type: 'reloj', from: 'en_marcha', to: 'en_pausa', detail });
 }
 
-/** Después de mover el reloj: lo detiene al llegar al fin y, si se adelantó, cuenta desde ahí. */
-export function keepPace(draft: TurnDraft): void {
-  if (!isRunning(draft.state)) return;
-  if (draft.clock >= endOf(draft.state.turn)) {
-    pause(draft, 'El turno llegó a su fin.');
-  } else if (draft.clock > dueMinute(draft.state, Date.parse(draft.now), draft.processNow)) {
+/**
+ * Después de mover el reloj desde `from`: al llegar al fin lo detiene y anota cómo quedó el turno;
+ * si se adelantó, cuenta desde ahí.
+ */
+export function keepPace(draft: TurnDraft, from: Minute): void {
+  const { state, clock } = draft;
+  if (hasEnded(state)) {
+    if (from >= endOf(state)) return;
+    const detail = turnEndedText(timeText(clock, clock), leftAtEnd(state));
+    if (isRunning(state)) pause(draft, detail);
+    else draft.log({ type: 'reloj', detail });
+  } else if (
+    isRunning(state) &&
+    clock > dueMinute(state, Date.parse(draft.now), draft.processNow)
+  ) {
     anchor(draft);
   }
+}
+
+function leftAtEnd(state: TurnState): PeopleLeft {
+  return {
+    queued: engine.queueAt(state.projection, state.turn.clock).length,
+    untriaged: currentlyIn(state, 'arrived').length,
+    inCare: currentlyIn(state, 'in_care').length,
+    withoutBox: [...state.assignments.values()].filter(
+      (record) => isOpen(record) && record.state.status !== 'assigned',
+    ).length,
+  };
 }
 
 function anchor(draft: TurnDraft): void {

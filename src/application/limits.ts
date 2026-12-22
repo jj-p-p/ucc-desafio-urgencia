@@ -16,6 +16,8 @@ export const LIMITS = {
   maxEventsPerTurn: 2_000,
   /** Cuenta todas las recepciones, incluidas las duplicadas. */
   maxReceiptsPerTurn: 6_000,
+  /** A mano: unos 50 días. */
+  maxExtensions: 100,
   maxStreamsPerTurn: 10,
   maxConcurrentRoundsPerTurn: 8,
   /** Para una C1: las solicitudes de los demás no pueden dejarla sin pedir box. */

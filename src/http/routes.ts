@@ -183,6 +183,15 @@ export function createRoutes(
       run: ({ turnId, body }) => ok(application.controlClock(turnId, body)),
     },
     {
+      method: 'POST',
+      path: `${TURN}/extension`,
+      accepts: JSON_BODY,
+      run({ turnId, body }) {
+        const { isNew, board } = application.extend(turnId, body);
+        return { status: isNew ? 201 : 200, body: board };
+      },
+    },
+    {
       method: 'PUT',
       path: `${TURN}/simulador`,
       accepts: JSON_BODY,

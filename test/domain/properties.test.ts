@@ -143,6 +143,30 @@ const eachStep = (
   }
 };
 
+describe('extender el turno', () => {
+  test('deja lo mismo que si lo posterior al fin nunca hubiera llegado', () => {
+    check(
+      fc.property(events, events, (before, after) => {
+        const to = WINDOW.to + 720;
+        const window = { ...WINDOW, to };
+        const later = after.map((event) => ({ ...event, id: `${event.id}-2` }));
+        const missed = before.filter(({ at }) => at > WINDOW.to).map(({ id }) => id);
+        const projection = later.reduce(
+          (current, event) => engine.ingest(current, event).projection,
+          engine.extendTo(ingestAll(before), to),
+        );
+        expect(projection).toEqual(
+          engine.project(RULES, window, [...later, ...before], [], missed),
+        );
+        const onTime = before.filter(({ id }) => !missed.includes(id));
+        const clean = engine.project(RULES, window, [...onTime, ...later]);
+        expect(projection.episodes).toEqual(clean.episodes);
+        expect(projection.saturationAlerts).toEqual(clean.saturationAlerts);
+      }),
+    );
+  });
+});
+
 describe('anular un evento', () => {
   /** Lo que se ve de una proyección, sin la lista de todo lo recibido. */
   const seen = ({ episodes, rejections, saturationAlerts }: Projection) => ({

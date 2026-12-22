@@ -57,6 +57,7 @@ export interface Application {
   log(turnId: string, after: number, limit: number): LogResponse;
   metrics(turnId: string): MetricsResponse;
   controlClock(turnId: string, command: unknown): Board;
+  extend(turnId: string, order: unknown): { readonly isNew: boolean; readonly board: Board };
   controlSimulator(turnId: string, command: unknown): SimulatorView;
   /** Llama a `listener` con el tablero actual y luego con cada cambio. Devuelve cómo salir. */
   subscribe(turnId: string, listener: BoardListener): () => void;
@@ -142,7 +143,7 @@ export interface ReceiptRecord {
 }
 
 /** Lo que una persona decidió y no es un hecho clínico. */
-export type Order = Annulment | Clarification;
+export type Order = Annulment | Clarification | Extension;
 
 export interface Annulment {
   readonly type: 'annulment';
@@ -158,6 +159,12 @@ export interface Clarification {
   readonly type: 'clarification';
   readonly patientId: string;
   readonly eventIds: readonly string[];
+}
+
+/** El turno termina más tarde. */
+export interface Extension {
+  readonly type: 'extension';
+  readonly to: Minute;
 }
 
 export interface OrderRecord<T extends Order = Order> {

@@ -108,7 +108,7 @@ function currentText(state: TurnState, requests: RequestsByPatient, entry: LogRe
   if (!request) return entry.detail;
   return request.state.status === 'orphaned'
     ? unusedBoxText(request.state, request.patientId, peopleIn(state, request.state.box))
-    : assignmentText(request.state, request.patientId, endedAt(state.turn));
+    : assignmentText(request.state, request.patientId, endedAt(state));
 }
 
 function peopleIn({ projection }: TurnState, box: string): string[] {

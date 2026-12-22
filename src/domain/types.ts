@@ -146,6 +146,11 @@ export interface Projection {
   readonly rejections: ReadonlyMap<string, RejectionReason>;
   /** Eventos que alguien dejó sin efecto: siguen en `events`, pero no cuentan ni se rechazan. */
   readonly annulled: ReadonlySet<string>;
+  /**
+   * Recibidos cuando el turno terminaba antes de su hora. Siguen rechazados aunque se extienda: a
+   * quien los envió ya se le respondió.
+   */
+  readonly missed: ReadonlySet<string>;
   readonly saturationAlerts: ReadonlyArray<{ readonly at: Minute; readonly waiting: number }>;
 }
 
@@ -237,7 +242,10 @@ export interface Engine {
     window: EventWindow,
     events: Iterable<ClinicalEvent>,
     annulled?: Iterable<string>,
+    missed?: Iterable<string>,
   ): Projection;
+  /** Mueve el fin de la ventana. Lo ya recibido no cambia de situación. */
+  extendTo(projection: Projection, to: Minute): Projection;
   /** Equivale a `project` con ese evento también anulado. */
   annul(projection: Projection, eventId: string): Projection;
   /** Equivale a `project` con el evento agregado. No modifica la proyección recibida. */

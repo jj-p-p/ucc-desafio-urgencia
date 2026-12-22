@@ -1,6 +1,7 @@
 import type {
   ClinicalEvent,
   Episode,
+  EventWindow,
   Minute,
   Projection,
   RejectionReason,
@@ -11,10 +12,10 @@ import { worsenedText } from './worsening-texts.ts';
 
 /** Por qué un evento no quedó registrado, y qué hacer. */
 
-/** Lo que se sabía de la persona a la hora del evento, y hasta cuándo llegaba el turno. */
+/** Lo que se sabía de la persona a la hora del evento, y las horas que admite el turno. */
 export interface RejectionContext {
   readonly visit: Episode | null;
-  readonly end: Minute;
+  readonly window: EventWindow;
   readonly now: Minute;
 }
 
@@ -84,13 +85,18 @@ function alreadyRecorded(
 /** Con una hora posterior al fin nunca se pide cambiarla: puede ser cierta. */
 export function outsideText(
   event: ClinicalEvent,
-  { end, now }: Pick<RejectionContext, 'end' | 'now'>,
+  { window, now }: Pick<RejectionContext, 'window' | 'now'>,
 ): string {
   const refused = `No se registró ${factText(event)} de ${event.patientId}`;
   const time = timeText(event.at, now);
-  return event.at > end && now >= end
-    ? `${refused}, de las ${time}: es posterior al fin del turno. Extiende el turno y regístralo otra vez con esa misma hora.`
-    : `${refused}: la hora ${time} queda fuera de este turno. Regístralo otra vez con la hora correcta.`;
+  if (event.at > window.to && now >= window.to) {
+    return `${refused}, de las ${time}: es posterior al fin del turno. Extiende el turno y regístralo otra vez con esa misma hora.`;
+  }
+  // Su hora cabe, y aun así se rechazó: el turno se extendió después de recibirlo.
+  if (event.at >= window.from && event.at <= window.to) {
+    return `${refused}, de las ${time}: cuando se recibió, el turno terminaba antes. Regístralo otra vez con esa misma hora.`;
+  }
+  return `${refused}: la hora ${time} queda fuera de este turno. Regístralo otra vez con la hora correcta.`;
 }
 
 /** Un código ya usado para otra persona u otro hecho: este no quedó guardado. */
@@ -110,7 +116,7 @@ export function contextOf(
 ): RejectionContext {
   const visits = episodes.get(patientId) ?? [];
   const visit = visits.findLast(({ arrivedAt }) => arrivedAt <= at) ?? visits.at(-1) ?? null;
-  return { visit, end: window.to, now };
+  return { visit, window, now };
 }
 
 /** Frase para un código que ya se había usado con otro contenido. */

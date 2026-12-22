@@ -4,7 +4,7 @@ import { parser } from '../domain/parse.ts';
 import type { ClearedEvents, ClinicalEvent, UnresolvedCause } from '../domain/types.ts';
 import { originOf } from './origin.ts';
 import { isReusedCode } from './refusals.ts';
-import { endOf, type TurnState } from './turn-state.ts';
+import type { TurnState } from './turn-state.ts';
 import { lostText, unresolvedText } from './unresolved-texts.ts';
 import { visitToken } from './visits.ts';
 
@@ -67,7 +67,12 @@ function rejectedRows(state: TurnState): UnresolvedRow[] {
       categoria: person.category,
       desde: parser.formatTime(person.since),
       eventos: [...person.eventIds],
-      mensaje: unresolvedText(person, { events, visit, end: endOf(turn), now: turn.clock }),
+      mensaje: unresolvedText(person, {
+        events,
+        visit,
+        window: projection.window,
+        now: turn.clock,
+      }),
       visita: visit && visitToken(state, visit),
       hora_categoria: decidedAt ? parser.formatTime(decidedAt) : null,
       origen: originOf((decisive ?? events[0])?.id ?? ''),

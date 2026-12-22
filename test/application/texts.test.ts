@@ -82,11 +82,11 @@ test('lo que no se puede hacer se explica a quien lo pidió', async () => {
     'No existe esa solicitud de box.',
     'Esa solicitud no tiene un box por liberar.',
     'Este turno ya tiene 10 pantallas conectadas.',
-    'El reloj ya marca 2026-12-16T07:00 y no retrocede.',
+    'La hora del turno ya es 07:00 y no retrocede. Elige una posterior.',
   ]);
   turn.advanceTo('2026-12-17T06:00');
   expect(messageOf(() => app.controlClock(turnId, { accion: 'reproducir', velocidad: 1 }))).toBe(
-    'El turno ya llegó a su fin.',
+    'El turno terminó a las 06:00. Extiéndelo para reproducir.',
   );
   expect(messageOf(() => turn.advanceTo('mañana'))).toBe('La solicitud no es válida.');
 });
@@ -278,6 +278,10 @@ test('el reloj y el simulador anotan cada orden', async () => {
     ['disponible', 'caido', 'Se simula una caída del sistema de camas.'],
     ['caido', 'disponible', 'Termina la caída simulada del sistema de camas.'],
     ['en_pausa', 'en_marcha', 'Reloj a 5 min por segundo.'],
-    ['en_marcha', 'en_pausa', 'El turno llegó a su fin.'],
+    [
+      'en_marcha',
+      'en_pausa',
+      'El turno terminó a las 06:00. En la cola: 46. Esperando triage: 0. En atención: 18. Solicitudes sin box: 0.',
+    ],
   ]);
 });

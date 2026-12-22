@@ -86,6 +86,32 @@ test.each(orders)(
   },
 );
 
+test('extender responde 201 con el tablero, y 200 si otra pantalla ya lo hizo', async () => {
+  const { url, application } = await runHttp();
+  const extend = () => sendJson(url, 'POST', `${base}/extension`, { fin: '2026-12-17T06:00' });
+  expect(await extend()).toMatchObject({ status: 201, json: application.current });
+  application.order = { ...application.order, isNew: false };
+  expect(await extend()).toMatchObject({ status: 200, json: application.current });
+  expect(application.calls[0]).toEqual(['extend', TURN, { fin: '2026-12-17T06:00' }]);
+});
+
+test('una falla interna con su propia frase la conserva, y su causa queda en el registro', async () => {
+  const { url, application, logged } = await runHttp();
+  application.extend = () => {
+    throw new ApplicationError('error_interno', 'No se extendió el turno.', [], {
+      cause: new Error(`Disco lleno en ${TURN}`),
+    });
+  };
+  const reply = await sendJson(url, 'POST', `${base}/extension`, {});
+  expect(reply).toMatchObject({
+    status: 500,
+    json: errorOf('error_interno', 'No se extendió el turno.'),
+  });
+  expect(logged).toMatchObject([
+    ['Error interno al responder', { error: expect.stringContaining('Disco lleno en :turno') }],
+  ]);
+});
+
 test('la salud informa los turnos activos', async () => {
   const { url } = await runHttp();
   expect(await get(url, '/api/salud')).toMatchObject({

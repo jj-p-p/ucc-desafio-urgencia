@@ -9,6 +9,7 @@ import { queueRows, simulatorView } from './board.ts';
 import { clarify } from './clarifications.ts';
 import { dueMinute, pause, play } from './clock.ts';
 import { ApplicationError } from './errors.ts';
+import { extendByHand } from './extensions.ts';
 import { refuseExternal } from './external-events.ts';
 import { advanceClock, hasRoomFor, receiveEvent } from './intake.ts';
 import { LIMITS } from './limits.ts';
@@ -25,9 +26,17 @@ import {
   readTime,
 } from './requests.ts';
 import { endCare, registerArrival, registerTriage, startCare } from './steps.ts';
-import { FULL_TURN_TEXT } from './texts.ts';
+import { FULL_TURN_TEXT, timeText } from './texts.ts';
 import { openTurnSession, type TurnSession } from './turn-session.ts';
-import { endOf, isRunning, loadTurnState, newTurnState, type TurnState } from './turn-state.ts';
+import {
+  endedAt,
+  endOf,
+  isRunning,
+  loadTurnState,
+  newTurnState,
+  type TurnState,
+} from './turn-state.ts';
+import { backwardsText, beyondEndText, endedClockText } from './turn-texts.ts';
 import { undoableEvents } from './undoable.ts';
 import { assignmentView, episodeView, logEntryView } from './views.ts';
 
@@ -277,17 +286,24 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
             turn.commit((draft) => pause(draft, 'Reloj en pausa.'));
           }
         } else if (parsed.action === 'play') {
-          if (record.clock >= endOf(record)) {
-            throw new ApplicationError('estado_no_permite', 'El turno ya llegó a su fin.');
-          }
+          const end = endedAt(turn.state);
+          if (end !== null) throw new ApplicationError('estado_no_permite', endedClockText(end));
           // Ya va a la hora real: volver a contar desde ahora lo atrasaría unos segundos.
           if (isLive(record)) return;
           turn.commit((draft) => play(draft, parsed.speed));
         } else {
-          checkTarget(record, parsed.until);
+          checkTarget(turn.state, parsed.until);
           turn.commit((draft) => advanceClock(draft, parsed.until));
         }
       }),
+
+    extend(turnId, order) {
+      let isNew = false;
+      const board = boardAfter(turnId, (turn) => {
+        isNew = extendByHand(turn, order);
+      });
+      return { isNew, board };
+    },
 
     controlSimulator: (turnId, command) =>
       use(turnId, (turn) => {
@@ -339,15 +355,15 @@ function viewOf({ state }: TurnSession, key: string) {
   return assignmentView(state, record);
 }
 
-function checkTarget(turn: TurnRecord, until: Minute): void {
-  const end = endOf(turn);
+function checkTarget(state: TurnState, until: Minute): void {
+  const { clock } = state.turn;
+  const end = endOf(state);
   if (until > end) {
-    throw invalid(`hasta: el turno termina el ${parser.formatTime(end)}`);
+    throw new ApplicationError('solicitud_invalida', beyondEndText(end), [
+      `hasta: el turno termina el ${parser.formatTime(end)}`,
+    ]);
   }
-  if (until < turn.clock) {
-    throw new ApplicationError(
-      'estado_no_permite',
-      `El reloj ya marca ${parser.formatTime(turn.clock)} y no retrocede.`,
-    );
+  if (until < clock) {
+    throw new ApplicationError('estado_no_permite', backwardsText(timeText(clock, clock)));
   }
 }

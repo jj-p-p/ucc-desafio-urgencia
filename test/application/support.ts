@@ -249,6 +249,7 @@ export function shortcuts({ app }: Pick<Service, 'app'>, turnId: string) {
       app.annul(turnId, eventId ?? 'ninguno', { motivo }),
     leave: (tipo: 'alta' | 'hospitalizacion' = 'alta', order: object = {}, patientId = 'P') =>
       app.endCare(turnId, patientId, { visita: visitOf(patientId), tipo, ...order }),
+    extend: (fin: unknown = app.board(turnId).reloj.fin) => app.extend(turnId, { fin }),
     board: () => app.board(turnId),
     send: (...events: IncomingEvent[]) => events.map((event) => app.receive(turnId, event)),
     advanceTo: (hour: string) => app.controlClock(turnId, { accion: 'avanzar', hasta: time(hour) }),

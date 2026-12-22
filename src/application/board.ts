@@ -141,7 +141,7 @@ function clockView(state: TurnState, scriptLength: number): ClockView {
     estado: isRunning(state) ? 'en_marcha' : 'en_pausa',
     velocidad: turn.speed,
     inicio: parser.formatTime(turn.startsAt),
-    fin: parser.formatTime(endOf(turn)),
+    fin: parser.formatTime(endOf(state)),
     eventos_por_reproducir: scriptLength - turn.scriptPosition,
     ultimo_evento_guion: null,
     aviso: null,

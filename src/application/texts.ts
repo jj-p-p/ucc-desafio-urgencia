@@ -9,10 +9,15 @@ const MINUTES_PER_DAY = 1_440;
 
 /** La hora sola si es del mismo día que `reference`; si no, también la fecha. */
 export function timeText(at: Minute, reference: Minute): string {
-  const [date = '', time = ''] = parser.formatTime(at).split('T');
   const isSameDay = Math.floor(at / MINUTES_PER_DAY) === Math.floor(reference / MINUTES_PER_DAY);
+  return isSameDay ? parser.formatTime(at).slice(-5) : dateTimeText(at);
+}
+
+/** Siempre con la fecha: 12 horas después puede ser otro día. */
+export function dateTimeText(at: Minute): string {
+  const [date = '', time = ''] = parser.formatTime(at).split('T');
   const [, month, day] = date.split('-');
-  return isSameDay ? time : `${time} del ${day}-${month}`;
+  return `${time} del ${day}-${month}`;
 }
 
 /** `{hecho}` en las frases: «No se registró el triage C2 de PAC-204». */

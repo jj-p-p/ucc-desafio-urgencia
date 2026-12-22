@@ -95,7 +95,7 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
       const reply = await route.run({ turnId, id, query, body, origin, response });
       if (reply) sendReply(response, reply);
     } catch (error) {
-      throw error instanceof ApplicationError
+      throw isExpected(error)
         ? error
         : reportInternal(error, { metodo: route.method, ruta: route.path }, turnId);
     }
@@ -129,17 +129,22 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
     sendReply(response, { status, body });
   }
 
-  /** Deja el detalle en el registro, sin el identificador del turno, que da acceso a él. */
+  /**
+   * Deja el detalle en el registro, sin el identificador del turno, que da acceso a él. Conserva la
+   * frase si la aplicación ya eligió una.
+   */
   function reportInternal(
     error: unknown,
     place: Record<string, string> = {},
     turnId = '',
   ): ApplicationError {
-    const text = String(error instanceof Error ? error.stack : error);
+    const reason = error instanceof ApplicationError ? error.cause : error;
+    const text = String(reason instanceof Error ? reason.stack : reason);
     options.log('Error interno al responder', {
       ...place,
       error: turnId === '' ? text : text.replaceAll(turnId, ':turno'),
     });
+    if (error instanceof ApplicationError) return error;
     return new ApplicationError('error_interno', 'Algo falló en el servicio. Intenta de nuevo.');
   }
 
@@ -189,6 +194,11 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
       return closing;
     },
   };
+}
+
+/** Una falla interna con su propia frase trae la causa, que se anota en el registro. */
+function isExpected(error: unknown): error is ApplicationError {
+  return error instanceof ApplicationError && error.cause === undefined;
 }
 
 function methodNotAllowed(response: ServerResponse, allowed: readonly string[]): ApplicationError {

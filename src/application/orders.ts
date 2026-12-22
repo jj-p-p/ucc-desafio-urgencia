@@ -126,8 +126,8 @@ export function receive(
 ): void {
   const { expects = 'aceptado', check, mayDisplace = () => false } = options;
   const { projection, turn } = draft.state;
-  const end = endedAt(turn);
-  if (end !== null && event.at >= endOf(turn)) throw notAllowed(endedText(event, end));
+  const end = endedAt(draft.state);
+  if (end !== null && event.at >= endOf(draft.state)) throw notAllowed(endedText(event, end));
   if (!hasRoomFor(draft, event)) throw new ApplicationError('limite_del_turno', FULL_TURN_TEXT);
   check?.();
   const { resultado, motivo, invalidados } = receiveEvent(draft, event);

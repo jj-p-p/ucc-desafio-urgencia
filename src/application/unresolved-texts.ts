@@ -1,4 +1,4 @@
-import type { ClinicalEvent, Episode, Minute, Unresolved } from '../domain/types.ts';
+import type { ClinicalEvent, Episode, EventWindow, Minute, Unresolved } from '../domain/types.ts';
 import { originOf } from './origin.ts';
 import { outsideText } from './refusals.ts';
 import { factText, timeText, whereText } from './texts.ts';
@@ -10,13 +10,13 @@ export interface UnresolvedContext {
   readonly events: readonly ClinicalEvent[];
   /** Visita vigente, o null si no tiene ninguna. */
   readonly visit: Episode | null;
-  readonly end: Minute;
+  readonly window: EventWindow;
   readonly now: Minute;
 }
 
 export function unresolvedText(
   { patientId, cause, category, since }: Unresolved,
-  { events, visit, end, now }: UnresolvedContext,
+  { events, visit, window, now }: UnresolvedContext,
 ): string {
   const time = (at: Minute) => timeText(at, now);
   const decisive = events.find((event) => event.kind === 'triage' && event.category === category);
@@ -40,7 +40,7 @@ export function unresolvedText(
     }
     case 'more_urgent_triage': {
       const current = `C${visit?.triage?.category}`;
-      const hasEnded = now >= end;
+      const hasEnded = now >= window.to;
       if (decisive && originOf(decisive.id) === 'tablero') {
         const fact = `${patientId} empeoró a las ${triagedAt}: ahora sería C${category}.`;
         return hasEnded
@@ -56,7 +56,7 @@ export function unresolvedText(
       return `Otro sistema informó la salida de ${patientId} a las ${time(since)}, pero aquí se había anulado su paso a box. Confirma si recibió atención.`;
     case 'outside_window': {
       const [first] = events;
-      return first ? outsideText(first, { end, now }) : '';
+      return first ? outsideText(first, { window, now }) : '';
     }
   }
 }

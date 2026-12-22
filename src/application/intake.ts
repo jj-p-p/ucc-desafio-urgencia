@@ -31,6 +31,7 @@ export function hasRoomFor({ state, script }: TurnDraft, event: ClinicalEvent): 
  */
 export function receiveEvent(draft: TurnDraft, event: ClinicalEvent): EventReceipt {
   const { projection } = draft.state;
+  const from = draft.clock;
   let result = engine.ingest(projection, event);
   if (result.outcome === 'accepted' && event.at > draft.clock) {
     deliverScript(draft, event.at);
@@ -41,15 +42,16 @@ export function receiveEvent(draft: TurnDraft, event: ClinicalEvent): EventRecei
   }
   const receipt = record(draft, event, result);
   reachAccepted(draft);
-  keepPace(draft);
+  keepPace(draft, from);
   return receipt;
 }
 
 /** Avanza el reloj hasta `target`, si está por delante, y procesa lo que corresponda hasta ahí. */
 export function advanceClock(draft: TurnDraft, target: Minute): void {
+  const from = draft.clock;
   moveTo(draft, target);
   reachAccepted(draft);
-  keepPace(draft);
+  keepPace(draft, from);
 }
 
 function moveTo(draft: TurnDraft, target: Minute): void {

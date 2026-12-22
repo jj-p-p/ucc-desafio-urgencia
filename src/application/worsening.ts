@@ -44,8 +44,9 @@ export function registerWorsening(
     return answer(request, arrivalId, false);
   }
   requireUpToDate(request, seen);
-  const end = endedAt(record);
-  if (end !== null && event.at >= endOf(record)) throw notAllowed(worsenedAfterEndText(event, end));
+  const end = endedAt(request.turn.state);
+  if (end !== null && event.at >= endOf(request.turn.state))
+    throw notAllowed(worsenedAfterEndText(event, end));
   if (event.category >= triage.category) throw notAllowed(notMoreUrgentText(event, triage));
   if (worst && event.category >= worst.category) {
     throw notAllowed(alreadyWorseText(event, worst, clock));

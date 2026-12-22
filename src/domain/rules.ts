@@ -11,8 +11,9 @@ export const RULES: Rules = {
   saturation: { category: 3, threshold: 5, cooldown: 60 },
 };
 
-/** Duración máxima de un turno. */
+/** Lo que dura un turno si nadie lo extiende. */
 export const TURN_MINUTES = 1_440;
+export const EXTENSION_MINUTES = 720;
 
 /** Un turno acepta eventos desde un día antes de su inicio, por quienes ya estaban esperando. */
 export function eventWindow(startsAt: Minute): EventWindow {

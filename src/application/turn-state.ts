@@ -1,6 +1,6 @@
 import type { Instant, LogType } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
-import { eventWindow, RULES, TURN_MINUTES } from '../domain/rules.ts';
+import { eventWindow, RULES } from '../domain/rules.ts';
 import type { Minute, Projection } from '../domain/types.ts';
 import { BACKGROUND } from './limits.ts';
 import type {
@@ -77,18 +77,19 @@ export function annulmentsIn(orders: readonly OrderRecord[]): OrderRecord<Annulm
   );
 }
 
-export function endOf(turn: TurnRecord): Minute {
-  return turn.startsAt + TURN_MINUTES;
+/** A las 24 horas, o después si se extendió. */
+export function endOf({ projection }: Pick<TurnState, 'projection'>): Minute {
+  return projection.window.to;
 }
 
 /** Desde aquí nada parte solo ni se registra a la hora del turno: solo se completa lo ocurrido. */
-export function hasEnded(turn: TurnRecord): boolean {
-  return turn.clock >= endOf(turn);
+export function hasEnded(state: TurnState): boolean {
+  return state.turn.clock >= endOf(state);
 }
 
 /** Hora del fin para las frases, o null si el turno sigue. */
-export function endedAt(turn: TurnRecord): string | null {
-  return hasEnded(turn) ? timeText(endOf(turn), turn.clock) : null;
+export function endedAt(state: TurnState): string | null {
+  return hasEnded(state) ? timeText(endOf(state), state.turn.clock) : null;
 }
 
 export function isRunning({ turn, playback }: TurnState): boolean {
@@ -122,12 +123,7 @@ export function loadTurnState(store: Store, turn: TurnRecord): TurnState {
   const attempts = store.attempts(turn.id);
   return {
     ...newTurnState(turn),
-    projection: engine.project(
-      RULES,
-      eventWindow(turn.startsAt),
-      receipts.map(({ event }) => event),
-      annulmentsIn(orders).map(({ order }) => order.eventId),
-    ),
+    projection: loadProjection(turn, receipts, orders),
     receipts,
     orders,
     activeFacts: store.activeFacts(turn.id),
@@ -136,6 +132,32 @@ export function loadTurnState(store: Store, turn: TurnRecord): TurnState {
     attempts: Map.groupBy(attempts, ({ key }) => key),
     bedSystem: loadBedSystem(attempts, lastBedSystemEntry),
   };
+}
+
+function loadProjection(
+  turn: TurnRecord,
+  receipts: readonly ReceiptRecord[],
+  orders: readonly OrderRecord[],
+): Projection {
+  const { from, to: firstEnd } = eventWindow(turn.startsAt);
+  const extensions = orders.flatMap(({ sequence, order }) =>
+    order.type === 'extension' ? [{ sequence, to: order.to }] : [],
+  );
+  const endWhen = (received: number) =>
+    extensions.findLast(({ sequence }) => sequence < received)?.to ?? firstEnd;
+  const known = new Set<string>();
+  const missed = receipts.flatMap(({ sequence, event: { id, at } }) => {
+    const isFirst = !known.has(id);
+    known.add(id);
+    return isFirst && at > endWhen(sequence) ? [id] : [];
+  });
+  return engine.project(
+    RULES,
+    { from, to: extensions.at(-1)?.to ?? firstEnd },
+    receipts.map(({ event }) => event),
+    annulmentsIn(orders).map(({ order }) => order.eventId),
+    missed,
+  );
 }
 
 /**

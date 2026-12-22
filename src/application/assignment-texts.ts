@@ -18,7 +18,9 @@ export function assignmentText(
     case 'pending':
       return pendingText(patientId, endedAt);
     case 'assigned':
-      return `Camas asignó ${state.box} a ${patientId}.`;
+      return endedAt === null
+        ? `Camas asignó ${state.box} a ${patientId}.`
+        : `Camas asignó ${state.box} a ${patientId}, pero no figura su paso. Si pasó antes del fin, regístralo con su hora. Si no, extiende el turno: su box se conserva.`;
     case 'needs_review':
       return endedAt === null
         ? `Camas rechazó la solicitud de ${patientId}. Sigue en la cola: elige el box a mano.`

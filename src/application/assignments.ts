@@ -338,7 +338,7 @@ function save(
     patientId: next.patientId,
     from,
     to,
-    detail: assignmentText(next.state, next.patientId, endedAt(draft.state.turn)),
+    detail: assignmentText(next.state, next.patientId, endedAt(draft.state)),
   });
 }
 

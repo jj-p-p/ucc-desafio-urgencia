@@ -144,7 +144,7 @@ export function createBedDesk(
    */
   function unattended(): AssignmentRecord[] {
     const { assignments, projection, turn: record } = turn.state;
-    const ended = hasEnded(record);
+    const ended = hasEnded(turn.state);
     const waiting = [...assignments.values()].filter(
       ({ key, state }) =>
         (state.status === 'pending' && !ended) || (state.status === 'requesting' && !live.has(key)),
@@ -189,7 +189,7 @@ export function createBedDesk(
       sync();
     } else if (next.state.status === 'superseded') {
       probe(next.key, checkReservation(next.key));
-    } else if (hasEnded(turn.state.turn)) {
+    } else if (hasEnded(turn.state)) {
       const { key } = next;
       try {
         turn.commit((draft) => abandonRound(draft, key));
@@ -284,7 +284,7 @@ export function createBedDesk(
         `${patientId} no está en la cola: solo se pide box para quien ya tiene triage y espera atención.`,
       );
     }
-    const end = endedAt(state.turn);
+    const end = endedAt(state);
     if (end !== null) {
       throw new ApplicationError(
         'estado_no_permite',

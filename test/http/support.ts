@@ -89,6 +89,10 @@ export class FakeApplication implements Application {
   controlClock(turnId: string, command: unknown) {
     return this.#record(this.current, 'controlClock', turnId, command);
   }
+  extend(turnId: string, order: unknown) {
+    const result = { isNew: this.order.isNew, board: this.current };
+    return this.#record(result, 'extend', turnId, order);
+  }
   controlSimulator(turnId: string, command: unknown) {
     return this.#record(this.current.simulador, 'controlSimulator', turnId, command);
   }

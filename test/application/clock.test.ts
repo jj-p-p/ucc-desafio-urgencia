@@ -298,7 +298,13 @@ describe('órdenes del reloj', () => {
   test('en pausa, llegar al fin no anota otra pausa', () => {
     const { advanceTo, log } = officialTurn();
     expect(advanceTo('2026-12-17T06:00').reloj.estado).toBe('en_pausa');
-    expect(log().filter(({ tipo }) => tipo === 'reloj')).toEqual([]);
+    expect(log().filter(({ tipo }) => tipo === 'reloj')).toMatchObject([
+      {
+        estado_anterior: null,
+        estado_nuevo: null,
+        detalle: expect.stringMatching(/^El turno terminó/),
+      },
+    ]);
   });
 
   test('una espera se mide con la hora clínica, no con la del equipo', () => {
