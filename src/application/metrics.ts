@@ -83,7 +83,9 @@ function bedMetrics({ assignments, attempts, turn }: TurnState): MetricsResponse
     ).length,
     pendientes: pending.length,
     pendiente_mas_antiguo_min: pending.length === 0 ? null : turn.clock - Math.min(...pending),
-    boxes_sin_uso: requests.filter(({ state }) => state.status === 'orphaned').length,
+    boxes_sin_uso: requests.filter(
+      ({ state }) => state.status === 'closed' && state.usedBox !== undefined,
+    ).length,
     hasta_box_ms: { mediana: percentile(untilBox, 50), p95: percentile(untilBox, 95) },
   };
 }

@@ -1,10 +1,9 @@
 import type { AlertType, AlertView, QueueRow, UnresolvedRow } from '../contract.ts';
-import { sameBox } from '../domain/boxes.ts';
 import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
 import { RULES } from '../domain/rules.ts';
 import type { ClinicalEvent } from '../domain/types.ts';
-import { assignmentText, unusedBoxText } from './assignment-texts.ts';
+import { assignmentText } from './assignment-texts.ts';
 import { visibleStatus } from './assignments.ts';
 import { BACKGROUND } from './limits.ts';
 import type { AssignmentRecord, LogRecord } from './ports.ts';
@@ -21,7 +20,6 @@ type NoticeType = Exclude<AlertType, 'por_aclarar'>;
 const ASSIGNMENT_ALERT: Readonly<Record<string, NoticeType>> = {
   pendiente_de_box: 'pendiente_de_box',
   requiere_revision: 'requiere_revision',
-  box_sin_uso: 'box_sin_uso',
   [BED_SYSTEM_DOWN]: 'sistema_camas_caido',
 };
 
@@ -105,37 +103,18 @@ function noticeAlert(
 /** Lo que hay que hacer depende de ahora, así que no se guarda en la bitácora. */
 function currentText(state: TurnState, requests: RequestsByPatient, entry: LogRecord): string {
   const request = requestOf(requests, entry);
-  if (!request) return entry.detail;
-  return request.state.status === 'orphaned'
-    ? unusedBoxText(request.state, request.patientId, peopleIn(state, request.state.box))
-    : assignmentText(request.state, request.patientId, endedAt(state));
-}
-
-function peopleIn({ projection }: TurnState, box: string): string[] {
-  return [...projection.episodes.values()].flatMap((visits) => {
-    const visit = visits.at(-1);
-    return visit?.stage === 'in_care' && visit.careStart && sameBox(visit.careStart.box, box)
-      ? [visit.patientId]
-      : [];
-  });
+  return request ? assignmentText(request.state, request.patientId, endedAt(state)) : entry.detail;
 }
 
 /**
  * La solicitud de la que habla un aviso, si sigue en ese estado. No se mira la frase: cambiarla no
- * puede apagar los avisos ya guardados. Una persona puede tener dos boxes sin uso, de dos visitas:
- * los distingue el box, que siempre va primero.
+ * puede apagar los avisos ya guardados.
  */
 function requestOf(
   requests: RequestsByPatient,
-  { patientId, to, detail }: LogRecord,
+  { patientId, to }: LogRecord,
 ): AssignmentRecord | undefined {
-  return requests
-    .get(patientId ?? '')
-    ?.find(
-      ({ state }) =>
-        visibleStatus(state) === to &&
-        (state.status !== 'orphaned' || detail.startsWith(`${state.box} `)),
-    );
+  return requests.get(patientId ?? '')?.find(({ state }) => visibleStatus(state) === to);
 }
 
 function unresolvedAlert(row: UnresolvedRow): AlertView {

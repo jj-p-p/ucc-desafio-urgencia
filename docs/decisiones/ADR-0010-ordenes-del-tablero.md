@@ -12,7 +12,7 @@ Hasta ahora el tablero solo podía pedir box. Para registrar que alguien pasó, 
 2. **El servicio pone el código y la hora.** El código es `tablero-` y un identificador al azar; la hora, la del turno. Si la pusiera la pantalla, llegaría atrasada, y un código fijo haría chocar a dos pantallas. `hora` se indica solo para algo que ya ocurrió, y nunca es posterior al reloj.
 3. **El origen se deduce del código.** `tablero-` y `SIM-` están reservados: `POST /eventos` los rechaza, sin distinguir mayúsculas. No se guarda otro dato.
 4. **Todo o nada.** Una orden ocurre en una transacción. Si el motor no acepta el evento, o si dejaría sin efecto otro registro, no se guarda nada.
-5. **Repetir es seguro.** Si lo pedido ya es lo que hay, responde 200 y no registra nada. Así se puede reenviar tras un corte de red.
+5. **Repetir es seguro.** Si lo pedido ya es lo que hay, responde 200 y no registra nada. Dar salida a quien ya salió también es 200, sin importar quién la registró ni de qué tipo: la respuesta dice cómo salió. Así se puede reenviar tras un corte de red.
 6. **`visita` protege de la pantalla atrasada.** Es una marca opaca, con la llegada vigente y cuántas anulaciones lleva la persona. Si la marca es anterior a una anulación, la orden da 409 y dice dónde está la persona.
 7. **Se anula el último paso de la visita, y solo si se registró en el tablero.** Lo anulado queda fuera del cálculo: la cola se vuelve a deducir y la persona recupera su lugar, su espera, sus escalamientos y su box, sin repetir avisos. No hay límite de tiempo.
 8. **Corregir es anular y registrar en una transacción,** con la hora original. Ninguna pantalla ve a la persona de vuelta en la cola entre medio.
@@ -34,7 +34,6 @@ Hasta ahora el tablero solo podía pedir box. Para registrar que alguien pasó, 
 
 - R1 decía que nadie vuelve a una etapa anterior. Sigue siendo así para los eventos; anular es la única excepción.
 - Si la salida la informó otro sistema después de anular el paso, la persona queda «Por aclarar».
-- Una solicitud cuyo box se informó como liberado no admite otra: el contrato del sistema de camas no permite liberar, y una clave nueva dejaría dos reservas de la misma espera ([ADR-0003](ADR-0003-asignacion-separada.md)). El box se elige a mano.
 - Aun así puede haber dos personas en un box: lo que informa otro sistema se acepta siempre (41 de los 56 inicios válidos de la jornada van a un box donde alguien no tiene salida registrada), y deshacer una salida o un paso devuelve a la persona a su box. El tablero lo muestra para revisarlo.
 - No se puede registrar con hora pasada que alguien estuvo en un box que hoy usa otra persona. Primero sale quien está, o lo informa el otro sistema.
 - No se sabe quién dio cada orden, porque no hay cuentas.

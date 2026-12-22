@@ -276,6 +276,14 @@ describe('asignaciones e intentos', () => {
     expect(store.assignments('a')).toEqual([earlier, later]);
   });
 
+  test('un box sin uso guardado por una versión anterior se lee ya cerrado', () => {
+    const old = { status: 'orphaned', box: 'BOX-1', usedBox: 'BOX-2' };
+    store.saveAssignment('a', assignment({ state: old as never }));
+    expect(store.assignments('a')).toEqual([
+      assignment({ state: { status: 'closed', box: 'BOX-1', usedBox: 'BOX-2' } }),
+    ]);
+  });
+
   test('reemplazar una asignación conserva sus intentos', () => {
     store.saveAssignment('a', assignment());
     store.saveAttempt('a', attempt());

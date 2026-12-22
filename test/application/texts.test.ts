@@ -78,9 +78,9 @@ test('lo que no se puede hacer se explica a quien lo pidió', async () => {
     'El turno no existe o venció.',
     'X no figura en este turno. Revisa el código; si llegó, registra su llegada.',
     'No se registró nada. X no figura en este turno. Revisa el código; si llegó, registra su llegada.',
-    'No se pidió box para Q: solo se pide para quien está en la cola. Q espera triage. Abre Q antes de seguir.',
+    'No se pidió box para Q: solo se pide para quien está en la cola. Q espera triage.',
     'No se cambió nada: ese registro ya no figura en el turno. Actualiza la página.',
-    'No se marcó nada: la solicitud de P no tiene un box por revisar. Abre P para ver cómo quedó.',
+    'No se marcó nada: la solicitud de P no tiene un box por revisar.',
     'Este turno ya tiene 10 pantallas conectadas y esta no pudo sumarse. Cierra una y actualiza esta.',
     'La hora del turno ya es 07:00 y no retrocede. Elige una posterior.',
   ]);
@@ -209,23 +209,23 @@ test('las solicitudes de box se cuentan con su resultado', async () => {
     [
       'solicitando',
       'requiere_revision',
-      'Camas rechazó la solicitud de P. Sigue en la cola: elige el box a mano.',
+      'El sistema de camas rechazó la solicitud de P. Sigue en la cola: elige el box a mano.',
     ],
     ['requiere_revision', 'solicitando', 'Se pidió box para P.'],
     [
       'solicitando',
       'pendiente_de_box',
-      'Camas no contestó. P queda pendiente de box, mantiene su lugar y la solicitud se repite sola. Puedes elegir el box a mano sin esperar.',
+      'El sistema de camas no contestó. P queda pendiente de box, mantiene su lugar y la solicitud se repite sola. Puedes elegir el box a mano sin esperar.',
     ],
     ['pendiente_de_box', 'pendiente_de_box', 'Se volvió a pedir box a mano para P.'],
     [
       'pendiente_de_box',
       'reemplazada',
-      'P pasó a BOX-7 sin box confirmado. Si camas asignó otro a su nombre, aparecerá un aviso.',
+      'P pasó a BOX-7 sin box confirmado por el sistema de camas.',
     ],
     ['reemplazada', 'cerrada', 'Solicitud de P cerrada: no quedó un box a su nombre.'],
     [null, 'solicitando', 'Se pidió box para Q.'],
-    ['solicitando', 'asignado', 'Camas asignó BOX-1 a Q.'],
+    ['solicitando', 'asignado', 'El sistema de camas asignó BOX-1 a Q.'],
     ['asignado', 'cerrada', 'Solicitud de Q cerrada: pasó a BOX-1.'],
   ]);
 });

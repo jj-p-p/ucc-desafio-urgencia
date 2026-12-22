@@ -132,7 +132,7 @@ describe('box con el turno terminado', () => {
     ]);
     end();
     const message =
-      'Camas no contestó la solicitud de P y ya no se repite: el turno terminó a las 06:00. Extiende el turno y la solicitud se retoma sola.';
+      'El sistema de camas no contestó la solicitud de P y ya no se repite: el turno terminó a las 06:00. Extiende el turno y la solicitud se retoma sola.';
     expect(current()).toMatchObject([{ vigente: true, mensaje: message }]);
 
     beds.reply = () => 'ok';
@@ -177,7 +177,7 @@ describe('box con el turno terminado', () => {
     expect(alerts(board(), 'pendiente_de_box')).toMatchObject([
       {
         mensaje:
-          'Se pidió box para P antes del fin del turno. Espera unos segundos: falta la última respuesta de camas.',
+          'Se pidió box para P antes del fin del turno. Espera unos segundos: falta la última respuesta del sistema de camas.',
       },
     ]);
   });
@@ -198,7 +198,7 @@ describe('box con el turno terminado', () => {
   });
 
   test('a quien ya pasó sin box confirmado sí se le consulta si quedó uno', async () => {
-    const { send, request, end, timers, beds, board } = lateTurn();
+    const { send, request, end, timers, beds, unused } = lateTurn();
     send(...waiting('P', LATE));
     beds.reply = () => 'lost';
     request();
@@ -208,6 +208,6 @@ describe('box con el turno terminado', () => {
     beds.reply = () => 'ok';
     await timers.advance(10_000);
     expect(beds.lookups).toBe(1);
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: true }]);
+    expect(unused()).toBe(1);
   });
 });

@@ -129,7 +129,6 @@ const step = fc.oneof(
   },
   { weight: 1, arbitrary: fc.nat(90).map((minutes) => ({ type: 'advance' as const, minutes })) },
   { weight: 1, arbitrary: fc.constant({ type: 'pause' as const }) },
-  { weight: 1, arbitrary: fc.constant({ type: 'release' as const }) },
   { weight: 1, arbitrary: fc.nat(8).map((after) => ({ type: 'fail' as const, after })) },
   {
     weight: 2,
@@ -230,13 +229,6 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
     }
     case 'extend':
       return extendTurn(app, turnId);
-    case 'release':
-      for (const { paciente_id } of app.board(turnId).alertas) {
-        if (paciente_id === null) continue;
-        for (const { clave, estado } of app.patient(turnId, paciente_id).asignaciones) {
-          if (estado === 'box_sin_uso') app.confirmRelease(turnId, clave);
-        }
-      }
   }
 }
 
@@ -363,7 +355,7 @@ function checkTurn(app: Service['app'], store: Store, turnId: string): void {
     const open = store
       .assignments(turnId)
       .filter((item) => item.patientId === patientId)
-      .filter(({ state }) => !['superseded', 'orphaned', 'closed'].includes(state.status));
+      .filter(({ state }) => !['superseded', 'closed'].includes(state.status));
     expect(open.length, 'solicitudes abiertas').toBeLessThanOrEqual(1);
     if (open.length > 0) expect(visible, 'pide box y no espera').toContain(patientId);
     const row = board.cola.find(({ paciente_id }) => paciente_id === patientId);
@@ -458,7 +450,7 @@ test('con cualquier secuencia de eventos, fallas, cortes y reinicios nadie se pi
         await service.timers.advance(30 * MINUTE);
         check();
         const { hora, fin } = service.app.board(turnId).reloj;
-        const settled = ['assigned', 'closed', 'orphaned', 'needs_review'];
+        const settled = ['assigned', 'closed', 'needs_review'];
         // Con el turno terminado no se repite nada: lo pendiente espera a que lo extiendan.
         if (hora === fin) settled.push('pending');
         const assignments = new Map(

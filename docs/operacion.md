@@ -88,10 +88,7 @@ No reinicies el servicio: la cola y las alertas siguen, y las solicitudes se rep
 | `camas` en `GET /api/turnos/:t/metricas` | `pendientes`, `pendiente_mas_antiguo_min` e `intentos_por_resultado` |
 | Tablero | Quién está pendiente de box, para gestionarlo por otra vía |
 
-Al volver, `estado` pasa a `disponible` y `pendientes` baja según el orden de la cola. Lo que sí necesita a una persona:
-
-- `requiere_revision`: el sistema rechazó la solicitud. Revisa la causa y vuelve a pedir box.
-- `box_sin_uso`: libera el box en el sistema de camas y confirma el cierre en el tablero.
+Al volver, `estado` pasa a `disponible` y `pendientes` baja según el orden de la cola. Lo que sí necesita a una persona es `requiere_revision`: el sistema rechazó la solicitud. Revisa la causa y vuelve a pedir box.
 
 En la demostración el sistema de camas es simulado y vive dentro del servicio. Se hace caer con «Simular una caída» en el tablero o con `PUT /api/turnos/:t/simulador`.
 

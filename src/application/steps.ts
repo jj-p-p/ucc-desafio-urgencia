@@ -166,8 +166,9 @@ export function endCare(request: OrderRequest): OrderResult {
     turn.commit((draft) => register(draft, event));
     return answer(request, visit.arrivalId, true);
   }
+  // Sin hora, lo que se quiere es que ya no esté: da igual quién registró la salida y de qué tipo.
   const isSameType = (visit.stage === 'discharged') === (tipo === 'alta');
-  if (isSameType && isSameTime(hora, event.at, closedAt)) {
+  if (hora === undefined || (isSameType && event.at === closedAt)) {
     return answer(request, visit.arrivalId, false);
   }
   if (event.at >= closedAt) {

@@ -36,7 +36,7 @@ export function laterRecordText(patientId: string, visit: Episode | null, now: M
 }
 
 export function alreadyAnnulledText(patientId: string, visit: Episode | null, now: Minute): string {
-  return `No se anuló nada: ese registro de ${patientId} ya se había anulado o corregido. ${whereText(patientId, visit, now)} Abre ${patientId} si falta corregir algo.`;
+  return `No se anuló nada: ese registro de ${patientId} ya se había anulado o corregido. ${whereText(patientId, visit, now)}`;
 }
 
 export function outdatedCorrectionText(
@@ -44,7 +44,7 @@ export function outdatedCorrectionText(
   visit: Episode | null,
   now: Minute,
 ): string {
-  return `No se corrigió nada: los datos de ${patientId} cambiaron. ${whereText(patientId, visit, now)} Abre ${patientId} antes de seguir.`;
+  return `No se corrigió nada: los datos de ${patientId} cambiaron. ${whereText(patientId, visit, now)}`;
 }
 
 /** `origin` es quien lo informó; la jornada de ejemplo va con la simulación. */

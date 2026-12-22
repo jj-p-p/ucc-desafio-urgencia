@@ -94,7 +94,7 @@ test('si la atención empieza con la solicitud en vuelo, encuentra en el simulad
   const { app, timers, simulator } = await realService(memoryStore(), ':memory:');
   onTestFinished(() => simulator.close());
   const { turno_id } = app.createTurn({ datos: 'vacio', inicio: time('06:00') }).turno;
-  const { send, board } = shortcuts({ app }, turno_id);
+  const { send, unused } = shortcuts({ app }, turno_id);
   const space = `${simulator.url}/espacios/${turno_id}`;
   const reserved = async () => (await assignments(space)) as unknown[];
 
@@ -107,11 +107,9 @@ test('si la atención empieza con la solicitud en vuelo, encuentra en el simulad
     return false;
   });
   send(careStart('I', '07:01', 'P', 'BOX-OTRO'));
-  await advanceUntil(timers, () =>
-    board().alertas.some(({ tipo, vigente }) => tipo === 'box_sin_uso' && vigente),
-  );
+  await advanceUntil(timers, () => unused() === 1);
   expect(app.patient(turno_id, 'P').asignaciones).toMatchObject([
-    { estado: 'box_sin_uso', box: 'BOX-1' },
+    { estado: 'cerrada', box: 'BOX-1' },
   ]);
   await app.close();
 });

@@ -67,7 +67,6 @@ const NOTICE_TYPES: ReadonlySet<LogType> = new Set([
 const NOTICE_STATUSES: ReadonlySet<string | null> = new Set([
   'pendiente_de_box',
   'requiere_revision',
-  'box_sin_uso',
   BED_SYSTEM_DOWN,
 ]);
 

@@ -13,7 +13,7 @@ import { parser } from '../domain/parse.ts';
 import type { ClinicalEvent, Minute } from '../domain/types.ts';
 import { alertsOf } from './alerts.ts';
 import { categoryCorrections } from './annulments.ts';
-import { isOpen, isReviewed, visitOf } from './assignments.ts';
+import { isOpen, visitOf } from './assignments.ts';
 import { boxViews } from './boxes.ts';
 import { BACKGROUND } from './limits.ts';
 import { wrongStepsInQueue } from './missing-steps.ts';
@@ -89,12 +89,12 @@ export function queueRows(state: TurnState, at: Minute): QueueRow[] {
   });
 }
 
-/** Solicitudes de la visita actual de cada persona: abiertas, o con su box ya revisado. */
+/** Solicitudes abiertas de la visita actual de cada persona. */
 function assignmentsInQueue(state: TurnState): Map<string, AssignmentView> {
   const { projection, assignments } = state;
   const found = new Map<string, AssignmentView>();
   for (const record of assignments.values()) {
-    if ((isOpen(record) || isReviewed(record)) && isForCurrentVisit(record)) {
+    if (isOpen(record) && isForCurrentVisit(record)) {
       found.set(record.patientId, assignmentView(state, record));
     }
   }

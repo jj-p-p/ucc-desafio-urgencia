@@ -302,12 +302,10 @@ export type AssignmentState =
   | { readonly status: 'needs_review' }
   /** Empezó la atención sin box confirmado. `usedBox` es el del evento. */
   | { readonly status: 'superseded'; readonly usedBox: string }
-  /** El sistema de camas reservó un box que nadie usó. */
-  | { readonly status: 'orphaned'; readonly box: string; readonly usedBox: string }
   | {
       readonly status: 'closed';
       readonly box: string | null;
-      /** Solo si alguien marcó `box` como revisado: el box al que pasó de verdad. */
+      /** Solo si `box` quedó sin uso: el box al que pasó de verdad. */
       readonly usedBox?: string;
     };
 
@@ -330,7 +328,6 @@ export type AssignmentSignal =
    * consulta falla no hay señal: la asignación sigue `superseded` y se vuelve a consultar.
    */
   | { readonly type: 'reservation_checked'; readonly box: string | null }
-  | { readonly type: 'released_by_hand' }
   /** Se anuló el paso a `box` que cerró la solicitud: la persona vuelve a esperar. */
   | { readonly type: 'care_annulled'; readonly box: string; readonly at: Minute };
 

@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import {
-  alerts,
   assignmentOf,
   careStart,
   discharge,
@@ -110,7 +109,7 @@ describe('anular el paso a un box', () => {
     turn.passTo('BOX-1');
     turn.undo(undoableOf(turn));
     expect(refusal(turn, () => turn.passTo('BOX-1', { visita }))).toBe(
-      'No se registró nada: los datos de P cambiaron. P está en la cola. Abre P antes de seguir.',
+      'No se registró nada: los datos de P cambiaron. P está en la cola.',
     );
     expect(turn.passTo('BOX-1').isNew).toBe(true);
   });
@@ -123,7 +122,7 @@ describe('anular el paso a un box', () => {
     expect(turn.undo(eventId).isNew).toBe(false);
     turn.passTo('BOX-2');
     expect(refusal(turn, () => turn.undo(eventId))).toBe(
-      'No se anuló nada: ese registro de P ya se había anulado o corregido. P figura en atención en BOX-2 desde las 08:00. Abre P si falta corregir algo.',
+      'No se anuló nada: ese registro de P ya se había anulado o corregido. P figura en atención en BOX-2 desde las 08:00.',
     );
   });
 
@@ -168,15 +167,16 @@ describe('qué solicitud le queda', () => {
     expect(turn.beds.keys).toEqual([keyFor('P')]);
   });
 
-  test('pasó a otro: recupera el suyo y termina el aviso del box sin uso', async () => {
+  test('pasó a otro: recupera el suyo, que deja de estar sin uso', async () => {
     const turn = pausedTurn();
     turn.app.requestBox(turn.turnId, 'P');
     await turn.timers.advance(0);
     turn.passTo('BOX-5');
-    expect(alerts(turn.board(), 'box_sin_uso')).toMatchObject([{ vigente: true }]);
+    expect(turn.unused()).toBe(1);
     turn.undo(undoableOf(turn));
     expect(assignmentOf(turn.board())).toMatchObject({ estado: 'asignado', box: 'BOX-1' });
-    expect(alerts(turn.board(), 'box_sin_uso')).toMatchObject([{ vigente: false }]);
+    expect(turn.unused()).toBe(0);
+    expect(turn.beds.keys).toEqual([keyFor('P')]);
   });
 
   test('pasó sin respuesta de camas: se retoma sola con la misma clave', async () => {
@@ -192,22 +192,6 @@ describe('qué solicitud le queda', () => {
     expect(assignmentOf(turn.board())).toMatchObject({ estado: 'asignado', box: 'BOX-1' });
     expect(new Set(turn.beds.keys)).toEqual(new Set([keyFor('P')]));
     expect(turn.beds.boxes.size).toBe(1);
-  });
-
-  test('su box ya se marcó como revisado: no vuelve ni se pide otro', async () => {
-    const turn = pausedTurn();
-    turn.app.requestBox(turn.turnId, 'P');
-    await turn.timers.advance(0);
-    turn.passTo('BOX-5');
-    turn.app.confirmRelease(turn.turnId, keyFor('P'));
-    turn.undo(undoableOf(turn));
-    const board = turn.board();
-    expect(assignmentOf(board)).toMatchObject({ estado: 'cerrada', box: 'BOX-1' });
-    expect(board.siguiente_sin_box).toBe('Q');
-    expect(refusal(turn, () => turn.app.requestBox(turn.turnId, 'P'))).toBe(
-      'No se pidió box para P: camas daría otra vez BOX-1, que ya se marcó como revisado. Sigue en la cola: elige el box a mano.',
-    );
-    expect(turn.passTo('BOX-2').isNew).toBe(true);
   });
 });
 
@@ -303,7 +287,8 @@ describe('corregir', () => {
     await turn.timers.advance(0);
     turn.passTo('BOX-1');
     turn.passTo('BOX-2', { corrige: undoableOf(turn) });
-    expect(requestsOf(turn)).toMatchObject([{ estado: 'box_sin_uso', box: 'BOX-1' }]);
+    expect(requestsOf(turn)).toMatchObject([{ estado: 'cerrada', box: 'BOX-1' }]);
+    expect(turn.unused()).toBe(1);
     turn.passTo('BOX-1', { corrige: undoableOf(turn) });
     expect(requestsOf(turn)).toMatchObject([{ estado: 'cerrada', box: 'BOX-1' }]);
     const states = turn.log().filter(({ tipo }) => tipo === 'asignacion');
@@ -311,7 +296,7 @@ describe('corregir', () => {
       'solicitando',
       'asignado',
       'cerrada',
-      'box_sin_uso',
+      'cerrada',
       'cerrada',
     ]);
   });
@@ -350,7 +335,7 @@ describe('corregir', () => {
     const { visita, corrige, ...turn } = inWrongBox();
     turn.undo(corrige);
     expect(refusal(turn, () => turn.passTo('BOX-2', { visita, corrige }))).toBe(
-      'No se corrigió nada: los datos de P cambiaron. P está en la cola. Abre P antes de seguir.',
+      'No se corrigió nada: los datos de P cambiaron. P está en la cola.',
     );
     // Lo último ahora es otro paso, o de otra persona.
     turn.passTo('BOX-3');

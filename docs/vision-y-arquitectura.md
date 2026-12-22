@@ -97,13 +97,12 @@ Es una máquina aparte ([ADR-0003](decisiones/ADR-0003-asignacion-separada.md)).
 |---|---|---|
 | `solicitando` | Ronda en curso | `asignado`, `pendiente_de_box`, `requiere_revision`, `reemplazada` |
 | `pendiente_de_box` | No hubo respuesta útil; no se sabe si hay box | `solicitando`, `reemplazada` |
-| `asignado` | Box confirmado | `cerrada`, `box_sin_uso` |
+| `asignado` | Box confirmado | `cerrada` |
 | `requiere_revision` | El sistema de camas rechazó la solicitud o insiste en respuestas inválidas | `solicitando` (a mano), `reemplazada` |
-| `reemplazada` | Empezó la atención sin box confirmado | `cerrada`, `box_sin_uso`, `solicitando` (*) |
-| `box_sin_uso` | Quedó reservado un box distinto del usado | `cerrada` (a mano), `solicitando` (*) |
-| `cerrada` | Terminó | `solicitando` (*) |
+| `reemplazada` | Empezó la atención sin box confirmado | `cerrada`, `solicitando` (*) |
+| `cerrada` | La persona pasó, al box que le dieron o a otro | `solicitando` (*) |
 
-(*) Solo al pedir box a mano, cuando un evento atrasado deshizo la atención que la cerró.
+(*) Solo al pedir box a mano, cuando un evento atrasado deshizo la atención que la cerró. Si alguien anula ese paso en el tablero, vuelve sola a `asignado` o `pendiente_de_box`.
 
 ## Recorrido de un evento
 

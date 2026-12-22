@@ -22,7 +22,6 @@ const exhausted: AssignmentSignal = { type: 'round_exhausted', at: 100 };
 const refused: AssignmentSignal = { type: 'refused' };
 const recovered: AssignmentSignal = { type: 'recovered', at: 200 };
 const roundStarted: AssignmentSignal = { type: 'round_started' };
-const released: AssignmentSignal = { type: 'released_by_hand' };
 const careIn = (box: string): AssignmentSignal => ({ type: 'care_started', box });
 const checked = (box: string | null): AssignmentSignal => ({ type: 'reservation_checked', box });
 
@@ -32,7 +31,6 @@ const states: Record<AssignmentState['status'], AssignmentState> = {
   assigned: { status: 'assigned', box: 'BOX-1' },
   needs_review: { status: 'needs_review' },
   superseded: { status: 'superseded', usedBox: 'BOX-9' },
-  orphaned: { status: 'orphaned', box: 'BOX-1', usedBox: 'BOX-9' },
   closed: { status: 'closed', box: 'BOX-1' },
 };
 
@@ -45,7 +43,6 @@ const signals = {
   recovered,
   care_started: careIn('BOX-9'),
   reservation_checked: checked('BOX-1'),
-  released_by_hand: released,
   care_annulled: { type: 'care_annulled', box: 'BOX-1', at: 300 },
 } satisfies Record<AssignmentSignal['type'], AssignmentSignal>;
 
@@ -66,20 +63,15 @@ const allowed: Record<
     round_started: { status: 'requesting', attempt: 0, pendingSince: 100 },
     care_started: { status: 'superseded', usedBox: 'BOX-9' },
   },
-  assigned: { care_started: { status: 'orphaned', box: 'BOX-1', usedBox: 'BOX-9' } },
+  assigned: { care_started: { status: 'closed', box: 'BOX-1', usedBox: 'BOX-9' } },
   needs_review: {
     round_started: { status: 'requesting', attempt: 0, pendingSince: null },
     care_started: { status: 'superseded', usedBox: 'BOX-9' },
   },
   superseded: {
     round_started: { status: 'requesting', attempt: 0, pendingSince: null },
-    reservation_checked: { status: 'orphaned', box: 'BOX-1', usedBox: 'BOX-9' },
+    reservation_checked: { status: 'closed', box: 'BOX-1', usedBox: 'BOX-9' },
     care_annulled: { status: 'pending', since: 300 },
-  },
-  orphaned: {
-    round_started: { status: 'requesting', attempt: 0, pendingSince: null },
-    released_by_hand: { status: 'closed', box: 'BOX-1', usedBox: 'BOX-9' },
-    care_annulled: { status: 'assigned', box: 'BOX-1' },
   },
   closed: {
     round_started: { status: 'requesting', attempt: 0, pendingSince: null },
@@ -114,10 +106,9 @@ describe('al anular el paso que cerró la solicitud', () => {
     expect(next(states.closed, annulled('BOX-2'))).toBeNull();
   });
 
-  test('un box ya revisado no vuelve, ni se puede pedir otro para esa espera', () => {
-    const reviewed: AssignmentState = { status: 'closed', box: 'BOX-1', usedBox: 'BOX-1' };
-    expect(next(reviewed, annulled('BOX-1'))).toBeNull();
-    expect(next(reviewed, roundStarted)).toBeNull();
+  test('un box que quedó sin uso vuelve a esperar a esa persona, sin pedir otro', () => {
+    const unused: AssignmentState = { status: 'closed', box: 'BOX-1', usedBox: 'BOX-9' };
+    expect(next(unused, annulled('BOX-9'))).toEqual({ status: 'assigned', box: 'BOX-1' });
   });
 });
 
@@ -166,14 +157,14 @@ describe('al empezar la atención', () => {
     expect(next(states.superseded, checked(null))).toEqual({ status: 'closed', box: null });
     expect(next(states.superseded, checked('BOX-9'))).toEqual({ status: 'closed', box: 'BOX-9' });
     expect(next(states.superseded, checked('BOX-1'))).toEqual({
-      status: 'orphaned',
+      status: 'closed',
       box: 'BOX-1',
       usedBox: 'BOX-9',
     });
   });
 });
 
-test('un box confirmado distinto del usado siempre termina avisado o liberado', () => {
+test('un box confirmado distinto del usado siempre queda anotado', () => {
   const signal = fc.constantFrom(
     ...Object.values(signals),
     attempt(1),
@@ -185,18 +176,16 @@ test('un box confirmado distinto del usado siempre termina avisado o liberado', 
     fc.property(fc.array(signal, { maxLength: 30 }), (sequence) => {
       let state = start();
       let reserved: string | null = null;
-      let releasedByHand = false;
       for (const step of sequence) {
         const result = next(state, step);
         if (!result) continue;
         if (step.type === 'box_confirmed' || step.type === 'reservation_checked') {
           reserved = step.box;
         }
-        if (step.type === 'released_by_hand') releasedByHand = true;
         state = result;
       }
       if (reserved !== null && reserved !== 'BOX-9' && state.status === 'closed') {
-        expect(releasedByHand).toBe(true);
+        expect(state).toMatchObject({ box: reserved, usedBox: 'BOX-9' });
       }
     }),
   );

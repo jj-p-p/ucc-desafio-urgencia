@@ -29,7 +29,7 @@ export function displacesText(event: ClinicalEvent, visit: Episode | null, now: 
 }
 
 export function changedText(patientId: string, visit: Episode | null, now: Minute): string {
-  return `No se registró nada: los datos de ${patientId} cambiaron. ${whereText(patientId, visit, now)} Abre ${patientId} antes de seguir.`;
+  return `No se registró nada: los datos de ${patientId} cambiaron. ${whereText(patientId, visit, now)}`;
 }
 
 export function unknownPersonText(patientId: string): string {

@@ -69,7 +69,7 @@ test('uno fuera de la lista aparece mientras alguien figure ahí, en orden natur
   expect(names(board())).toEqual([...LISTED, 'BOX-9']);
 });
 
-test('dice a quién se lo asignaron y no ha pasado, y qué asignación quedó sin uso', async () => {
+test('dice a quién se lo asignaron, hasta que pasa a ese box o a otro', async () => {
   const { send, board, app, turnId, timers } = emptyTurn();
   send(...waiting('P', '06:00'));
   app.requestBox(turnId, 'P');
@@ -82,11 +82,9 @@ test('dice a quién se lo asignaron y no ha pasado, y qué asignación quedó si
   send(careStart('I', '06:05', 'P', 'BOX-3'));
   expect(boxOf(board(), 'BOX-1')).toMatchObject({
     asignado_a: [],
-    sin_uso: [{ paciente_id: 'P', clave: keyFor('P') }],
+    sin_uso: [],
   });
   expect(boxOf(board(), 'BOX-3')?.en_atencion).toEqual(['P']);
-  app.confirmRelease(turnId, keyFor('P'));
-  expect(boxOf(board(), 'BOX-1')?.sin_uso).toEqual([]);
 });
 
 test('en atención: primero quien más lleva, con su box, su triage y sus minutos', () => {

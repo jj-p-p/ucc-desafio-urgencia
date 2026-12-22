@@ -66,7 +66,7 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 | Doble petición | Dos llamadas al API, una asignación | Quitar la unicidad |
 | Reinicio | Cortar después de guardar y antes de responder | Guardar después de enviar |
 | Atención con solicitud en curso | Sale de la cola, no hay más envíos, detecta el box sin uso | Aplicar la respuesta sin mirar el estado |
-| Atención durante una caída | Respuesta perdida, caída, inicio de atención y vuelta del sistema: avisa `box_sin_uso` | Consultar `GET /estado` una sola vez |
+| Atención durante una caída | Respuesta perdida, caída, inicio de atención y vuelta del sistema: anota el box que quedó sin uso | Consultar `GET /estado` una sola vez |
 | Caída de dos horas | 7.200 s simulados, nadie perdido; tras el primer éxito, orden por prioridad | Orden de solicitud |
 | Ritmo real | Sin eventos ni pantallas, a los 11 minutos se alerta un C2; tras reiniciar se recuperan los minutos | Pausar sin pantallas |
 | Pantalla abierta al reiniciar | Mostraba la versión 500 y acepta la 1 de otro arranque; descarta una menor del mismo | Comparar solo la versión |

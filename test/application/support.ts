@@ -274,6 +274,8 @@ export function shortcuts({ app }: Pick<Service, 'app'>, turnId: string) {
     send: (...events: IncomingEvent[]) => events.map((event) => app.receive(turnId, event)),
     advanceTo: (hour: string) => app.controlClock(turnId, { accion: 'avanzar', hasta: time(hour) }),
     log: () => fullLog(app, turnId),
+    /** Boxes que dio el sistema de camas a alguien que pasó a otro. */
+    unused: () => app.metrics(turnId).camas.boxes_sin_uso,
   };
 }
 

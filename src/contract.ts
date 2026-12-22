@@ -211,6 +211,7 @@ export type AssignmentStatus =
   | 'asignado'
   | 'requiere_revision'
   | 'reemplazada'
+  /** Ya no ocurre: si la persona pasó a otro box, la solicitud queda `cerrada`. */
   | 'box_sin_uso'
   | 'cerrada';
 
@@ -264,7 +265,7 @@ export interface QueueRow {
   objetivo_min: number;
   /** Minutos por sobre el objetivo; 0 si está dentro. */
   excedido_min: number;
-  /** También la `cerrada` porque su box se informó como liberado: para esa espera no hay otro. */
+  /** Su solicitud abierta. El box puede estar en uso: lo dice `boxes`. */
   asignacion: AssignmentView | null;
   /** Marca opaca de la visita, para las órdenes. */
   visita: string;
@@ -314,7 +315,7 @@ export interface BoxView {
   en_atencion: string[];
   /** A quiénes se lo asignó el sistema de camas y todavía no pasan. */
   asignado_a: string[];
-  /** Asignaciones de ese box que quedaron sin uso y falta revisar. */
+  /** Siempre vacía: un box que quedó sin uso no necesita que nadie lo revise. */
   sin_uso: { paciente_id: string; clave: string }[];
   /** Se anuló el paso de esa persona por no ser ella, y falta registrar quién entró. */
   paso_por_registrar: { paciente_id: string; hora: LocalDateTime; evento: string } | null;
@@ -714,6 +715,7 @@ export interface MetricsResponse {
     rondas_agotadas: number;
     pendientes: number;
     pendiente_mas_antiguo_min: number | null;
+    /** Boxes asignados a alguien que pasó a otro. */
     boxes_sin_uso: number;
     /** Milisegundos reales entre la solicitud y el box confirmado. */
     hasta_box_ms: { mediana: number | null; p95: number | null };

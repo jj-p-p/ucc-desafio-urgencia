@@ -5,7 +5,7 @@ import { advanceClock } from './advance.ts';
 import { UNKNOWN_RECORD_TEXT } from './annulment-texts.ts';
 import { annul } from './annulments.ts';
 import { nothingToReviewText } from './assignment-texts.ts';
-import { abandonRound, releaseByHand } from './assignments.ts';
+import { abandonRound } from './assignments.ts';
 import { receiveLines } from './batch.ts';
 import type { RoundCounter } from './bed-desk.ts';
 import { queueRows, simulatorView } from './board.ts';
@@ -308,10 +308,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
       use(turnId, (turn) => {
         const request = turn.state.assignments.get(key);
         if (!request) throw new ApplicationError('no_encontrado', UNKNOWN_RECORD_TEXT);
-        if (!turn.commit((draft) => releaseByHand(draft, key))) {
-          throw new ApplicationError('estado_no_permite', nothingToReviewText(request.patientId));
-        }
-        return viewOf(turn, key);
+        throw new ApplicationError('estado_no_permite', nothingToReviewText(request.patientId));
       }),
 
     log: (turnId, after, limit) =>
@@ -399,12 +396,6 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
 /** Quien envía desde otro sistema debe saber que ese turno no es real. No se guarda. */
 function markSimulated<T extends EventReceipt | BatchReceipt>({ state }: TurnSession, reply: T): T {
   return isSimulated(state.turn) ? { ...reply, turno_simulado: true as const } : reply;
-}
-
-function viewOf({ state }: TurnSession, key: string) {
-  const record = state.assignments.get(key);
-  if (!record) throw new Error('La solicitud no está guardada.');
-  return assignmentView(state, record);
 }
 
 function checkTarget(state: TurnState, until: Minute): void {

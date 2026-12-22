@@ -10,6 +10,7 @@ import type {
   Store,
   TurnRecord,
 } from '../application/ports.ts';
+import type { AssignmentState } from '../domain/types.ts';
 import { SCHEMA, SCHEMA_VERSION, UPGRADABLE_VERSIONS } from './schema.ts';
 
 const IN_MEMORY = ':memory:';
@@ -281,6 +282,13 @@ function readOrder({ event, ...row }: Row): OrderRecord {
   return { ...readPlain<OrderRecord>(row), ...readJson<Pick<OrderRecord, 'order'>>(event) };
 }
 
+/** Una versión anterior guardaba así el box sin uso, hasta que alguien lo revisara. */
+type UnusedBox = { readonly status: 'orphaned'; readonly box: string; readonly usedBox: string };
+
 function readAssignment(row: Row): AssignmentRecord {
-  return { ...readPlain<AssignmentRecord>(row), state: readJson(row.state) };
+  const state = readJson<AssignmentState | UnusedBox>(row.state);
+  return {
+    ...readPlain<AssignmentRecord>(row),
+    state: state.status === 'orphaned' ? { ...state, status: 'closed' } : state,
+  };
 }

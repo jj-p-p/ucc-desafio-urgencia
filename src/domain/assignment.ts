@@ -28,15 +28,8 @@ function next(state: AssignmentState, signal: AssignmentSignal): AssignmentState
       if (signal.type === 'round_started') return start();
       // Una confirmación tardía tampoco sirve aquí: solo `GET /estado` dice qué quedó reservado.
       return signal.type === 'reservation_checked' ? settle(signal.box, state.usedBox) : null;
-    case 'orphaned':
-      if (signal.type === 'round_started') return start();
-      return signal.type === 'released_by_hand'
-        ? { status: 'closed', box: state.box, usedBox: state.usedBox }
-        : null;
     case 'closed':
-      // Ese box ya se dio por revisado: con la misma clave volvería a salir, y con otra quedarían dos
-      // reservas para una sola espera.
-      return signal.type === 'round_started' && state.usedBox === undefined ? start() : null;
+      return signal.type === 'round_started' ? start() : null;
   }
 }
 
@@ -69,11 +62,9 @@ function reopen(state: AssignmentState, box: string, at: Minute): AssignmentStat
   switch (state.status) {
     case 'superseded':
       return { status: 'pending', since: at };
-    case 'orphaned':
-      return { status: 'assigned', box: state.box };
     case 'closed':
       if (state.box === null) return { status: 'pending', since: at };
-      return state.usedBox === undefined && sameBox(state.box, box)
+      return state.usedBox !== undefined || sameBox(state.box, box)
         ? { status: 'assigned', box: state.box }
         : null;
     default:
@@ -81,11 +72,14 @@ function reopen(state: AssignmentState, box: string, at: Minute): AssignmentStat
   }
 }
 
-/** Compara el box reservado con el que se usó. */
+/**
+ * Compara el box reservado con el que se usó. Si es otro, la reserva termina igual: esa persona ya
+ * no lo va a usar, y nadie tiene que confirmarlo.
+ */
 function settle(reserved: string | null, usedBox: string): AssignmentState {
   return reserved === null || sameBox(reserved, usedBox)
     ? { status: 'closed', box: reserved }
-    : { status: 'orphaned', box: reserved, usedBox };
+    : { status: 'closed', box: reserved, usedBox };
 }
 
 export const assignmentMachine: AssignmentMachine = { start, next };

@@ -28,7 +28,6 @@ export const STATUS_NAME: Readonly<Record<AssignmentState['status'], AssignmentS
   assigned: 'asignado',
   needs_review: 'requiere_revision',
   superseded: 'reemplazada',
-  orphaned: 'box_sin_uso',
   closed: 'cerrada',
 };
 
@@ -51,11 +50,6 @@ export function isOpen({ state }: AssignmentRecord): boolean {
     state.status === 'assigned' ||
     state.status === 'needs_review'
   );
-}
-
-/** Alguien marcó su box como revisado: para esa espera ya no se puede pedir otro. */
-export function isReviewed({ state }: AssignmentRecord): boolean {
-  return state.status === 'closed' && state.usedBox !== undefined;
 }
 
 /** Desde cuándo está pendiente de box. Un reintento de fondo no interrumpe la espera. */
@@ -263,11 +257,6 @@ export function reopenRequests(
 export function settleReservation(draft: TurnDraft, key: string, box: string | null): void {
   apply(draft, key, { type: 'reservation_checked', box });
   recordBedSuccess(draft);
-}
-
-/** Falso si la solicitud no tiene un box por liberar. */
-export function releaseByHand(draft: TurnDraft, key: string): boolean {
-  return apply(draft, key, { type: 'released_by_hand' }) !== null;
 }
 
 // ---------------------------------------------------------------- Salud del sistema de camas

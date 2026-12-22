@@ -194,7 +194,7 @@ describe('triage', () => {
     turn.arrive();
     const stale = [
       'estado_no_permite',
-      'No se registró nada: los datos de P cambiaron. P espera triage. Abre P antes de seguir.',
+      'No se registró nada: los datos de P cambiaron. P espera triage.',
     ];
     expect(refusalOf(turn, () => turn.classify(2, { visita: 'EV-otra:0' }))).toEqual(stale);
     // La misma llegada con una marca de otro momento.
@@ -404,14 +404,27 @@ describe('salida', () => {
     expect(turn.leave(tipo, { visita, hora: time('08:00') }).isNew).toBe(false);
   });
 
-  test('con otro tipo o con una hora posterior a la que figura no cambia nada', () => {
+  test('a quien ya salió no hay que darle otra salida: responde cómo salió y no cambia nada', () => {
+    const turn = inCare();
+    const visita = turn.visitOf();
+    turn.advanceTo('08:10');
+    // La informa otro sistema mientras alguien la anota aquí, con otro tipo.
+    turn.send(discharge('A', '08:05'));
+    const { version } = turn.board();
+    expect(turn.leave('hospitalizacion', { visita })).toMatchObject({
+      isNew: false,
+      response: { episodio: { etapa: 'alta', hora_cierre: time('08:05') } },
+    });
+    expect(turn.board().version).toBe(version);
+  });
+
+  test('con hora, otro tipo o una posterior a la que figura no cambia nada', () => {
     const turn = inCare();
     turn.leave('alta', { hora: time('07:40') });
     const refused = [
       'estado_no_permite',
       'No se registró la salida de P: ya figura una a las 07:40. Si esa está mal, corrígela primero. Si volvió, registra su llegada.',
     ];
-    expect(refusalOf(turn, () => turn.leave('hospitalizacion'))).toEqual(refused);
     expect(refusalOf(turn, () => turn.leave('hospitalizacion', { hora: time('07:40') }))).toEqual(
       refused,
     );

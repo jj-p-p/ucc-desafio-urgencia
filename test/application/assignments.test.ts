@@ -11,6 +11,7 @@ import {
   faultyStore,
   fullLog,
   keyFor,
+  MINUTE,
   patients,
   shortcuts,
   startService,
@@ -540,8 +541,8 @@ describe('sistema de camas con fallas', () => {
 });
 
 describe('empieza la atención', () => {
-  test('en el box asignado cierra la solicitud; en otro, avisa que quedó uno sin uso', async () => {
-    const { send, request, timers, board, app, turnId } = pausedTurn();
+  test('en el box asignado cierra la solicitud; en otro también, sin avisar, y queda anotado', async () => {
+    const { send, request, timers, board, app, turnId, unused, log } = pausedTurn();
     send(...waiting('P', '07:00'), ...waiting('Q', '07:00'));
     request('P');
     await timers.advance(0);
@@ -553,38 +554,49 @@ describe('empieza la atención', () => {
       { estado: 'cerrada', box: 'BOX-1' },
     ]);
     expect(app.patient(turnId, 'Q').asignaciones).toMatchObject([
-      { estado: 'box_sin_uso', box: 'BOX-2' },
+      { estado: 'cerrada', box: 'BOX-2' },
     ]);
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([
-      {
-        nivel: 2,
-        vigente: true,
-        mensaje:
-          'BOX-2 sigue a nombre de Q en camas, pero Q pasó a BOX-7. Nadie figura ahí. Ve a verlo y márcalo como revisado.',
-      },
-    ]);
+    expect(unused()).toBe(1);
+    expect(board().alertas).toEqual([]);
+    expect(log().at(-1)?.detalle).toBe(
+      'Solicitud de Q cerrada: pasó a BOX-7, y BOX-2 quedó sin uso.',
+    );
   });
 
-  test('si en el box sin uso figura alguien, lo nombra y no pide marcarlo', async () => {
-    const { send, request, timers, board } = pausedTurn();
-    send(...waiting('P', '07:00'));
-    request();
-    await timers.advance(0);
-    send(careStart('I', '07:05', 'P', 'BOX-7'));
-    const message = () => alerts(board(), 'box_sin_uso')[0]?.mensaje;
-    const fact = 'BOX-1 sigue a nombre de P en camas, pero P pasó a BOX-7.';
-    send(...waiting('U', '07:05', 1), careStart('IU', '07:06', 'U', 'box-1'));
-    expect(message()).toBe(`${fact} Ahí figura U en atención: no pases a nadie más sin revisar.`);
-    send(...waiting('V', '07:05', 1), careStart('IV', '07:07', 'V', 'BOX-1'));
-    expect(message()).toBe(
-      `${fact} Ahí figuran U y 1 más en atención: no pases a nadie más sin revisar.`,
-    );
-    send(discharge('AU', '07:10', 'U'), discharge('AV', '07:10', 'V'));
-    expect(message()).toBe(`${fact} Nadie figura ahí. Ve a verlo y márcalo como revisado.`);
+  test('su box prometido lo usa otra persona: si ya pasó a otro, ahí queda solo quien entró', async () => {
+    const turn = pausedTurn();
+    turn.send(...waiting('P265', '07:00'), ...waiting('P263', '07:00'));
+    turn.request('P265');
+    await turn.timers.advance(0);
+    turn.passTo('BOX-3', {}, 'P265');
+    turn.passTo('BOX-1', {}, 'P263');
+    expect(turn.board().boxes[0]).toEqual({
+      box: 'BOX-1',
+      en_atencion: ['P263'],
+      asignado_a: [],
+      sin_uso: [],
+      paso_por_registrar: null,
+    });
+    expect(turn.board().alertas).toEqual([]);
+  });
+
+  test('si todavía espera, conserva su asignación, no se pide otra y el box muestra a los dos', async () => {
+    const turn = pausedTurn();
+    turn.send(...waiting('P265', '07:00'), ...waiting('P263', '07:00'));
+    const { clave } = turn.request('P265');
+    await turn.timers.advance(0);
+    turn.passTo('BOX-1', {}, 'P263');
+    expect(turn.request('P265')).toMatchObject({ clave, estado: 'asignado', box: 'BOX-1' });
+    await turn.timers.advance(10 * MINUTE);
+    expect(turn.beds.keys).toEqual([clave]);
+    expect(turn.board().boxes[0]).toMatchObject({ en_atencion: ['P263'], asignado_a: ['P265'] });
+    expect(assignmentOf(turn.board(), 'P265')).toMatchObject({ clave, box: 'BOX-1' });
+    expect(errorCode(() => turn.passTo('BOX-1', {}, 'P265'))).toBe('estado_no_permite');
+    expect(turn.passTo('BOX-2', {}, 'P265').isNew).toBe(true);
   });
 
   test('el box asignado es el mismo aunque el inicio lo escriba en minúsculas', async () => {
-    const { send, request, timers, board, app, turnId } = pausedTurn();
+    const { send, request, timers, unused, app, turnId } = pausedTurn();
     send(...waiting('P', '07:00'));
     request();
     await timers.advance(0);
@@ -592,7 +604,7 @@ describe('empieza la atención', () => {
     expect(app.patient(turnId, 'P').asignaciones).toMatchObject([
       { estado: 'cerrada', box: 'BOX-1' },
     ]);
-    expect(alerts(board(), 'box_sin_uso')).toEqual([]);
+    expect(unused()).toBe(0);
   });
 
   test('un aviso guardado con otra frase sigue vigente y se lee con la de ahora', async () => {
@@ -605,12 +617,10 @@ describe('empieza la atención', () => {
         return (...args: Parameters<typeof store.log>) =>
           target.log(...args).map((entry) => ({
             ...entry,
-            detail: entry.detail
-              .replace(
-                /^BOX-1 sigue a nombre.*$/,
-                'BOX-1 quedó reservado para P. Libéralo en el sistema de camas.',
-              )
-              .replace(/^(Camas no contestó|Sin respuesta).*$/, 'Q espera la respuesta de camas.'),
+            detail: entry.detail.replace(
+              /^El sistema de camas no contestó.*$/,
+              'Q espera la respuesta de camas.',
+            ),
           }));
       },
     });
@@ -623,9 +633,9 @@ describe('empieza la atención', () => {
     await timers.advance(FAILED_ROUND);
     const board = startService({ store: rewritten }).app.board(turnId);
     expect(alerts(board, 'pendiente_de_box')).toMatchObject([{ vigente: true }]);
-    expect(alerts(board, 'box_sin_uso')).toMatchObject([
-      { vigente: true, mensaje: expect.stringMatching(/^BOX-1 sigue a nombre de P en camas/) },
-    ]);
+    expect(alerts(board, 'pendiente_de_box')[0]?.mensaje).toMatch(
+      /^El sistema de camas no contestó/,
+    );
   });
 
   test('si empieza en el mismo minuto de la llegada también cierra la solicitud', async () => {
@@ -637,47 +647,20 @@ describe('empieza la atención', () => {
     expect(app.patient(turnId, 'P').asignaciones).toMatchObject([{ estado: 'cerrada' }]);
   });
 
-  test('con dos boxes sin uso de la misma persona, liberar uno mantiene el aviso del otro', async () => {
+  test('nadie tiene que marcar un box como revisado', async () => {
     const { send, request, timers, board, app, turnId } = pausedTurn();
     send(...waiting('P', '07:00'));
-    const { clave } = request();
-    await timers.advance(0);
-    send(careStart('I', '07:05', 'P', 'BOX-7'), discharge('A', '07:10'));
-    send(arrival('L2', '08:00'), triage('T2', '08:00', 3));
     request();
     await timers.advance(0);
-    send(careStart('I2', '08:05', 'P', 'BOX-8'));
-    const current = () => alerts(board(), 'box_sin_uso').map(({ vigente }) => vigente);
-    expect(current()).toEqual([true, true]);
-    app.confirmRelease(turnId, clave);
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([
-      { vigente: true, mensaje: expect.stringContaining('BOX-2') },
-      { vigente: false, mensaje: expect.stringContaining('BOX-1') },
-    ]);
-  });
-
-  test('liberar a mano cierra la solicitud una sola vez', async () => {
-    const { send, request, timers, board, app, turnId, log } = pausedTurn();
-    send(...waiting('P', '07:00'));
-    request();
-    await timers.advance(0);
-    const release = (key = keyFor('P')) => app.confirmRelease(turnId, key);
-    expect(errorCode(() => release())).toBe('estado_no_permite');
-    expect(errorCode(() => release('otra'))).toBe('no_encontrado');
     send(careStart('I', '07:05', 'P', 'BOX-7'));
-
-    expect(release()).toMatchObject({ estado: 'cerrada', box: 'BOX-1' });
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: false }]);
-    expect(log().at(-1)?.detalle).toBe(
-      'Solicitud de P cerrada: pasó a BOX-7. BOX-1 se marcó como revisado.',
-    );
     const { version } = board();
-    expect(errorCode(() => release())).toBe('estado_no_permite');
+    expect(errorCode(() => app.confirmRelease(turnId, keyFor('P')))).toBe('estado_no_permite');
+    expect(errorCode(() => app.confirmRelease(turnId, 'otra'))).toBe('no_encontrado');
     expect(board().version).toBe(version);
   });
 
   test('con la solicitud en curso no se envía más, y 10 segundos después se detecta el box sin uso', async () => {
-    const { send, request, beds, timers, board, app, turnId } = pausedTurn();
+    const { send, request, beds, timers, board, unused, app, turnId } = pausedTurn();
     beds.reply = () => 'lost';
     send(...waiting('P', '07:00'));
     request();
@@ -692,7 +675,7 @@ describe('empieza la atención', () => {
     expect([beds.keys.length, beds.lookups]).toEqual([1, 0]);
     await timers.advance(1);
     expect([beds.keys.length, beds.lookups]).toEqual([1, 1]);
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: true }]);
+    expect(unused()).toBe(1);
   });
 
   test('la ronda en curso se corta de inmediato y libera su lugar', async () => {
@@ -740,7 +723,7 @@ describe('empieza la atención', () => {
   });
 
   test('la ronda de otra persona no adelanta ni posterga la consulta', async () => {
-    const { send, request, beds, timers, board } = pausedTurn();
+    const { send, request, beds, timers, board, unused } = pausedTurn();
     beds.reply = () => 503;
     send(...waiting('P', '07:00'), ...waiting('Q', '07:00'));
     request('P');
@@ -754,11 +737,11 @@ describe('empieza la atención', () => {
     expect(beds.lookups).toBe(0);
     await timers.advance(1);
     expect(beds.lookups).toBe(1);
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ paciente_id: 'Q', vigente: true }]);
+    expect(unused()).toBe(1);
   });
 
   test('si no quedó nada reservado, se cierra sin aviso', async () => {
-    const { send, request, beds, timers, board, app, turnId } = pausedTurn();
+    const { send, request, beds, timers, board, unused, app, turnId } = pausedTurn();
     beds.reply = () => 503;
     send(...waiting('P', '07:00'));
     request();
@@ -768,11 +751,11 @@ describe('empieza la atención', () => {
     beds.reply = () => 'ok';
     await timers.advance(PROBE_PAUSE);
     expect(app.patient(turnId, 'P').asignaciones).toMatchObject([{ estado: 'cerrada', box: null }]);
-    expect(alerts(board(), 'box_sin_uso')).toEqual([]);
+    expect(unused()).toBe(0);
   });
 
   test('durante una caída se consulta hasta tener respuesta', async () => {
-    const { send, request, beds, timers, board } = pausedTurn();
+    const { send, request, beds, timers, board, unused } = pausedTurn();
     beds.reply = () => 'lost';
     send(...waiting('P', '07:00'));
     request();
@@ -782,11 +765,11 @@ describe('empieza la atención', () => {
     await timers.advance(9_000 + 20 * PROBE_PAUSE);
     expect(beds.lookups).toBe(21);
     expect(board().sistema_camas.estado).toBe('caido');
-    expect(alerts(board(), 'box_sin_uso')).toEqual([]);
+    expect(unused()).toBe(0);
 
     beds.reply = () => 'ok';
     await timers.advance(PROBE_PAUSE);
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: true }]);
+    expect(unused()).toBe(1);
     // La consulta también sirve para saber que el sistema volvió.
     expect(board().sistema_camas.estado).toBe('disponible');
     await timers.advance(10 * PROBE_PAUSE);
@@ -810,7 +793,7 @@ describe('empieza la atención', () => {
 
   test('si no se puede guardar lo consultado, se consulta otra vez', async () => {
     const faulty = faultyStore();
-    const { send, request, beds, timers, board } = pausedTurn({ store: faulty.store });
+    const { send, request, beds, timers, unused } = pausedTurn({ store: faulty.store });
     beds.reply = () => 'lost';
     send(...waiting('P', '07:00'));
     request();
@@ -820,11 +803,11 @@ describe('empieza la atención', () => {
     faulty.fail('saveAssignment');
     await timers.advance(9_000);
     expect(beds.lookups).toBe(1);
-    expect(alerts(board(), 'box_sin_uso')).toEqual([]);
+    expect(unused()).toBe(0);
     faulty.fail(null);
     await timers.advance(PROBE_PAUSE);
     expect(beds.lookups).toBe(2);
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: true }]);
+    expect(unused()).toBe(1);
   });
 
   test('las consultas van al final de cada vuelta', async () => {
@@ -873,14 +856,14 @@ describe('empieza la atención', () => {
   });
 
   test('si un evento atrasado deshace el inicio, se retoma la misma solicitud y su box', async () => {
-    const { send, request, timers, beds, board } = pausedTurn();
+    const { send, request, timers, beds, board, unused } = pausedTurn();
     // La hora del inicio está mal: se rechaza y la persona sigue en la cola.
     send(arrival('L', '10:00'), careStart('I', '10:02', 'P', 'BOX-7'), triage('T', '10:05', 2));
     const { clave } = request();
     await timers.advance(0);
     // Con la visita anterior a medias, ese inicio vale por un momento.
     send(arrival('L0', '07:00'), triage('T0', '07:00', 4));
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: true }]);
+    expect(unused()).toBe(1);
     // Aunque además se conozca una llegada anterior de la misma espera.
     send(careStart('I0', '07:30'), discharge('A0', '09:00'), arrival('L1', '09:55'));
 
@@ -889,7 +872,7 @@ describe('empieza la atención', () => {
     await timers.advance(0);
     expect(assignmentOf(board())).toMatchObject({ clave, estado: 'asignado', box: 'BOX-1' });
     expect(beds.boxes.size).toBe(1);
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: false }]);
+    expect(unused()).toBe(0);
   });
 
   test('un inicio con hora futura no deja registros adelantados al reloj', async () => {
@@ -910,7 +893,9 @@ describe('empieza la atención', () => {
     send(discharge('AQ', '14:10', 'Q'), arrival('LQ', '14:20', 'Q'));
     send(careStart('IQ', '14:40', 'Q', 'BOX-7'), triage('TQ', '14:30', 2, 'Q'));
     for (const name of ['P', 'Q']) {
-      expect(app.patient(turnId, name).asignaciones).toMatchObject([{ estado: 'box_sin_uso' }]);
+      expect(app.patient(turnId, name).asignaciones).toMatchObject([
+        { estado: 'cerrada', box: expect.any(String) },
+      ]);
     }
     const early = log().filter(({ tipo, hora, registrada_a_las }) => {
       return tipo !== 'evento_rechazado' && hora > registrada_a_las;
@@ -960,7 +945,7 @@ describe('una sola clave por espera', () => {
   });
 
   test('quien estaba por aclarar y recibe la llegada que faltaba conserva su clave y su box', async () => {
-    const { send, request, timers, beds, board } = pausedTurn();
+    const { send, request, timers, beds, board, unused } = pausedTurn();
     send(...waiting('P', '10:00', 2));
     request();
     await timers.advance(0);
@@ -979,7 +964,7 @@ describe('una sola clave por espera', () => {
     expect(beds.boxes.size).toBe(1);
 
     send(careStart('I2', '10:40', 'P', 'BOX-7'));
-    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ paciente_id: 'P', vigente: true }]);
+    expect(unused()).toBe(1);
   });
 
   test('quien vuelve después de una atención rechazada usa otra clave', async () => {
@@ -1038,7 +1023,7 @@ describe('reinicio', () => {
     await after.timers.advance(8_999);
     expect(after.beds.lookups).toBe(0);
     await after.timers.advance(1);
-    expect(alerts(after.app.board(before.turnId), 'box_sin_uso')).toHaveLength(1);
+    expect(after.app.metrics(before.turnId).camas.boxes_sin_uso).toBe(1);
     expect(after.beds.keys).toEqual([]);
   });
 
