@@ -196,7 +196,7 @@ describe('cola', () => {
 
 describe('banda de avisos', () => {
   const band = (alerts: Parameters<typeof AlertBand>[0]['alerts']) =>
-    text(html(<AlertBand alerts={alerts} onOpen={() => {}} />));
+    text(html(<AlertBand alerts={alerts} hasList onOpen={() => {}} />));
 
   test('un solo aviso se muestra con su mensaje completo', () => {
     const only = alert({ tipo: 'pendiente_de_box', nivel: 1, mensaje: 'Seguimos intentando.' });
@@ -210,6 +210,25 @@ describe('banda de avisos', () => {
     expect(band(alerts)).toBe('Pendiente de box (2) PAC-1 PAC-2');
   });
 
+  test('en una caída larga nombra a cuatro y lleva a la lista con todos', () => {
+    const pending = (count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        alert({
+          alerta_id: `p${index}`,
+          paciente_id: `PAC-${index}`,
+          tipo: 'pendiente_de_box',
+          nivel: 1,
+        }),
+      );
+    expect(band(pending(4))).toBe('Pendiente de box (4) PAC-0 PAC-1 PAC-2 PAC-3');
+    expect(band(pending(20))).toBe('Pendiente de box (20) PAC-0 PAC-1 PAC-2 PAC-3 y 16 más');
+    const markup = (hasList: boolean) =>
+      html(<AlertBand alerts={pending(5)} hasList={hasList} onOpen={() => {}} />);
+    expect(markup(true)).toContain('href="#alertas"');
+    expect(text(markup(false))).toContain('y 1 más');
+    expect(markup(false)).not.toContain('href');
+  });
+
   test('con avisos de distinto tipo dice solo qué y quiénes, para no empujar a quien sigue', () => {
     const alerts = [
       alert({ alerta_id: '1', tipo: 'sistema_camas_caido', nivel: 1, paciente_id: null }),
@@ -219,7 +238,7 @@ describe('banda de avisos', () => {
   });
 
   test('sin avisos de nivel 1 no ocupa lugar', () => {
-    expect(html(<AlertBand alerts={[alert({ nivel: 2 })]} onOpen={() => {}} />)).toBe('');
+    expect(html(<AlertBand alerts={[alert({ nivel: 2 })]} hasList onOpen={() => {}} />)).toBe('');
   });
 });
 

@@ -63,7 +63,7 @@ export function Dashboard({ api, board, view, onBoard, onPointer, onNewTurn }: D
 
   return (
     <>
-      <AlertBand alerts={board.alertas} onOpen={setSelected} />
+      <AlertBand alerts={board.alertas} hasList={!room} onOpen={setSelected} />
       {!room && <SectionNav board={board} />}
       <div className="layout">
         <main className="queue-area" onPointerMove={onPointer} onPointerDown={onPointer}>

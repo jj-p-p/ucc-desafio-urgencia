@@ -217,6 +217,11 @@
   flex: 1 1 12rem;
 }
 
+.band-more {
+  align-content: center;
+  min-height: var(--control-min);
+}
+
 /* Distribución */
 
 .section-nav {
