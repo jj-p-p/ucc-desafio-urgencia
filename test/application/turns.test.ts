@@ -197,6 +197,23 @@ describe('vencimiento', () => {
     expect(beds.closed).toEqual([turnId]);
   });
 
+  test('si no se puede eliminar uno vencido, los demás se revisan igual y se reintenta', async () => {
+    const faulty = faultyStore();
+    const { app, timers, logs } = startService({ store: faulty.store });
+    app.createTurn({ datos: 'vacio', inicio: time('06:00') });
+    const { turno_id } = app.createTurn({ datos: 'oficial' }).turno;
+    await timers.advance(minutes(116));
+    app.controlClock(turno_id, { accion: 'reproducir', velocidad: 1 });
+    faulty.fail('deleteTurn');
+    await timers.advance(minutes(6));
+    expect(app.activeTurns()).toBe(2);
+    expect(logs.length).toBeGreaterThan(0);
+    expect(app.board(turno_id).reloj.estado).toBe('en_pausa');
+    faulty.fail(null);
+    await timers.advance(minutes(1));
+    expect(app.activeTurns()).toBe(1);
+  });
+
   test('con una pantalla conectada no vence; al irse, el plazo parte de cero', async () => {
     const { app, turnId, timers } = emptyTurn();
     const view = screen();

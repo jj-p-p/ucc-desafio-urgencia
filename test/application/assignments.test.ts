@@ -545,6 +545,25 @@ describe('empieza la atención', () => {
     expect(beds.lookups).toBe(22);
   });
 
+  test('si no se puede guardar lo consultado, se consulta otra vez', async () => {
+    const faulty = faultyStore();
+    const { send, request, beds, timers, board } = pausedTurn({ store: faulty.store });
+    beds.reply = () => 'lost';
+    send(...waiting('P', '07:00'));
+    request();
+    await timers.advance(1_000);
+    send(careStart('I', '07:01', 'P', 'BOX-7'));
+    beds.reply = () => 'ok';
+    faulty.fail('saveAssignment');
+    await timers.advance(9_000);
+    expect(beds.lookups).toBe(1);
+    expect(alerts(board(), 'box_sin_uso')).toEqual([]);
+    faulty.fail(null);
+    await timers.advance(PROBE_PAUSE);
+    expect(beds.lookups).toBe(2);
+    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: true }]);
+  });
+
   test('las consultas van al final de cada vuelta', async () => {
     const { send, request, beds, timers } = pausedTurn();
     beds.reply = () => 503;
