@@ -1,12 +1,12 @@
 import type { Episode } from '../domain/types.ts';
-import type { TurnState } from './turn-state.ts';
+import { annulmentsIn, type TurnState } from './turn-state.ts';
 
 /**
  * Marca opaca de una visita: su llegada y cuántas anulaciones lleva esa persona. Un `event_id` no
  * admite dos puntos, así que no hay dos lecturas posibles.
  */
 export function visitToken({ orders }: TurnState, { arrivalId, patientId }: Episode): string {
-  const annulments = orders.filter(({ order }) => order.patientId === patientId);
+  const annulments = annulmentsIn(orders).filter(({ order }) => order.patientId === patientId);
   return `${arrivalId}:${annulments.length}`;
 }
 

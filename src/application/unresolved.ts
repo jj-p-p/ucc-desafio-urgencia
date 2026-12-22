@@ -1,7 +1,7 @@
 import type { UnresolvedRow } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
-import type { ClinicalEvent, UnresolvedCause } from '../domain/types.ts';
+import type { ClearedEvents, ClinicalEvent, UnresolvedCause } from '../domain/types.ts';
 import { originOf } from './origin.ts';
 import { isReusedCode } from './refusals.ts';
 import { endOf, type TurnState } from './turn-state.ts';
@@ -15,7 +15,21 @@ const CAUSE_NAME: Readonly<Record<UnresolvedCause, UnresolvedRow['causa']>> = {
   missing_close: 'falta_cierre',
   more_urgent_triage: 'triage_mas_urgente',
   outside_window: 'fuera_de_ventana',
+  closed_after_annulment: 'salida_tras_anular',
 };
+
+/** Eventos ya revisados, como los espera el dominio. */
+export function clearedEvents({ orders }: TurnState): ClearedEvents {
+  return new Set(
+    orders.flatMap(({ order }) =>
+      order.type === 'clarification'
+        ? order.eventIds.map((eventId) => clearedKey(order.patientId, eventId))
+        : [],
+    ),
+  );
+}
+
+export const clearedKey = (patientId: string, eventId: string) => `${patientId}:${eventId}`;
 
 /** Para ordenar: quien no tiene triage va después de C5. */
 const NO_CATEGORY = 6;
@@ -38,13 +52,15 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 function rejectedRows(state: TurnState): UnresolvedRow[] {
   const { projection, turn } = state;
-  return engine.unresolved(projection).map((person) => {
+  return engine.unresolved(projection, clearedEvents(state)).map((person) => {
     const visit = engine.currentEpisode(projection, person.patientId);
     const ids = new Set(person.eventIds);
     const events = projection.events.filter(({ id }) => ids.has(id));
     const decisive = events.find(
       (event) => event.kind === 'triage' && event.category === person.category,
     );
+    // En una salida tras anular, la categoría es la que tiene en la cola.
+    const decidedAt = decisive?.at ?? (person.category && visit?.triage?.at);
     return {
       paciente_id: person.patientId,
       causa: CAUSE_NAME[person.cause],
@@ -53,7 +69,7 @@ function rejectedRows(state: TurnState): UnresolvedRow[] {
       eventos: [...person.eventIds],
       mensaje: unresolvedText(person, { events, visit, end: endOf(turn), now: turn.clock }),
       visita: visit && visitToken(state, visit),
-      hora_categoria: decisive ? parser.formatTime(decisive.at) : null,
+      hora_categoria: decidedAt ? parser.formatTime(decidedAt) : null,
       origen: originOf((decisive ?? events[0])?.id ?? ''),
     };
   });
@@ -77,9 +93,15 @@ function lostRows(state: TurnState): UnresolvedRow[] {
   );
   const wasRecorded = (event: ClinicalEvent) =>
     (latest.get(subject(event)) ?? -Infinity) >= event.at;
+  const cleared = clearedEvents(state);
   const lost = conflicts
     .map(({ event }) => event)
-    .filter((event) => isReusedCode(event, known.get(event.id)) && !wasRecorded(event));
+    .filter(
+      (event) =>
+        isReusedCode(event, known.get(event.id)) &&
+        !wasRecorded(event) &&
+        !cleared.has(clearedKey(event.patientId, event.id)),
+    );
 
   return [...Map.groupBy(lost, ({ patientId }) => patientId)].map(([patientId, events]) => {
     const oldest = events.reduce((a, b) => (b.at < a.at ? b : a));

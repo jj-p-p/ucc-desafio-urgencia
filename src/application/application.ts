@@ -6,6 +6,7 @@ import { abandonRound, releaseByHand } from './assignments.ts';
 import { receiveLines } from './batch.ts';
 import type { RoundCounter } from './bed-desk.ts';
 import { queueRows, simulatorView } from './board.ts';
+import { clarify } from './clarifications.ts';
 import { dueMinute, pause, play } from './clock.ts';
 import { ApplicationError } from './errors.ts';
 import { refuseExternal } from './external-events.ts';
@@ -228,6 +229,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
     registerTriage: order(registerTriage),
     startCare: order(startCare),
     endCare: order(endCare),
+    clarify: order(clarify),
     annul: (turnId, eventId, command) => use(turnId, (turn) => annul(turn, eventId, command)),
 
     requestBox: (turnId, patientId) => use(turnId, (turn) => turn.beds.request(patientId)),

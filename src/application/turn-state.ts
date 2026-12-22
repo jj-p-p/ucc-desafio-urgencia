@@ -4,6 +4,7 @@ import { eventWindow, RULES, TURN_MINUTES } from '../domain/rules.ts';
 import type { Minute, Projection } from '../domain/types.ts';
 import { BACKGROUND } from './limits.ts';
 import type {
+  Annulment,
   AssignmentRecord,
   AttemptRecord,
   LogRecord,
@@ -70,6 +71,12 @@ export function isNotice({ type, from, to }: LogRecord): boolean {
   );
 }
 
+export function annulmentsIn(orders: readonly OrderRecord[]): OrderRecord<Annulment>[] {
+  return orders.filter(
+    (record): record is OrderRecord<Annulment> => record.order.type === 'annulment',
+  );
+}
+
 export function endOf(turn: TurnRecord): Minute {
   return turn.startsAt + TURN_MINUTES;
 }
@@ -119,7 +126,7 @@ export function loadTurnState(store: Store, turn: TurnRecord): TurnState {
       RULES,
       eventWindow(turn.startsAt),
       receipts.map(({ event }) => event),
-      orders.map(({ order }) => order.eventId),
+      annulmentsIn(orders).map(({ order }) => order.eventId),
     ),
     receipts,
     orders,

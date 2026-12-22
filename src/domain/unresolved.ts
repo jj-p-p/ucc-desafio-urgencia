@@ -1,5 +1,6 @@
 import type {
   Category,
+  ClearedEvents,
   ClinicalEvent,
   Episode,
   Minute,
@@ -11,9 +12,14 @@ import type {
 /** Para ordenar: quien no tiene triage va después de C5. */
 const NO_CATEGORY = 6;
 
-export function unresolved(projection: Projection): readonly Unresolved[] {
+export function unresolved(
+  projection: Projection,
+  cleared: ClearedEvents = new Set(),
+): readonly Unresolved[] {
   const { events, rejections, episodes } = projection;
-  const allRejected = events.filter(({ id }) => rejections.has(id));
+  const allRejected = events.filter(
+    ({ id, patientId }) => rejections.has(id) && !cleared.has(`${patientId}:${id}`),
+  );
 
   const people: Unresolved[] = [];
   for (const [patientId, rejected] of Map.groupBy(allRejected, (event) => event.patientId)) {
@@ -31,7 +37,11 @@ export function unresolved(projection: Projection): readonly Unresolved[] {
       uncountedTriage(previous, episode, inWindow) ??
       explain(episode, suspects, inWindow);
     const first = explanation?.events[0];
-    if (!explanation || !first) continue;
+    if (!explanation || !first) {
+      const closing = closedAfterAnnulment(projection, episode, rejected);
+      if (closing) people.push(closing);
+      continue;
+    }
     people.push({
       patientId,
       cause: explanation.cause,
@@ -46,6 +56,34 @@ export function unresolved(projection: Projection): readonly Unresolved[] {
       a.since - b.since ||
       (a.patientId < b.patientId ? -1 : 1),
   );
+}
+
+/** Aquí se dijo que no pasó y otro sistema dice que salió: hay que preguntar a alguien. */
+function closedAfterAnnulment(
+  { events, annulled }: Projection,
+  episode: Episode | undefined,
+  rejected: readonly ClinicalEvent[],
+): Unresolved | null {
+  if (episode?.stage !== 'waiting' || !episode.triage) return null;
+  const { patientId, triage } = episode;
+  const wasUndone = events.some(
+    (event) =>
+      event.kind === 'care_start' &&
+      event.patientId === patientId &&
+      event.at >= triage.at &&
+      annulled.has(event.id),
+  );
+  const closing = rejected.find(
+    ({ kind, at }) => (kind === 'discharge' || kind === 'hospitalization') && at >= triage.at,
+  );
+  if (!wasUndone || !closing) return null;
+  return {
+    patientId,
+    cause: 'closed_after_annulment',
+    category: triage.category,
+    since: closing.at,
+    eventIds: [closing.id],
+  };
 }
 
 interface Explanation {

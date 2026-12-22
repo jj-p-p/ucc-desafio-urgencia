@@ -156,7 +156,7 @@ export function logEntryView(entry: LogRecord): LogEntryView {
 }
 
 function entryOrigin({ type, factKey }: LogRecord): Origin | null {
-  if (type === 'anulacion') return 'tablero';
+  if (type === 'anulacion' || type === 'aclaracion') return 'tablero';
   // `transition:EV-1` y `rejection:EV-1:no_arrival`: los demás hechos los deduce el servicio.
   const [fact, eventId] = factKey?.split(':') ?? [];
   return eventId && (fact === 'transition' || fact === 'rejection') ? originOf(eventId) : null;

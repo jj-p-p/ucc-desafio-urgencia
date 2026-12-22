@@ -52,6 +52,8 @@ export function unresolvedText(
         ? `${fact} avisa ahora al equipo y extiende el turno para elegir un box.`
         : `${fact} elige un box; si es otra persona, registra su llegada con otro código.`;
     }
+    case 'closed_after_annulment':
+      return `Otro sistema informó la salida de ${patientId} a las ${time(since)}, pero aquí se había anulado su paso a box. Confirma si recibió atención.`;
     case 'outside_window': {
       const [first] = events;
       return first ? outsideText(first, { end, now }) : '';

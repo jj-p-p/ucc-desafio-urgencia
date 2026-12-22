@@ -187,6 +187,8 @@ export type UnresolvedCause =
   | 'missing_close'
   /** Está en la cola, pero desde su llegada se rechazó un triage más urgente que el vigente. */
   | 'more_urgent_triage'
+  /** Está en la cola, pero otro sistema informó su salida y su paso a un box se había anulado. */
+  | 'closed_after_annulment'
   /** Llegada o triage fuera de la ventana, de alguien sin episodios o posterior a su último cierre. */
   | 'outside_window';
 
@@ -198,13 +200,19 @@ export type UnresolvedCause =
 export interface Unresolved {
   readonly patientId: string;
   readonly cause: UnresolvedCause;
-  /** La más urgente de los triages rechazados, o null si no hay. */
+  /** La más urgente de los triages rechazados; si no hay, la suya en la cola, o null. */
   readonly category: Category | null;
   /** Hora del primero de los eventos rechazados. */
   readonly since: Minute;
   /** Eventos rechazados que la explican, en orden canónico. */
   readonly eventIds: readonly string[];
 }
+
+/**
+ * Eventos que una persona ya revisó, como `{patientId}:{eventId}`: el mismo código puede haber
+ * llegado para dos personas, y aclarar a una no puede esconder a la otra.
+ */
+export type ClearedEvents = ReadonlySet<string>;
 
 export interface QueueEntry {
   readonly patientId: string;
@@ -242,7 +250,7 @@ export interface Engine {
    */
   factsAt(projection: Projection, at: Minute): readonly Fact[];
   /** Personas por aclarar: primero las de triage más urgente, luego las más antiguas. */
-  unresolved(projection: Projection): readonly Unresolved[];
+  unresolved(projection: Projection, cleared?: ClearedEvents): readonly Unresolved[];
   currentEpisode(projection: Projection, patientId: string): Episode | null;
   /**
    * Episodio al que pertenece una llegada: el que abrió o, si fue rechazada, el que estaba abierto

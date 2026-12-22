@@ -88,7 +88,10 @@ describe('recepciones', () => {
     const before = store.appendReceipt('turno-a', receipt('EV-1'));
     const first = store.appendOrder('turno-a', order());
     const after = store.appendReceipt('turno-a', receipt('EV-2'));
-    const second = store.appendOrder('turno-a', order({ turnClock: 5 }));
+    const second = store.appendOrder('turno-a', {
+      ...order({ turnClock: 5 }),
+      order: { type: 'clarification', patientId: 'PAC-1', eventIds: ['EV-1', 'EV-2'] },
+    });
     expect(first).toEqual({ sequence: 2, ...order() });
     expect([after.sequence, second.sequence]).toEqual([3, 4]);
     expect(store.receipts('turno-a')).toEqual([before, after]);

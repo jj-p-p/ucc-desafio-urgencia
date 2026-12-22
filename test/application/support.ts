@@ -244,6 +244,7 @@ export function shortcuts({ app }: Pick<Service, 'app'>, turnId: string) {
       }),
     passTo: (box: string, order: object = {}, patientId = 'P') =>
       app.startCare(turnId, patientId, { visita: visitOf(patientId), box, ...order }),
+    clarify: (eventos: unknown, patientId = 'P') => app.clarify(turnId, patientId, { eventos }),
     undo: (eventId: string | null | undefined, motivo = 'persona_equivocada') =>
       app.annul(turnId, eventId ?? 'ninguno', { motivo }),
     leave: (tipo: 'alta' | 'hospitalizacion' = 'alta', order: object = {}, patientId = 'P') =>

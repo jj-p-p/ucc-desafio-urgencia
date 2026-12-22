@@ -23,7 +23,7 @@ import { originOf } from './origin.ts';
 import type { OrderResult } from './ports.ts';
 import { fieldsOf, invalid } from './requests.ts';
 import type { TurnSession } from './turn-session.ts';
-import type { TurnState } from './turn-state.ts';
+import { annulmentsIn, type TurnState } from './turn-state.ts';
 import { undoableEvents } from './undoable.ts';
 import { worseningsOf } from './worsening.ts';
 
@@ -130,7 +130,7 @@ function withdraw(
 /** Por triage vigente que reemplazó a otro: de qué categoría venía y cuándo se corrigió. */
 export function categoryCorrections({ orders, projection }: TurnState) {
   const found = new Map<string, NonNullable<QueueRow['triage_corregido']>>();
-  for (const { order, turnClock } of orders) {
+  for (const { order, turnClock } of annulmentsIn(orders)) {
     if (order.replacedBy === null) continue;
     const before = projection.events.find(({ id }) => id === order.eventId);
     if (before?.kind !== 'triage') continue;
@@ -147,7 +147,8 @@ function isStillUndone({ orders, receipts, projection }: TurnState, target: Clin
   const visit = engine.currentEpisode(projection, target.patientId);
   const counts = (id: string) =>
     !projection.rejections.has(id) || (visit !== null && isWorseningOf(projection, visit, id));
-  const annulledIn = orders.findLast(({ order }) => order.eventId === target.id)?.sequence ?? 0;
+  const annulment = annulmentsIn(orders).findLast(({ order }) => order.eventId === target.id);
+  const annulledIn = annulment?.sequence ?? 0;
   return !receipts.some(
     ({ sequence, event }) =>
       sequence > annulledIn &&

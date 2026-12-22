@@ -50,6 +50,7 @@ export interface Application {
   startCare(turnId: string, patientId: string, order: unknown): OrderResult;
   endCare(turnId: string, patientId: string, order: unknown): OrderResult;
   annul(turnId: string, eventId: string, order: unknown): OrderResult;
+  clarify(turnId: string, patientId: string, order: unknown): OrderResult;
   /** Guarda la solicitud y vuelve de inmediato; la ronda sigue en segundo plano. */
   requestBox(turnId: string, patientId: string): AssignmentView;
   confirmRelease(turnId: string, key: string): AssignmentView;
@@ -141,21 +142,30 @@ export interface ReceiptRecord {
 }
 
 /** Lo que una persona decidió y no es un hecho clínico. */
-export type Order = {
+export type Order = Annulment | Clarification;
+
+export interface Annulment {
   readonly type: 'annulment';
   readonly patientId: string;
   readonly eventId: string;
   /** Null si se corrigió: el evento correcto es `replacedBy`. */
   readonly reason: AnnulmentReason | null;
   readonly replacedBy: string | null;
-};
+}
 
-export interface OrderRecord {
+/** Alguien revisó un caso que el servicio no puede resolver solo. */
+export interface Clarification {
+  readonly type: 'clarification';
+  readonly patientId: string;
+  readonly eventIds: readonly string[];
+}
+
+export interface OrderRecord<T extends Order = Order> {
   /** Comparte la numeración de las recepciones: dice qué se supo antes. */
   readonly sequence: number;
   readonly receivedAt: Instant;
   readonly turnClock: Minute;
-  readonly order: Order;
+  readonly order: T;
 }
 
 export interface LogRecord {
