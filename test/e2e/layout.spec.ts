@@ -344,8 +344,27 @@ for (const { width, height } of [
       const parts = '.ended, .ended > *, .queue .row > *, .tile, .tile > *';
       expect(await spilled(page, parts), view).toEqual([]);
     }
+
+    // Extendido: vuelven los botones, hay boxes sin salidas y PAC-204 espera uno de ellos.
+    await turn.post('/extension', { fin: '2026-12-17T06:00' });
+    await expect(board.ended).toBeHidden();
+    expect(await spilled(page, '.queue .row > *, .tile, .tile > *'), 'extendido').toEqual([]);
   });
 }
+
+test('en un teléfono, la respuesta a una llegada cabe en el título de la lista', async ({
+  page,
+  board,
+  newTurn,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await board.open(await newTurn('11:05'), 'triage');
+  await page.getByRole('form', { name: 'Registrar llegada' }).getByRole('textbox').fill('PAC-901');
+  await page.getByRole('button', { name: 'Registrar llegada' }).click();
+  const header = page.locator('.panel > header', { hasText: 'PAC-901 llegó a las 11:05' });
+  await expect(header).toBeVisible();
+  expect(await spilled(page, '.panel > header, .panel > header > *')).toEqual([]);
+});
 
 /** Todo lo que puede alargar un texto a la vez: cifras de dos dígitos, avisos y pendientes. */
 async function longest(turn: Turn): Promise<void> {

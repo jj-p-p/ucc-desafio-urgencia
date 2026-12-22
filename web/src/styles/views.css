@@ -1125,11 +1125,14 @@ footer:has(.done) .when-idle {
     gap: var(--space-1);
   }
 
-  /* Dos líneas a lo más: el tiempo y las salidas que faltan comparten la segunda. */
-  .tile > .in > :is(.muted, .owed-exit) {
-    flex-basis: auto;
+  .tile > .in > .muted {
     font-size: var(--text-sm);
     line-height: 1.5rem;
+  }
+
+  /* Con alguien esperando ese box son tres líneas, y en 720 px de alto calzan justo. */
+  .tile .waits {
+    line-height: 1rem;
   }
 
   .tile .button {

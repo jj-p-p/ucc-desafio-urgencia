@@ -25,8 +25,7 @@ export const FACT = {
   alta: 'el alta',
   hospitalizacion: 'la hospitalización',
 };
-export const RC1 = (patient: string, hour: string) =>
-  `${patient} llegó a las ${hour}. Falta su triage.`;
+export const RC1 = (patient: string, hour: string) => `${patient} llegó a las ${hour}.`;
 export const RC2 = (patient: string, category: number, place: number | null) =>
   `${patient} quedó en C${category}${place === null ? '' : `, lugar ${place}`}.`;
 export const RC4 = (patient: string, type: 'alta' | 'hospitalizacion', hour: string) =>

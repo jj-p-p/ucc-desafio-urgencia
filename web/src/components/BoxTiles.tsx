@@ -47,11 +47,12 @@ function Tile({ view, lit }: { view: BoxView; lit: boolean }) {
       <>
         <PatientCode id={first.paciente_id} />
         <CategoryBadge category={first.categoria_triage} small />
-        <Minutes care={first} {...(before.length > 0 && { asked: false })} />
-        {before.length > 0 && (
+        {before.length > 0 ? (
           <Button kind="bare" className="owed-exit" onClick={() => go('boxes')}>
             {T.OWED(before.length)}
           </Button>
+        ) : (
+          <Minutes care={first} />
         )}
       </>
     );
