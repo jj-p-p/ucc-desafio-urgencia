@@ -94,6 +94,20 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 
 La cobertura indica qué no se probó, no que lo probado esté bien. Por eso la meta exigente es la de mutación.
 
+## Línea base
+
+Medida el 2026-12-22 en el commit `19e83d5`, etiqueta `linea-base`, antes de agregar las órdenes del tablero y la simulación. Equipo: Windows 11, Node 24.14.1, procesador i5-14600KF de 20 hilos.
+
+| Comprobación | Resultado |
+|---|---|
+| `pnpm check` | En verde: 1.270 pruebas, cobertura de líneas 94,99 % |
+| Interfaz comprimida | 83,31 kB de JavaScript |
+| `pnpm test:e2e` | 135 pasan, 3 omitidas |
+| `node test/acceptance/measure.ts` | `GET /tablero`: p50 0,5 ms, p95 0,8 ms, máximo 3,1 ms. Lote de 2.000 eventos: 1.813 ms. Con 100 turnos a 15 min por segundo y una pantalla en cada uno: p95 32,2 ms |
+| `pnpm test:mutation` | 96,49 %: 4.597 detectados y 330 por tiempo, 153 vivos y 26 sin cobertura. Dominio 99,26 %. Tardó 38 minutos |
+
+Los archivos que fijan los resultados oficiales no cambian desde esa etiqueta: `test/fixtures`, la jornada oficial en `test/domain` y `test/acceptance`, el cálculo de referencia y los criterios de aceptación.
+
 ## Verificación manual
 
 Lo que ninguna prueba automática cubre está en [verificacion-manual.md](verificacion-manual.md), con pasos y resultado esperado.
