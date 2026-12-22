@@ -99,11 +99,12 @@ describe('respuesta a un lote', () => {
 });
 
 describe('qué cambió desde la respuesta', () => {
-  const accepted = { aceptado: true, codigo_rechazo: null, motivo: null };
+  const accepted = { aceptado: true, codigo_rechazo: null, motivo: null, anulado: false };
   const rejected = {
     aceptado: false,
     codigo_rechazo: 'sin_llegada' as const,
     motivo: 'Falta la llegada.',
+    anulado: false,
   };
   const wasRejected = { resultado: 'rechazado', codigo_rechazo: 'sin_llegada' } as const;
   const repeatedRejection = { resultado: 'duplicado', codigo_rechazo: 'sin_llegada' } as const;

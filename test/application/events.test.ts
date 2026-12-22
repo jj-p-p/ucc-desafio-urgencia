@@ -231,6 +231,9 @@ describe('eventos atrasados', () => {
         eventos: ['L2', 'T2'],
         mensaje:
           'P volvió a llegar a las 10:00, pero figura en atención desde las 07:30. Falta el alta anterior.',
+        visita: 'L1:0',
+        hora_categoria: null,
+        origen: 'sistema',
       },
     ]);
     expect(alerts(unresolved, 'por_aclarar')).toMatchObject([{ nivel: 1, vigente: true }]);

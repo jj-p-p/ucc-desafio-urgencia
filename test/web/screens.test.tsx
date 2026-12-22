@@ -188,6 +188,9 @@ describe('tablero', () => {
           desde: now,
           eventos: ['EV-9004'],
           mensaje: 'Falta su llegada.',
+          visita: null,
+          hora_categoria: now,
+          origen: 'sistema',
         },
       ],
     });
@@ -204,7 +207,7 @@ describe('tablero', () => {
 
   test('la demostración muestra el estado del sistema de camas y la caída simulada', () => {
     const markup = render({
-      sistema_camas: { estado: 'caido', fallas_seguidas: 16, ultimo_exito_en: null },
+      sistema_camas: { ...board().sistema_camas, estado: 'caido', fallas_seguidas: 16 },
       simulador: { semilla: 4821, caido: true, escala_de_tiempo: 1 },
     });
     expect(text(markup)).toContain('Caído, 16 fallas seguidas');
@@ -240,6 +243,9 @@ describe('seguimiento', () => {
       desde: '2026-12-16T09:30',
       eventos: ['EV-9004'],
       mensaje: 'PAC-242 tiene triage C3 de las 09:30, pero no su llegada.',
+      visita: null,
+      hora_categoria: '2026-12-16T09:30',
+      origen: 'sistema' as const,
     };
     const content = text(html(<UnresolvedList rows={[row]} now={now} onOpen={nothing} />));
     expect(content).toContain('PAC-242 C3 desde 09:30');
@@ -252,6 +258,8 @@ describe('seguimiento', () => {
       paciente_id: `PAC-${index}`,
       hora_llegada: '2026-12-15T23:50',
       espera_min: 610,
+      visita: `EV-${index}:0`,
+      evento_anulable: null,
     }));
     const markup = html(<UntriagedList rows={rows} now={now} onOpen={nothing} />);
     expect(elements(markup, 'li')).toHaveLength(5);
@@ -378,6 +386,7 @@ describe('panel de una persona', () => {
       estado_nuevo: null,
       detalle: 'Triage C5.',
       corrige: null,
+      origen: 'sistema' as const,
     };
     const correction = {
       ...entry,
@@ -435,6 +444,9 @@ describe('panel de una persona', () => {
             desde: now,
             eventos: ['EV-1'],
             mensaje: 'Falta su llegada.',
+            visita: null,
+            hora_categoria: now,
+            origen: 'sistema',
           },
         ],
       }),

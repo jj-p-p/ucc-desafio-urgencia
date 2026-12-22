@@ -18,6 +18,12 @@ export type Instant = string;
 /** Categoría de triage: 1 es la más urgente. */
 export type CategoryNumber = 1 | 2 | 3 | 4 | 5;
 
+/**
+ * Quién informó un hecho: otro sistema o un archivo, una persona en el tablero, o la simulación.
+ * Se deduce del prefijo del `event_id`: `tablero-` y `SIM-` están reservados.
+ */
+export type Origin = 'sistema' | 'tablero' | 'simulacion';
+
 export const API_PREFIX = '/api';
 
 // ---------------------------------------------------------------- Eventos de entrada
@@ -66,6 +72,8 @@ export interface EventReceipt {
   reconsiderados: string[];
   /** Eventos antes aceptados que dejan de valer por este evento atrasado. */
   invalidados: string[];
+  /** Solo en la respuesta de un turno simulado: el evento se acepta igual, pero no es real. */
+  turno_simulado?: true;
 }
 
 /** Línea de un lote que no se pudo leer como evento. No entra al diario. */
@@ -87,6 +95,107 @@ export interface BatchReceipt {
   resultados: EventReceipt[];
   /** Null si se procesó todo. Si el turno llegó a su tope, desde qué línea no se guardó nada. */
   sin_procesar: { desde_linea: number; cantidad: number; mensaje: string } | null;
+  turno_simulado?: true;
+}
+
+// ---------------------------------------------------------------- Órdenes del tablero
+
+/**
+ * Una orden es algo que una persona dice en el tablero. El servicio pone el código del evento y la
+ * hora del turno; `hora` se indica solo si ya ocurrió, y nunca es posterior al reloj.
+ *
+ * `visita` es una marca opaca: se devuelve tal como vino en la fila. Si otra pantalla cambió algo
+ * de esa visita que la deja atrasada, la orden da 409 y no cambia nada.
+ */
+export interface ArrivalOrder {
+  hora?: LocalDateTime;
+}
+
+export interface TriageOrder {
+  visita: string;
+  categoria: CategoryNumber;
+  hora?: LocalDateTime;
+  /** `evento_anulable` del triage mal anotado. Conserva su hora: no se combina con `hora`. */
+  corrige?: string;
+  /** Empeoró mientras esperaba. No cambia su categoría ni su lugar: queda por aclarar. */
+  empeoro?: boolean;
+}
+
+export interface CareOrder {
+  visita: string;
+  box: string;
+  hora?: LocalDateTime;
+  /** `evento_anulable` del paso a un box equivocado. Conserva su hora. */
+  corrige?: string;
+}
+
+export type DischargeType = 'alta' | 'hospitalizacion';
+
+export interface DischargeOrder {
+  visita: string;
+  tipo: DischargeType;
+  hora?: LocalDateTime;
+}
+
+export type AnnulmentReason = 'persona_equivocada' | 'no_entro' | 'error_de_registro';
+
+export interface AnnulmentOrder {
+  motivo: AnnulmentReason;
+}
+
+/** `eventos` es la lista que muestra el aviso. Si cambió, la orden da 409. */
+export interface ClarificationOrder {
+  eventos: string[];
+}
+
+/** `fin` es el que muestra la pantalla: dos pantallas a la vez extienden una sola vez. */
+export interface ExtensionOrder {
+  fin: LocalDateTime;
+}
+
+/** `vez` es la que muestra la fila, 0 si no hay llamado. Si no es la vigente, no hace nada. */
+export interface CallOrder {
+  visita: string;
+  box: string;
+  vez: number;
+}
+
+export interface CallAnnulmentOrder {
+  visita: string;
+  vez: number;
+}
+
+/** Cómo quedó la persona. 201 si la orden cambió algo; 200 si ya estaba así. */
+export interface OrderResponse {
+  /** Null si no le queda ninguna visita, porque se anuló su llegada. */
+  episodio: EpisodeView | null;
+  /** Último paso que se puede anular, o null si no hay o lo informó otro sistema. */
+  evento_anulable: string | null;
+}
+
+/** Llamado vigente a un box. No mueve a nadie en la cola. */
+export interface CallView {
+  box: string;
+  vez: number;
+  /** Hora real: la pantalla pública lo deja de mostrar a los 5 minutos. */
+  llamado_en: Instant;
+  minutos: number;
+}
+
+export interface CallResponse {
+  llamado: CallView | null;
+}
+
+/** Lo único que ve la sala de espera: sin categoría, hora ni lugar en la cola. */
+export interface PublicCalls {
+  simulada?: true;
+  llamados: {
+    paciente_id: string;
+    /** Null si el nombre no es `BOX-` y un número. */
+    box: string | null;
+    /** Cambia cuando se repite el llamado. */
+    aviso: number;
+  }[];
 }
 
 // ---------------------------------------------------------------- Asignación de box
@@ -150,7 +259,17 @@ export interface QueueRow {
   objetivo_min: number;
   /** Minutos por sobre el objetivo; 0 si está dentro. */
   excedido_min: number;
+  /** También la `cerrada` porque su box se informó como liberado: para esa espera no hay otro. */
   asignacion: AssignmentView | null;
+  /** Marca opaca de la visita, para las órdenes. */
+  visita: string;
+  /** Su triage, si se registró en el tablero. Null si lo informó otro sistema. */
+  evento_anulable: string | null;
+  llamado: CallView | null;
+  /** La última corrección de su categoría, o null. */
+  triage_corregido: { categoria_anterior: CategoryNumber; hora: LocalDateTime } | null;
+  /** Se anuló su paso por ser la persona equivocada y falta saber quién entró a ese box. */
+  paso_por_registrar: { box: string; hora: LocalDateTime; evento: string } | null;
 }
 
 /** `GET /cola?corte=...`. Consultar la cola nunca emite alertas ni cambia el estado. */
@@ -164,15 +283,59 @@ export interface UntriagedRow {
   paciente_id: string;
   hora_llegada: LocalDateTime;
   espera_min: number;
+  visita: string;
+  /** Su llegada, si se registró en el tablero. */
+  evento_anulable: string | null;
+}
+
+/** Persona en atención. Primero quien más lleva. */
+export interface CareRow {
+  paciente_id: string;
+  visita: string;
+  /** Su paso a box, si se registró en el tablero. */
+  evento_anulable: string | null;
+  box: string;
+  categoria_triage: CategoryNumber;
+  desde: LocalDateTime;
+  minutos: number;
 }
 
 /**
- * Persona que puede estar esperando sin que la cola lo muestre bien, porque se rechazó una llegada
- * o un triage. Sale de la lista cuando llega el evento que falta o empieza la atención.
+ * Lo que figura en un box. No dice si está libre: el sistema de camas no lo informa. Los nombres se
+ * comparan sin distinguir mayúsculas.
+ */
+export interface BoxView {
+  box: string;
+  en_atencion: string[];
+  /** A quiénes se lo asignó el sistema de camas y todavía no pasan. */
+  asignado_a: string[];
+  /** Asignaciones de ese box que quedaron sin uso y falta revisar. */
+  sin_uso: { paciente_id: string; clave: string }[];
+  /** Se anuló el paso de esa persona por no ser ella, y falta registrar quién entró. */
+  paso_por_registrar: { paciente_id: string; hora: LocalDateTime; evento: string } | null;
+}
+
+/**
+ * Persona que puede estar esperando sin que la cola lo muestre bien, porque un evento suyo se
+ * rechazó o no se guardó. Sale de la lista cuando llega el evento que falta o empieza la atención.
+ * `codigo_repetido`, `salida_tras_anular` y `evento_no_registrado` también se cierran con una
+ * aclaración. Una fila por persona: la más urgente.
  */
 export interface UnresolvedRow {
   paciente_id: string;
-  causa: 'falta_llegada' | 'falta_cierre' | 'triage_mas_urgente' | 'fuera_de_ventana';
+  causa:
+    | 'falta_llegada'
+    | 'falta_cierre'
+    | 'triage_mas_urgente'
+    | 'fuera_de_ventana'
+    /** Una llegada y un triage rechazados: puede ser otra persona con el mismo código. */
+    | 'codigo_repetido'
+    /** Llegó, y su triage C1 o C2 no cuenta. */
+    | 'triage_sin_vigencia'
+    /** Se anuló su paso a box y después otro sistema informó su salida. */
+    | 'salida_tras_anular'
+    /** Un evento suyo no se guardó: su código ya era de otra persona o de otro hecho. */
+    | 'evento_no_registrado';
   /** La más urgente de los triages rechazados, o null si no hay. */
   categoria: CategoryNumber | null;
   /** Hora del primero de los eventos rechazados. */
@@ -180,6 +343,12 @@ export interface UnresolvedRow {
   eventos: string[];
   /** Qué pasó y qué evento falta, en una frase. */
   mensaje: string;
+  /** Su última visita, para registrar la salida que falta; null si no tiene ninguna. */
+  visita: string | null;
+  /** Hora del triage que da `categoria`, o null si no hay. */
+  hora_categoria: LocalDateTime | null;
+  /** Quién informó ese triage o, si no hay, el primero de los eventos. */
+  origen: Origin;
 }
 
 // ---------------------------------------------------------------- Alertas
@@ -231,7 +400,11 @@ export type LogType =
   | 'intento_de_asignacion'
   | 'reloj'
   | 'simulador'
-  | 'correccion';
+  | 'correccion'
+  /** Se anuló o se corrigió un paso registrado en el tablero. */
+  | 'anulacion'
+  | 'llamado'
+  | 'aclaracion';
 
 /** Registro de solo agregar. Una corrección es una entrada nueva que apunta a la anterior. */
 export interface LogEntryView {
@@ -249,12 +422,35 @@ export interface LogEntryView {
   detalle: string;
   /** Secuencia de la entrada que esta corrección deja sin efecto. */
   corrige: number | null;
+  /** Null si no viene de un evento ni de una orden. */
+  origen: Origin | null;
 }
 
 export interface LogResponse {
   entradas: LogEntryView[];
   /** Valor para `?desde=` de la página siguiente, o null si no hay más. */
   siguiente: number | null;
+}
+
+// ---------------------------------------------------------------- Relevo
+
+/** Lo que cambió entre dos horas del turno. `cola.antes + triages - pasos_a_box = cola.ahora`. */
+export interface HandoverResponse {
+  desde: LocalDateTime;
+  hora: LocalDateTime;
+  cola: { antes: number; ahora: number };
+  excedidos: { antes: number; ahora: number };
+  llegadas: number;
+  triages: number;
+  pasos_a_box: number;
+  salidas: number;
+  /** Sin contar las correcciones. */
+  anulaciones: number;
+  llegadas_anuladas: { paciente_id: string; hora: LocalDateTime }[];
+  /** De categoría. */
+  correcciones: { total: number; bajaron: number };
+  /** `hasta` es null si sigue sin responder. */
+  camas_sin_respuesta: { desde: LocalDateTime; hasta: LocalDateTime | null }[];
 }
 
 // ---------------------------------------------------------------- Paciente
@@ -274,6 +470,7 @@ export interface EpisodeView {
   hora_atencion: LocalDateTime | null;
   box: string | null;
   hora_cierre: LocalDateTime | null;
+  visita: string;
 }
 
 export interface PatientResponse {
@@ -281,6 +478,7 @@ export interface PatientResponse {
   episodios: EpisodeView[];
   asignaciones: AssignmentView[];
   historial: LogEntryView[];
+  evento_anulable: string | null;
 }
 
 // ---------------------------------------------------------------- Turno y reloj
@@ -294,13 +492,23 @@ export interface ClockView {
   estado: 'en_pausa' | 'en_marcha';
   velocidad: ClockSpeed;
   /**
-   * El reloj va de `inicio` a `fin`, 24 horas después. Se aceptan eventos desde 24 horas antes de
-   * `inicio`, para incluir a quienes ya estaban esperando.
+   * El reloj va de `inicio` a `fin`: 24 horas, más 12 por cada extensión. El turno terminó cuando
+   * `hora` es igual a `fin`. Se aceptan eventos desde 24 horas antes de `inicio`, para incluir a
+   * quienes ya estaban esperando.
    */
   inicio: LocalDateTime;
   fin: LocalDateTime;
   /** Eventos de la jornada cargada que aún no llegan. */
   eventos_por_reproducir: number;
+  /** Hora del último evento de la jornada cargada, o null si no hay jornada. */
+  ultimo_evento_guion: LocalDateTime | null;
+  /**
+   * Por qué se detuvo solo: terminó la jornada; en un turno simulado nadie ha movido a nadie hace
+   * una hora; o ya no cabe ni un paso ni una salida simulados.
+   */
+  aviso: 'fin_de_jornada' | 'sin_pasos' | 'tope_de_eventos' | null;
+  /** Turno `en_vivo` que estuvo 5 minutos o más sin avanzar y volvió a la hora real. */
+  salto: { desde: LocalDateTime; hasta: LocalDateTime } | null;
 }
 
 export type ClockCommand =
@@ -312,13 +520,18 @@ export type ClockCommand =
 /** `POST /api/turnos`. */
 export interface CreateTurnRequest {
   /**
-   * `oficial` carga la jornada de ejemplo y parte en pausa. `vacio` espera eventos externos y
-   * parte en marcha a ritmo `real`.
+   * - `oficial` carga la jornada de ejemplo y parte en pausa.
+   * - `vacio` espera eventos externos y parte en marcha a ritmo `real`. Sirve para cargar datos.
+   * - `en_vivo` sigue la hora real: no se pausa ni se adelanta, se extiende solo y rechaza, sin
+   *   guardarlo, un evento más de 5 minutos adelantado.
+   * - `simulada` genera personas y, según `decide`, también a quién pasar.
    */
-  datos: 'oficial' | 'vacio';
+  datos: 'oficial' | 'vacio' | 'en_vivo' | 'simulada';
+  /** Quién pasa a las personas a un box. Obligatorio con `simulada`, y solo ahí. */
+  decide?: 'persona' | 'simulacion';
   /**
-   * Inicio del turno. Obligatorio con `vacio`. No se admite con `oficial`, que empieza a la hora
-   * del primer evento de la jornada: `2026-12-16T06:00`.
+   * Inicio del turno. Obligatorio con `vacio` y `en_vivo`. No se admite con `oficial`, que empieza
+   * a la hora del primer evento de la jornada: `2026-12-16T06:00`.
    */
   inicio?: LocalDateTime;
   /** Semilla del simulador de camas. Si falta, la elige el servidor y queda visible. */
@@ -332,6 +545,22 @@ export interface TurnView {
   creado_en: Instant;
   /** Cuándo se elimina si nadie lo usa. Null mientras haya una pantalla conectada. */
   expira_en: Instant | null;
+  /** Null si el turno no es simulado. */
+  decide: 'persona' | 'simulacion' | null;
+  /** Abre la pantalla de la sala de espera, y nada más. No permite llegar al turno. */
+  codigo_llamados: string;
+  registros: RecordsView;
+}
+
+/**
+ * Lugar que queda para registrar. Siempre se guarda el necesario para el triage, el paso y la salida
+ * de quienes ya están.
+ */
+export interface RecordsView {
+  /** `sin_llegadas`: no entra nadie nuevo, pero quienes ya están siguen. `lleno`: no cabe nada. */
+  estado: 'con_lugar' | 'por_llenarse' | 'sin_llegadas' | 'lleno';
+  /** Personas nuevas que caben, no registros. */
+  quedan: number;
 }
 
 // ---------------------------------------------------------------- Sistema de camas y simulador
@@ -341,7 +570,12 @@ export interface BedSystemView {
   /** `caido` desde 15 fallas seguidas; `con_fallas` desde la primera. Vuelve con un éxito. */
   estado: 'disponible' | 'con_fallas' | 'caido';
   fallas_seguidas: number;
+  /** Hora real, y se renueva aunque no haya box: para mostrar, `ultimo_box_a_las`. */
   ultimo_exito_en: Instant | null;
+  /** Hora del turno en que confirmó el último box, o null si aún no confirma ninguno. */
+  ultimo_box_a_las: LocalDateTime | null;
+  /** Hora del turno en que dejó de responder o volvió a hacerlo, o null si nunca cayó. */
+  desde: LocalDateTime | null;
 }
 
 /** Control de la demostración; no es parte del contrato del sistema de camas. */
@@ -364,6 +598,18 @@ export interface CategorySummary {
   excedidos: number;
 }
 
+/** Por categoría de triage, la que fija el objetivo. */
+export interface TriageSummary {
+  categoria: CategoryNumber;
+  objetivo_min: number;
+  esperando: number;
+  excedidos: number;
+  /** Quien más minutos lleva por sobre su objetivo, o null si nadie lo excede. */
+  mas_excedida: string | null;
+  /** Quien excederá antes su objetivo entre quienes aún no lo exceden, o null. */
+  proxima_a_exceder: string | null;
+}
+
 export interface BoardSummary {
   esperando: number;
   sin_triage: number;
@@ -373,6 +619,8 @@ export interface BoardSummary {
   pendientes_de_box: number;
   /** Por categoría efectiva, siempre de C1 a C5. */
   por_categoria: CategorySummary[];
+  /** Siempre de C1 a C5. */
+  por_triage: TriageSummary[];
   /** Situación actual. Que sea verdadera no emite una alerta: eso ocurre al procesar eventos. */
   saturacion: { esperando_c3: number; umbral: number; sobre_umbral: boolean };
 }
@@ -381,7 +629,13 @@ export interface BoardSummary {
 export interface RecentEvent extends EventReceipt {
   evento: IncomingEvent;
   /** Situación actual: un evento atrasado puede haberla cambiado. */
-  vigente: { aceptado: boolean; codigo_rechazo: RejectionCode | null; motivo: string | null };
+  vigente: {
+    aceptado: boolean;
+    codigo_rechazo: RejectionCode | null;
+    motivo: string | null;
+    anulado: boolean;
+  };
+  origen: Origin;
 }
 
 /** `GET /tablero` y evento `tablero` de `GET /stream`: todo lo que la pantalla necesita. */
@@ -401,6 +655,9 @@ export interface Board {
   cola: QueueRow[];
   esperando_triage: UntriagedRow[];
   por_aclarar: UnresolvedRow[];
+  en_atencion: CareRow[];
+  /** BOX-1 a BOX-8 y cualquier otro donde figure alguien. Son nombres, no cupos. */
+  boxes: BoxView[];
   /**
    * Vigentes y las 50 más recientes sin vigencia, de más a menos urgente. Dentro de cada nivel, las
    * vigentes van en el orden de la cola: la banda nombra solo a las primeras.
@@ -435,6 +692,8 @@ export interface MetricsResponse {
     rechazados: number;
     atrasados: number;
     en_conflicto: number;
+    /** Registrados en el tablero y dejados sin efecto. No cuentan como aceptados ni rechazados. */
+    anulados: number;
   };
   esperas: CategoryMetrics[];
   escalamientos: number;
@@ -520,10 +779,21 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
  * | GET /api/turnos/:t/pacientes/:p        |                    | 200 PatientResponse       |
  * | POST /api/turnos/:t/pacientes/:p/asignacion |               | 202 AssignmentView        |
  * | POST /api/turnos/:t/asignaciones/:clave/cierre |            | 200 AssignmentView        |
- * | GET /api/turnos/:t/bitacora?desde=&limite= |                | 200 LogResponse           |
+ * | POST /api/turnos/:t/pacientes/:p/llegada | ArrivalOrder     | 201 o 200 OrderResponse   |
+ * | POST /api/turnos/:t/pacientes/:p/triage | TriageOrder       | 201 o 200 OrderResponse   |
+ * | POST /api/turnos/:t/pacientes/:p/atencion | CareOrder       | 201 o 200 OrderResponse   |
+ * | POST /api/turnos/:t/pacientes/:p/salida | DischargeOrder    | 201 o 200 OrderResponse   |
+ * | POST /api/turnos/:t/eventos/:e/anulacion | AnnulmentOrder   | 201 o 200 OrderResponse   |
+ * | POST /api/turnos/:t/pacientes/:p/aclaracion | ClarificationOrder | 201 o 200 OrderResponse |
+ * | POST /api/turnos/:t/pacientes/:p/llamado | CallOrder        | 201 o 200 CallResponse    |
+ * | POST /api/turnos/:t/pacientes/:p/llamado/anulacion | CallAnnulmentOrder | 200 CallResponse |
+ * | POST /api/turnos/:t/extension          | ExtensionOrder     | 201 o 200 Board           |
+ * | GET /api/turnos/:t/relevo?desde=       |                    | 200 HandoverResponse      |
+ * | GET /api/turnos/:t/bitacora?orden=&desde=&limite= |         | 200 LogResponse           |
  * | GET /api/turnos/:t/metricas            |                    | 200 MetricsResponse       |
  * | PUT /api/turnos/:t/reloj               | ClockCommand       | 200 Board                 |
  * | PUT /api/turnos/:t/simulador           | SimulatorCommand   | 200 SimulatorView         |
+ * | GET /api/llamados/:codigo              |                    | 200 PublicCalls           |
  *
  * `POST /eventos` devuelve siempre un EventReceipt: 201 si se aceptó, 200 si es un duplicado y
  * 409 si se rechazó, también por estar fuera de la ventana. Un duplicado de un evento rechazado da
@@ -533,7 +803,13 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
  * `POST /eventos/lote` recibe `application/x-ndjson`; los demás cuerpos son `application/json`.
  *
  * `GET /cola` sin `corte` usa la hora del turno. `GET /bitacora` entrega desde la secuencia siguiente
- * a `desde`, 0 si falta, y hasta `limite` entradas: de 1 a 200, y 200 si falta.
+ * a `desde`, 0 si falta, y hasta `limite` entradas: de 1 a 200, y 200 si falta. Con `orden=desc`
+ * entrega las anteriores a `desde`, y sin él, las más nuevas. `GET /relevo` sin `desde` mira las
+ * últimas tres horas.
+ *
+ * Las órdenes responden 201 si cambiaron algo y 200 si ya estaba así. Con 409 no cambió nada, y el
+ * mensaje dice dónde está la persona. Con el turno terminado solo se registra lo que ocurrió antes
+ * del fin y se corrige lo ya escrito; para lo demás hay que extenderlo.
  *
  * `POST .../asignacion` pide box para alguien que está en la cola; si no lo está, da 409. Responde
  * antes de saber el resultado, que llega en el tablero. Es idempotente: si la solicitud está en curso

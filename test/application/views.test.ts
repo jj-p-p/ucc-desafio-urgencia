@@ -31,8 +31,20 @@ describe('tablero', () => {
     );
     const board = advanceTo('07:20');
     expect(board.esperando_triage).toEqual([
-      { paciente_id: 'SIN-TRIAGE-1', hora_llegada: time('07:00'), espera_min: 20 },
-      { paciente_id: 'SIN-TRIAGE-2', hora_llegada: time('07:10'), espera_min: 10 },
+      {
+        paciente_id: 'SIN-TRIAGE-1',
+        hora_llegada: time('07:00'),
+        espera_min: 20,
+        visita: 'B:0',
+        evento_anulable: null,
+      },
+      {
+        paciente_id: 'SIN-TRIAGE-2',
+        hora_llegada: time('07:10'),
+        espera_min: 10,
+        visita: 'A:0',
+        evento_anulable: null,
+      },
     ]);
     expect(board.cola[0]).toEqual({
       paciente_id: 'C1',
@@ -46,6 +58,11 @@ describe('tablero', () => {
       objetivo_min: 0,
       excedido_min: 20,
       asignacion: null,
+      visita: 'C1-llegada:0',
+      evento_anulable: null,
+      llamado: null,
+      triage_corregido: null,
+      paso_por_registrar: null,
     });
     expect(board.resumen).toEqual({
       esperando: 2,
@@ -59,6 +76,7 @@ describe('tablero', () => {
         esperando: Number(categoria === 1 || categoria === 4),
         excedidos: Number(categoria === 1),
       })),
+      por_triage: [],
       saturacion: { esperando_c3: 0, umbral: 5, sobre_umbral: false },
     });
   });
@@ -310,6 +328,7 @@ describe('persona', () => {
         hora_atencion: time('09:30'),
         box: 'BOX-2',
         hora_cierre: time('10:00'),
+        visita: 'P-llegada:0',
       },
       {
         episodio: 2,
@@ -322,6 +341,7 @@ describe('persona', () => {
         hora_atencion: null,
         box: null,
         hora_cierre: null,
+        visita: 'L2:0',
       },
     ]);
     expect(patient.historial.map(({ tipo, estado_nuevo }) => [tipo, estado_nuevo])).toEqual([
@@ -459,6 +479,7 @@ describe('métricas', () => {
       rechazados: 1,
       atrasados: 2,
       en_conflicto: 1,
+      anulados: 0,
     });
   });
 

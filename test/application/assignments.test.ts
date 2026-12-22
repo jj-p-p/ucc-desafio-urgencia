@@ -366,6 +366,8 @@ describe('sistema de camas con fallas', () => {
       estado: 'con_fallas',
       fallas_seguidas: 12,
       ultimo_exito_en: null,
+      ultimo_box_a_las: null,
+      desde: null,
     });
     expect(alerts(board(), 'sistema_camas_caido')).toEqual([]);
     await timers.advance(PROBE_PAUSE + FAILED_ROUND);
@@ -1033,13 +1035,19 @@ describe('reinicio', () => {
     before.beds.reply = () => 409;
     before.request('Q');
     await before.timers.advance(1_000);
-    const { ultimo_exito_en } = before.board().sistema_camas;
+    const { ultimo_exito_en, ultimo_box_a_las, desde } = before.board().sistema_camas;
     const replies = ['lost', { body: null }, 503] as const;
     const { length: start } = before.beds.calls;
     before.beds.reply = () => replies[before.beds.calls.length - start - 1] ?? 503;
     before.request('P');
     await before.timers.advance(3_000 + FAILED_ROUND);
-    const expected = { estado: 'con_fallas', fallas_seguidas: 3, ultimo_exito_en };
+    const expected = {
+      estado: 'con_fallas',
+      fallas_seguidas: 3,
+      ultimo_exito_en,
+      ultimo_box_a_las,
+      desde,
+    };
     expect(before.board().sistema_camas).toEqual(expected);
     expect(before.restart().app.board(before.turnId).sistema_camas).toEqual(expected);
   });

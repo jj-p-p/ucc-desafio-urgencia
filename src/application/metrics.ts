@@ -23,6 +23,7 @@ export function metricsOf(state: TurnState): MetricsResponse {
       rechazados: projection.rejections.size,
       atrasados: uniqueReceipts.filter(({ receipt }) => receipt.atrasado).length,
       en_conflicto: receipts.filter(({ receipt }) => receipt.conflicto).length,
+      anulados: 0,
     },
     esperas: ([1, 2, 3, 4, 5] as const).map((category) => waitMetrics(state, category)),
     escalamientos: episodes.filter(

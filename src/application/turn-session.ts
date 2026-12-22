@@ -11,6 +11,8 @@ import type { ApplicationDependencies, BoardListener } from './ports.ts';
 import type { TurnState } from './turn-state.ts';
 
 const MS_PER_MINUTE = 60_000;
+/** Personas que caben en un turno recién abierto. */
+const ROOM_WHEN_EMPTY = 237;
 
 /** Turno abierto: su estado, quién lo mira y lo que ocurre sin que nadie lo pida. */
 export interface TurnSession {
@@ -95,7 +97,15 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
       return {
         arranque: bootId,
         version,
-        turno: { turno_id: id, datos: source, creado_en: createdAt, expira_en: expiresAt() },
+        turno: {
+          turno_id: id,
+          datos: source,
+          creado_en: createdAt,
+          expira_en: expiresAt(),
+          decide: null,
+          codigo_llamados: '',
+          registros: { estado: 'con_lugar', quedan: ROOM_WHEN_EMPTY },
+        },
         ...content,
       };
     },

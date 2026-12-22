@@ -205,6 +205,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
             .filter((record) => record.patientId === patientId)
             .map((record) => assignmentView(state, record)),
           historial: history.map(logEntryView),
+          evento_anulable: null,
         };
       }),
 

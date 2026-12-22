@@ -19,9 +19,11 @@ import type {
 } from '../domain/types.ts';
 import { pendingSince, STATUS_NAME } from './assignments.ts';
 import { STAGE_NAME } from './journal.ts';
+import { originOf } from './origin.ts';
 import type { AssignmentRecord, LogRecord, ReceiptRecord } from './ports.ts';
 import { rejectionText } from './texts.ts';
 import type { TurnState } from './turn-state.ts';
+import { visitToken } from './visits.ts';
 
 /** Traducción de los registros internos a los tipos del contrato. */
 
@@ -72,7 +74,12 @@ export function recentEventView({ projection }: TurnState, record: ReceiptRecord
   return {
     ...receipt,
     evento: incomingEventOf(event),
-    vigente: { aceptado: reason === null, ...rejectionView(reason, event.patientId) },
+    vigente: {
+      aceptado: reason === null,
+      ...rejectionView(reason, event.patientId),
+      anulado: false,
+    },
+    origen: originOf(event.id),
   };
 }
 
@@ -127,6 +134,7 @@ export function logEntryView(entry: LogRecord): LogEntryView {
     estado_nuevo: entry.to,
     detalle: entry.detail,
     corrige: entry.corrects,
+    origen: null,
   };
 }
 
@@ -144,5 +152,6 @@ export function episodeView(episode: Episode, clock: Minute): EpisodeView {
     hora_atencion: formatOptional(careStart?.at),
     box: careStart?.box ?? null,
     hora_cierre: formatOptional(episode.closedAt),
+    visita: visitToken(episode),
   };
 }

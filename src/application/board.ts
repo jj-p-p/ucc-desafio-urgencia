@@ -21,6 +21,7 @@ import type { AssignmentRecord } from './ports.ts';
 import { unresolvedText } from './texts.ts';
 import { endOf, isRunning, type TurnState } from './turn-state.ts';
 import { assignmentView, recentEventView } from './views.ts';
+import { visitToken } from './visits.ts';
 
 const RECENT_EVENTS = 50;
 
@@ -49,6 +50,8 @@ export function boardOf(
     cola,
     esperando_triage,
     por_aclarar,
+    en_atencion: [],
+    boxes: [],
     alertas: alertsOf(state, cola, por_aclarar, resumen.saturacion.esperando_c3),
     sistema_camas: bedSystemView(state),
     simulador: simulatorView(state, timeScale),
@@ -62,9 +65,10 @@ export function boardOf(
 export function queueRows(state: TurnState, at: Minute): QueueRow[] {
   const assignments = assignmentsInQueue(state);
   return engine.queueAt(state.projection, at).map((entry) => {
-    const triage = engine.currentEpisode(state.projection, entry.patientId)?.triage;
     // Al consultar una hora pasada, la fila puede ser de una visita anterior.
-    const isCurrentVisit = triage?.at === entry.triagedAt;
+    const visits = state.projection.episodes.get(entry.patientId) ?? [];
+    const visit = visits.findLast(({ triage }) => triage?.at === entry.triagedAt);
+    const isCurrentVisit = visit !== undefined && visit === visits.at(-1);
     return {
       paciente_id: entry.patientId,
       categoria_efectiva: entry.effectiveCategory,
@@ -77,6 +81,11 @@ export function queueRows(state: TurnState, at: Minute): QueueRow[] {
       objetivo_min: entry.target,
       excedido_min: entry.overdue,
       asignacion: (isCurrentVisit && assignments.get(entry.patientId)) || null,
+      visita: visit ? visitToken(visit) : '',
+      evento_anulable: null,
+      llamado: null,
+      triage_corregido: null,
+      paso_por_registrar: null,
     };
   });
 }
@@ -108,10 +117,12 @@ function currentlyIn({ projection }: TurnState, stage: 'arrived' | 'in_care') {
 function untriagedRows(state: TurnState): UntriagedRow[] {
   return currentlyIn(state, 'arrived')
     .sort((a, b) => a.arrivedAt - b.arrivedAt || (a.patientId < b.patientId ? -1 : 1))
-    .map(({ patientId, arrivedAt }) => ({
-      paciente_id: patientId,
-      hora_llegada: parser.formatTime(arrivedAt),
-      espera_min: state.turn.clock - arrivedAt,
+    .map((visit) => ({
+      paciente_id: visit.patientId,
+      hora_llegada: parser.formatTime(visit.arrivedAt),
+      espera_min: state.turn.clock - visit.arrivedAt,
+      visita: visitToken(visit),
+      evento_anulable: null,
     }));
 }
 
@@ -131,6 +142,9 @@ function unresolvedRows({ projection, turn }: TurnState): UnresolvedRow[] {
       desde: parser.formatTime(person.since),
       eventos: [...person.eventIds],
       mensaje: unresolvedText(person, events, current, turn.clock),
+      visita: episode ? visitToken(episode) : null,
+      hora_categoria: null,
+      origen: 'sistema' as const,
     };
   });
 }
@@ -160,6 +174,7 @@ function summaryOf(
       esperando: inCategory(categoria).length,
       excedidos: inCategory(categoria).filter(isOverdue).length,
     })),
+    por_triage: [],
     saturacion: {
       esperando_c3: waiting,
       umbral: threshold,
@@ -177,6 +192,9 @@ function clockView(state: TurnState, scriptLength: number): ClockView {
     inicio: parser.formatTime(turn.startsAt),
     fin: parser.formatTime(endOf(turn)),
     eventos_por_reproducir: scriptLength - turn.scriptPosition,
+    ultimo_evento_guion: null,
+    aviso: null,
+    salto: null,
   };
 }
 
@@ -187,6 +205,8 @@ function bedSystemView({ bedSystem }: TurnState): BedSystemView {
     estado: isDown ? 'caido' : failures > 0 ? 'con_fallas' : 'disponible',
     fallas_seguidas: failures,
     ultimo_exito_en: lastSuccessAt,
+    ultimo_box_a_las: null,
+    desde: null,
   };
 }
 

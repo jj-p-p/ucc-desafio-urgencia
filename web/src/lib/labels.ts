@@ -57,6 +57,9 @@ export const LOG_LABEL: Readonly<Record<LogType, string>> = {
   reloj: 'Reloj',
   simulador: 'Simulador',
   correccion: 'Corrección',
+  anulacion: 'Anulación',
+  llamado: 'Llamado',
+  aclaracion: 'Aclaración',
 };
 
 export const ATTEMPT_LABEL: Readonly<Record<AttemptResult, string>> = {
