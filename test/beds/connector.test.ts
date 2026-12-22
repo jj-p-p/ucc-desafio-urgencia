@@ -130,6 +130,11 @@ describe('qué significa cada respuesta', () => {
     expect(await firstOutcome({ status, body })).toEqual({ kind: 'assigned', box: 'BOX-3' });
   });
 
+  test.each(['3', '-3', 'B'.repeat(64)])('acepta el box «%s»', async (box) => {
+    const { body } = assigned(box) as { body: unknown };
+    expect(await firstOutcome({ status: 200, body })).toEqual({ kind: 'assigned', box });
+  });
+
   const patient = REQUEST.patientId;
   test.each([
     ['sin JSON', null],
