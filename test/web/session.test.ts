@@ -377,6 +377,19 @@ test('avisa a la pantalla y le deja el anuncio de lo nuevo', async () => {
   expect(seen).toHaveLength(count);
 });
 
+test('el mismo tablero repetido para mantener la conexión no vuelve a dibujar la pantalla', async () => {
+  const { session, stream, wait } = setup();
+  session.start();
+  await wait(0);
+  const seen = vi.fn();
+  session.subscribe(seen);
+  for (let beat = 0; beat < 3; beat += 1) {
+    await wait(15_000);
+    stream().onBoard(board());
+  }
+  expect(seen).not.toHaveBeenCalled();
+});
+
 test('al vencer con el puntero sobre la cola, no reaparece el tablero retenido', async () => {
   const { session, stream, wait } = setup();
   session.start();

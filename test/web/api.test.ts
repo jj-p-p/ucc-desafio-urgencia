@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { Board } from '../../src/contract.ts';
 import { ApiError, createApi, errorText, openStream } from '../../web/src/lib/api.ts';
 import { board, receipt } from './sample.ts';
@@ -50,6 +50,17 @@ describe('solicitudes', () => {
       ['PUT', '/api/turnos/t/reloj', '{"accion":"pausar"}', type],
       ['PUT', '/api/turnos/t/simulador', '{"caido":true}', type],
     ]);
+  });
+
+  test('en el navegador usa su propio fetch, con el objeto global que este exige', async () => {
+    const native = vi.fn(async function (this: unknown, _input: unknown, _init?: RequestInit) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+      return json(200, board());
+    });
+    vi.stubGlobal('fetch', native);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    expect(await createApi().board('t')).toEqual(board());
+    expect(native.mock.calls[0]).toMatchObject(['/api/turnos/t/tablero', { method: 'GET' }]);
   });
 
   test('un identificador raro no puede salirse de su lugar en la ruta', async () => {
