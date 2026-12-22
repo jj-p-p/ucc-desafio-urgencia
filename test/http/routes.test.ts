@@ -21,6 +21,7 @@ test.each([
     ['queue', TURN, '2026-12-16T11:05'],
   ],
   ['GET', `${base}/cola?corte=`, undefined, 200, ['queue', TURN, '']],
+  ['GET', `${base}/cola?corte=a?b`, undefined, 200, ['queue', TURN, 'a?b']],
   ['POST', `${base}/eventos`, event, 201, ['receive', TURN, event]],
   ['POST', `${base}/eventos/lote`, lines, 200, ['receiveBatch', TURN, lines]],
   ['GET', `${base}/pacientes/PAC-204`, undefined, 200, ['patient', TURN, 'PAC-204']],
@@ -135,6 +136,22 @@ test('una falla interna en una ruta sin turno conserva su texto en el registro',
     throw new Error('disco lleno');
   });
   expect((await get(url, '/api/salud')).status).toBe(500);
+  expect(JSON.stringify(logged)).toContain('disco lleno');
+});
+
+test('una falla al entregar la web también se responde y se registra', async () => {
+  const broken = {
+    contentType: 'text/html',
+    cacheControl: 'no-cache',
+    compressed: Buffer.from(''),
+    get content(): Buffer {
+      throw new Error('disco lleno');
+    },
+  };
+  const { url, logged } = await runHttp({ files: new Map([['/', broken]]) });
+  const reply = await get(url, '/');
+  expect(reply.status).toBe(500);
+  expect(reply.json).toEqual(errorOf('error_interno'));
   expect(JSON.stringify(logged)).toContain('disco lleno');
 });
 

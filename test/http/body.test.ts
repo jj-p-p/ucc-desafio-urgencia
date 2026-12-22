@@ -30,9 +30,9 @@ test('sin tipo de contenido responde 415', async () => {
   expect((await finish(open(url, 'POST', events), '{}')).status).toBe(415);
 });
 
-test('acepta el tipo con parámetros y en mayúsculas', async () => {
+test('acepta el tipo con parámetros, espacios y en mayúsculas', async () => {
   const { url } = await runHttp();
-  const reply = await post(url, events, 'Application/JSON; charset=utf-8', '{}');
+  const reply = await post(url, events, 'Application/JSON ; charset=utf-8', '{}');
   expect(reply.status).toBe(201);
 });
 

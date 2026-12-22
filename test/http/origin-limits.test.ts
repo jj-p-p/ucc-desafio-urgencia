@@ -1,5 +1,7 @@
+import type { IncomingMessage } from 'node:http';
 import { expect, test } from 'vitest';
 import { ApplicationError } from '../../src/application/errors.ts';
+import { originOf } from '../../src/http/request.ts';
 import { errorOf, get, runHttp, sendJson } from './support.ts';
 
 const from = (address: string) => ({ 'x-forwarded-for': address });
@@ -68,6 +70,12 @@ test('admite 20 turnos nuevos por hora de un origen, sin contar los que fallan',
   expect((await create()).status).toBe(429);
   await timers.advance(1);
   expect((await create()).status).toBe(201);
+});
+
+test('sin intermediario, cada dirección de red tiene su propio cupo', () => {
+  const from = (remoteAddress: string) =>
+    originOf({ headers: {}, socket: { remoteAddress } } as IncomingMessage, false);
+  expect([from('10.0.0.1'), from('10.0.0.2')]).toEqual(['10.0.0.1', '10.0.0.2']);
 });
 
 test('sin intermediario de confianza, X-Forwarded-For no cambia el origen', async () => {

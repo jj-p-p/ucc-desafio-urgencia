@@ -47,6 +47,7 @@ test.each([
   ['gzip, deflate, br', true],
   ['br;q=1.0, GZIP;q=0.5', true],
   ['gzip;q=1', true],
+  ['gzip; q=0.5', true],
   ['gzip;q=0', false],
   ['gzip; q=0.000, br', false],
   ['br', false],

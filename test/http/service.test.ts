@@ -3,11 +3,13 @@ import { once } from 'node:events';
 import { existsSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { readConfig } from '../../src/config.ts';
+import type { Board } from '../../src/contract.ts';
 import { startService } from '../../src/service.ts';
-import { get, temporaryDirectory } from './support.ts';
+import { get, sendJson, temporaryDirectory } from './support.ts';
 
 const main = fileURLToPath(new URL('../../src/main.ts', import.meta.url));
 
@@ -63,6 +65,42 @@ test('si el puerto está ocupado, lanza y cierra lo que alcanzó a abrir', async
   await expect(startService(config)).rejects.toMatchObject({ code: 'EADDRINUSE' });
   expect(existsSync(join(directory, 'diario', 'urgencia.sqlite-wal'))).toBe(false);
   expect(existsSync(join(directory, 'camas.sqlite-wal'))).toBe(false);
+});
+
+test('una falla interna deja una línea JSON en la salida de errores, sin el acceso al turno', async () => {
+  const directory = temporaryDirectory();
+  const config = readConfig(onDisk(directory));
+  const service = await startService(config);
+  onTestFinished(() => service.close());
+  const created = await sendJson(service.url, 'POST', '/api/turnos', {
+    datos: 'vacio',
+    inicio: '2026-12-16T06:00',
+  });
+  const { turno_id } = (created.json as Board).turno;
+  const direct = new DatabaseSync(config.database);
+  direct.exec(`CREATE TRIGGER broken BEFORE INSERT ON receipts
+    BEGIN SELECT RAISE(ABORT, 'falla a propósito'); END`);
+  direct.close();
+
+  const errors = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  const event = {
+    event_id: 'EV-1',
+    paciente_id: 'P-1',
+    tipo: 'llegada',
+    fecha_hora: '2026-12-16T06:00',
+  };
+  const reply = await sendJson(service.url, 'POST', `/api/turnos/${turno_id}/eventos`, event);
+  expect(reply.status).toBe(500);
+  const lines = errors.mock.calls.map(([line]) => String(line));
+  expect(lines).toEqual([expect.stringMatching(/^\{.+\}\n$/)]);
+  const entry = JSON.parse(lines[0] ?? '');
+  expect(entry).toMatchObject({
+    mensaje: expect.any(String),
+    ruta: '/api/turnos/:turno/eventos',
+    error: expect.stringContaining('falla a propósito'),
+  });
+  expect(Date.parse(entry.hora)).not.toBeNaN();
+  expect(lines[0]).not.toContain(turno_id);
 });
 
 test.each([
