@@ -4,7 +4,7 @@ Para un tablero que se mira muchas veces y pocos segundos cada vez. Los valores 
 
 ## Principios
 
-1. La primera línea responde quién sigue.
+1. Lo primero que se ve responde las dos preguntas, sin desplazar ni hacer clic: quién sigue y a quién se le pasó el tiempo.
 2. El servidor decide el orden. La interfaz no ordena ni recalcula reglas.
 3. El color es escaso y nunca va solo: siempre hay texto, número o icono.
 4. Todo escalamiento o alerta muestra su motivo.
@@ -76,7 +76,8 @@ El nivel lo decide el servidor (`AlertView.nivel`); la interfaz solo lo muestra.
 | `AppHeader` | Título, hora del turno, conexión, tema y vista de sala |
 | `AlertBand` | Avisos de nivel 1 vigentes |
 | `NextPatientCard` | Siempre la primera persona de la cola, con el estado de su box. Si ya tiene box pedido, una segunda línea nombra a la primera a la que falta pedirlo |
-| `SummaryStrip` | Esperando por categoría, excedidos, pendientes de box, saturación |
+| `ExceededList` | «Excedidos»: cuántos, quiénes y por cuánto, en el orden de la cola. Nombra a 12 y abre el resto; en sala dice cuántos faltan. Con nadie excedido, lo dice |
+| `SummaryStrip` | Junto al título de la cola: cuántos esperan, en total y por categoría, pendientes de box, en atención y saturación |
 | `QueueTable` | Posición, código, categoría, espera y objetivo, estado, acción |
 | `UntriagedList` | Quienes esperan triage |
 | `UnresolvedList` | «Por aclarar»: quién, por qué y qué evento falta. Va junto a quienes esperan triage y solo aparece si hay alguien |
@@ -90,7 +91,13 @@ El nivel lo decide el servidor (`AlertView.nivel`); la interfaz solo lo muestra.
 | `ConnectionNotice`, `EmptyState`, `ErrorState` | Sin conexión, sin datos, error. El aviso de conexión va pegado abajo y también dentro del panel: no mueve la cola y se ve siempre |
 | `Icon` | Todos los SVG, con `currentColor` |
 
-Bajo 80em, el seguimiento pasa debajo de la cola y aparecen accesos a cada sección. Bajo 640 px, cada fila de la cola pasa a ser una tarjeta con los mismos datos y el mismo orden. No hay desplazamiento horizontal a 360 px.
+Bajo 80em, el seguimiento pasa debajo de la cola y aparecen accesos a cada sección. Bajo 640 px, cada fila de la cola pasa a ser una tarjeta con los mismos datos y el mismo orden de personas: arriba, quién es y qué hacer; debajo, cuánto lleva y cómo está. En la lista de excedidos se oculta la categoría para que quepan dos por línea. No hay desplazamiento horizontal a 360 px.
+
+### Por qué una lista de excedidos
+
+La cola se ordena por categoría, así que los excedidos quedan repartidos. A 1440 x 900 se ven unas 8 filas: en la jornada de ejemplo, a las 10:22 había 10 excedidos y 5 estaban más abajo; a las 18:37, 40 y 32. En sala nadie puede desplazar la página. La lista quita entre una y dos filas visibles de la cola a cambio de nombrarlos.
+
+La primera persona aparece en la tarjeta, en la lista y en la tabla. Es a propósito: la tarjeta dice por qué sigue y qué hacer, y la tabla debe estar completa, con filas iguales, para poder compararlas y recorrerlas con un lector de pantalla.
 
 ## Actualización en vivo
 
@@ -113,7 +120,8 @@ Frases cortas, de tú, con el dato antes que la explicación.
 |---|---|
 | Siguiente | «Sigue PAC-204, C2. Espera 41 min; objetivo 10.» |
 | Siguiente sin box pedido | «Falta pedir box para PAC-221, C3.» |
-| Excedido | «Excedido por 31 min» |
+| Excedido | «Excedido por 31 min»; en la lista, «+31 min» |
+| Nadie excedido | «Nadie ha pasado su tiempo objetivo.» |
 | Por aclarar, falta el alta | «PAC-204 volvió a llegar a las 10:00, pero figura en atención desde las 07:30. Falta el alta anterior.» |
 | Por aclarar, falta la llegada | «PAC-242 tiene triage C3 de las 09:30, pero no su llegada.» |
 | Por aclarar, triage más urgente | «PAC-204 está en la cola como C5, pero se rechazó un triage C2 de las 08:10.» |

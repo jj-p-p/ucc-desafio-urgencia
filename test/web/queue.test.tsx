@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { AssignmentView, QueueRow } from '../../src/contract.ts';
 import { AlertBand } from '../../web/src/components/AlertBand.tsx';
 import { requestLabel } from '../../web/src/components/AssignAction.tsx';
+import { ExceededList } from '../../web/src/components/ExceededList.tsx';
 import { NextPatientCard } from '../../web/src/components/NextPatientCard.tsx';
 import { BoxStatus } from '../../web/src/components/pieces.tsx';
 import { QueueTable } from '../../web/src/components/QueueTable.tsx';
@@ -133,6 +134,50 @@ describe('quien sigue', () => {
 
   test('con la cola vacía no inventa a nadie', () => {
     expect(card([], null)).toBe('');
+  });
+});
+
+describe('excedidos', () => {
+  const late = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      queueRow({ paciente_id: `PAC-${index}`, excedido_min: index + 1 }),
+    );
+  const render = (queue: QueueRow[], readOnly = false) =>
+    html(<ExceededList queue={queue} readOnly={readOnly} onOpen={() => {}} />);
+
+  test('nombra solo a quienes pasaron su objetivo, en el orden del servidor', () => {
+    const markup = render([
+      queueRow({ paciente_id: 'PAC-9', excedido_min: 5 }),
+      second,
+      queueRow({ excedido_min: 31 }),
+    ]);
+    expect(text(markup)).toContain('Excedidos 2');
+    expect(elements(markup, 'li').map(text)).toEqual([
+      'C2 PAC-9 excedido por + 5 min',
+      'C2 PAC-204 excedido por + 31 min',
+    ]);
+  });
+
+  test('si nadie pasó su objetivo, lo dice', () => {
+    expect(text(render([second]))).toBe('Excedidos 0 Nadie ha pasado su tiempo objetivo.');
+  });
+
+  test('hasta doce se ven todos; con más, dice cuántos son y deja abrir la lista', () => {
+    expect(elements(render(late(12)), 'li')).toHaveLength(12);
+    expect(text(render(late(12)))).not.toContain('Ver los');
+    const many = render(late(13));
+    expect(elements(many, 'li')).toHaveLength(12);
+    expect(many).toMatch(/aria-expanded="false"[^>]*>Ver los 13</);
+  });
+
+  test('en la pantalla de sala no hay nada que abrir, pero se sabe cuántos faltan', () => {
+    const content = text(render(late(15), true));
+    expect(content).toContain('Excedidos 15 y 3 más en la cola');
+    expect(content).not.toContain('Ver los');
+  });
+
+  test('con la cola vacía no ocupa lugar', () => {
+    expect(render([])).toBe('');
   });
 });
 
@@ -273,15 +318,13 @@ describe('resumen', () => {
     const summary = {
       ...base,
       esperando: 9,
-      excedidos: 4,
       pendientes_de_box: 2,
       en_atencion: 7,
       por_categoria: [{ categoria: 3 as const, esperando: 6, excedidos: 1 }],
       saturacion: { esperando_c3: 6, umbral: 5, sobre_umbral: true },
     };
     const content = text(html(<SummaryStrip summary={summary} />));
-    expect(content).toContain('En la cola 9 Excedidos 4 Pendientes de box 2 En atención 7');
-    expect(content).toContain('C3 6 1 excedido');
+    expect(content).toContain('En la cola 9 Pendientes de box 2 En atención 7 C3 6');
     expect(content).toContain('Saturación. 6 personas en C3 esperando. El umbral es 5.');
   });
 

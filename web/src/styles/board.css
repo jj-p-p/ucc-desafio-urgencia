@@ -272,7 +272,8 @@
 
 /* Quien sigue */
 
-.next {
+.next,
+.exceeded {
   display: grid;
   gap: var(--space-2);
   padding: var(--space-4);
@@ -288,7 +289,7 @@
   gap: var(--space-2) var(--space-6);
 }
 
-.next-label {
+.lead-label {
   display: block;
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -337,13 +338,50 @@
   border-block-start: var(--border-width) solid var(--border);
 }
 
+/* A quién se le pasó el tiempo: mismo peso que quien sigue, porque es la otra pregunta. */
+
+.exceeded {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding-block: var(--space-2);
+}
+
+.exceeded-count {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.exceeded-count[data-any="true"] {
+  color: var(--danger);
+}
+
+.exceeded ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11.25em, 1fr));
+  column-gap: var(--space-4);
+  font-size: var(--text-status);
+}
+
+.exceeded li {
+  display: flex;
+  align-items: center;
+  min-height: 1.75em;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* Resumen */
 
 .summary {
   display: flex;
+  flex: 1 1 34rem;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-8);
+  gap: var(--space-1) var(--space-8);
 }
 
 .summary dl,
@@ -368,10 +406,6 @@
   font-size: var(--text-lg);
   font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
-}
-
-.figure[data-tone="danger"] {
-  color: var(--danger);
 }
 
 .figure[data-tone="warning"] {
@@ -401,7 +435,11 @@
 
 /* Cola */
 
-.queue-section > h2 {
+.queue-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-8);
   margin-block-end: var(--space-2);
 }
 
@@ -947,6 +985,27 @@
     clip-path: inset(50%);
   }
 
+  /* La categoría de cada una está en su tarjeta; así caben dos por línea. */
+  .exceeded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .exceeded-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .exceeded ul {
+    grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr));
+    font-size: var(--text-md);
+  }
+
+  .exceeded .badge {
+    display: none;
+  }
+
+  /* Primera línea: quién y qué hacer. Debajo, cuánto lleva y cómo está. */
   .queue tbody tr {
     display: flex;
     flex-wrap: wrap;
@@ -1014,16 +1073,24 @@
   .connection,
   .connection-notice,
   .band,
-  .next-label,
+  .lead-label,
+  .exceeded,
   .next-facts > p,
   .next-pending,
   .next-note,
   .summary,
   .figure > dt,
   .figure > dd,
-  .queue-section > h2,
+  .queue-head > h2,
   .queue thead th {
     font-size: var(--text-secondary);
+  }
+}
+
+/* En una pantalla de sala de verdad cabe más grande; en un portátil empujaría la cola. */
+@media (min-width: 110em) {
+  :root[data-view="room"] .exceeded ul {
+    font-size: 2rem;
   }
 }
 

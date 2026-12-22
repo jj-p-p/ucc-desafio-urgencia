@@ -6,6 +6,7 @@ import type { View } from '../lib/preferences.ts';
 import { AlertBand } from './AlertBand.tsx';
 import { ConnectionNotice } from './ConnectionNotice.tsx';
 import { DemoControls } from './DemoControls.tsx';
+import { ExceededList } from './ExceededList.tsx';
 import { AlertList, EventLog, UnresolvedList, UntriagedList } from './lists.tsx';
 import { LiveMetrics } from './MetricsView.tsx';
 import { NextPatientCard } from './NextPatientCard.tsx';
@@ -90,11 +91,14 @@ export function Dashboard(props: DashboardProps) {
               onOpen={setSelected}
               onRequest={requestBox}
             />
-            <SummaryStrip summary={board.resumen} />
+            <ExceededList queue={board.cola} readOnly={room} onOpen={setSelected} />
             <section className="queue-section" aria-labelledby="cola">
-              <h2 id="cola" tabIndex={-1}>
-                Cola
-              </h2>
+              <div className="queue-head">
+                <h2 id="cola" tabIndex={-1}>
+                  Cola
+                </h2>
+                <SummaryStrip summary={board.resumen} />
+              </div>
               {board.cola.length === 0 ? (
                 <EmptyQueue {...board} />
               ) : (

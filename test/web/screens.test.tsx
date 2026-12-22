@@ -154,9 +154,9 @@ describe('tablero', () => {
     expect(live).not.toContain('Reproduce la jornada');
   });
 
-  test('quien sigue va antes que la cola, y la cola antes que el seguimiento', () => {
+  test('las dos preguntas van antes que la cola, y la cola antes que el seguimiento', () => {
     const markup = render({ cola: [queueRow()] });
-    const order = ['sigue', 'cola', 'esperando-triage', 'demostracion', 'alertas'];
+    const order = ['sigue', 'excedidos', 'cola', 'esperando-triage', 'demostracion', 'alertas'];
     const positions = order.map((id) => markup.indexOf(`id="${id}"`));
     expect(positions).not.toContain(-1);
     expect(positions).toEqual(positions.toSorted((a, b) => a - b));

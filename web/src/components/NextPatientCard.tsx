@@ -26,7 +26,7 @@ export function NextPatientCard(props: NextPatientCardProps) {
     <section className="next" aria-labelledby="sigue">
       <div className="next-main">
         <h2 id="sigue" tabIndex={-1}>
-          <span className="next-label">Sigue</span>{' '}
+          <span className="lead-label">Sigue</span>{' '}
           <span className="next-patient">
             <PatientButton id={first.paciente_id} onOpen={onOpen} />
             <CategoryBadge category={first.categoria_efectiva} />
