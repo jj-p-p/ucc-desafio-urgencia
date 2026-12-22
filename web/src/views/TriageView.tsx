@@ -2,7 +2,6 @@ import { type SubmitEvent, useRef, useState } from 'react';
 import { Button } from '../components/Button.tsx';
 import { EndedCard } from '../components/EndedCard.tsx';
 import { PatientField } from '../components/fields.tsx';
-import { HeldNotice } from '../components/HeldNotice.tsx';
 import { EmptyState, PatientCode, Sentence } from '../components/pieces.tsx';
 import { ReceiptLine } from '../components/ReceiptLine.tsx';
 import { useUpToDate } from '../components/state.ts';
@@ -137,16 +136,16 @@ function ArrivalForm({ primary }: { primary: boolean }) {
 }
 
 function WaitingPanel() {
-  const { list, listPending, listProps, open, stale, ended } = useTurn();
+  const { board, pending, open, stale, ended } = useTurn();
   const scroller = useRef<HTMLUListElement>(null);
   const { onKeyDown, onFocusRow } = useRovingRows(scroller);
-  const listed = new Set(listPending.sin_triage.personas);
-  const rows = list.esperando_triage
+  const listed = new Set(pending.sin_triage.personas);
+  const rows = board.esperando_triage
     .filter(({ paciente_id }) => listed.has(paciente_id))
     .toSorted((a, b) => b.espera_min - a.espera_min);
   const empty = useUpToDate(T.VA5);
   return (
-    <section className="panel" aria-labelledby="esperando-triage" {...listProps}>
+    <section className="panel" aria-labelledby="esperando-triage">
       <header>
         <h3 id="esperando-triage">{T.WAITING_TRIAGE.title}</h3>
         <span className="muted">{rows.length}</span>
@@ -201,10 +200,10 @@ function WaitingPanel() {
 }
 
 function UnclearPanel() {
-  const { list, listProps } = useTurn();
+  const { board } = useTurn();
   const scroller = useRef<HTMLUListElement>(null);
   useKeptScroll(scroller, 'por-aclarar');
-  const { por_aclarar, boxes } = list;
+  const { por_aclarar, boxes } = board;
   const missing = boxes.filter(({ paso_por_registrar }) => paso_por_registrar);
   const urgent = por_aclarar.filter(isUrgent);
   const rest = por_aclarar.filter((row) => !isUrgent(row));
@@ -220,14 +219,10 @@ function UnclearPanel() {
       className="panel"
       aria-labelledby="por-aclarar"
       data-urgent={urgent.length > 0 || undefined}
-      {...listProps}
     >
       <header>
         <h3 id="por-aclarar">{T.PANEL.unclear}</h3>
         <span className="muted">{total}</span>
-        <span className="held">
-          <HeldNotice />
-        </span>
       </header>
       {total === 0 ? (
         <EmptyState>{empty}</EmptyState>
@@ -248,10 +243,10 @@ function UnclearPanel() {
 }
 
 export function TriageView() {
-  const { ended, listPending, stale } = useTurn();
+  const { ended, pending, stale } = useTurn();
   const narrow = useNarrow();
-  const nobody = listPending.sin_triage.personas.length === 0;
-  const urgent = listPending.por_aclarar_urgente.personas.length > 0;
+  const nobody = pending.sin_triage.personas.length === 0;
+  const urgent = pending.por_aclarar_urgente.personas.length > 0;
   return (
     <main className="body v-triage">
       <h2 id={TITLE_ID} tabIndex={-1} className="view-title">

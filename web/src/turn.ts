@@ -9,7 +9,6 @@ import type {
   LocalDateTime,
   QueueRow,
 } from '../../src/contract.ts';
-import type { ListProps } from './hooks.ts';
 import { type Api, ApiError, errorText } from './lib/api.ts';
 import type { Health, Heard } from './lib/health.ts';
 import type { Pending, TurnNotice } from './lib/pending.ts';
@@ -58,13 +57,7 @@ export interface Turn {
   /** The last board received: header, strip, tabs. */
   board: Board;
   pending: Pending;
-  /** What the lists show: still while somebody acts on them. */
-  list: Board;
-  listPending: Pending;
-  listProps: ListProps;
   clock: ClockControl;
-  /** Changes not shown yet in the list of the current view. */
-  held: number;
   notices: readonly TurnNotice[];
   health: Health;
   heard: Heard;
@@ -102,10 +95,8 @@ export interface Turn {
   extendHere: () => Promise<void>;
   newTurn: () => void;
   onBoard: (board: Board) => void;
-  /** Asks for the board and shows it at once, also in the list. */
+  /** Asks for the board and shows it at once. */
   sync: () => Promise<Board | null>;
-  /** Shows in the list what was held. */
-  showChanges: () => void;
   theme: Theme;
   setTheme: (theme: Theme) => void;
   demoOpen: boolean;

@@ -6,8 +6,8 @@ import { speedLabel } from '../lib/labels.ts';
 import * as T from '../lib/texts.ts';
 import { useTurn } from '../turn.ts';
 import { Button } from './Button.tsx';
+import { DemoTools } from './DemoTools.tsx';
 import { Icon } from './Icon.tsx';
-import { DemoTools } from './later.ts';
 
 /** Hours of the two official examples. */
 const EXAMPLE_TIMES = ['11:05', '12:00'];

@@ -86,6 +86,21 @@ test('otro método responde 405', async () => {
   expect(reply.json).toEqual(errorOf('metodo_no_permitido', 'GET o HEAD'));
 });
 
+test.each(['/cola', '/boxes', '/historial/avisos'])('%s entrega la página', async (path) => {
+  const { url } = await runHttp({ files: loadStaticFiles(buildWeb()) });
+  const reply = await get(url, path);
+  expect(reply.status).toBe(200);
+  expect(reply.headers).toMatchObject({
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-cache',
+  });
+});
+
+test.each(['/api/nada', '/assets/index-viejo123.js'])('%s no es una página', async (path) => {
+  const { url } = await runHttp({ files: loadStaticFiles(buildWeb()) });
+  expect((await get(url, path)).status).toBe(404);
+});
+
 test.each([
   '/../secreto.txt',
   '/%2e%2e/secreto.txt',

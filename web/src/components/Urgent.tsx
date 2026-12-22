@@ -3,9 +3,9 @@ import { useNow } from '../hooks.ts';
 import { type StripInput, urgentPieces } from '../lib/strip.ts';
 import * as T from '../lib/texts.ts';
 import { useTurn } from '../turn.ts';
+import { Button } from './Button.tsx';
 import { Icon } from './Icon.tsx';
 
-/** The model of the strip follows the last board, never the one the list holds. */
 export function useStripInput(): StripInput {
   const { board, pending, health, heard, seen } = useTurn();
   return { board, pending, health, heardAt: heard.at, now: useNow(), seen };
@@ -59,24 +59,24 @@ export function Urgent() {
   return (
     <div className="urgent" data-tone={tone} role="status">
       {patient ? (
-        <button
-          type="button"
+        <Button
+          kind="bare"
           aria-haspopup="dialog"
           onClick={() => open({ tipo: 'persona', paciente: patient })}
         >
           {content}
-        </button>
+        </Button>
       ) : (
         <span className="fact">{content}</span>
       )}
       {others.length > 0 && (
-        <button
-          type="button"
+        <Button
+          kind="bare"
           aria-label={T.FR11_NAME(others.length)}
           onClick={() => go('historial', 'avisos')}
         >
           +{others.length}
-        </button>
+        </Button>
       )}
     </div>
   );

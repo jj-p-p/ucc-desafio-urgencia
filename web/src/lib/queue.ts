@@ -86,9 +86,11 @@ export function marksOf(row: QueueRow, context: RowContext): Mark[] {
 
 /**
  * `mover` sends the person to the box at once; `pasar` opens the dialog, because there is
- * something to decide. `buscando` does nothing: the bed system is answering.
+ * something to decide. `buscando` and `esperar` do nothing: the bed system is answering, or every
+ * box has somebody in it.
  */
-export type RowAction = 'mover' | 'pasar' | 'pedir' | 'reintentar' | 'con_hora' | 'buscando';
+export type RowAction =
+  'mover' | 'pasar' | 'pedir' | 'reintentar' | 'con_hora' | 'buscando' | 'esperar';
 
 export interface Step {
   tipo: RowAction;
@@ -99,17 +101,33 @@ export interface Step {
 
 const choose: Step = { tipo: 'pasar', text: T.BF.choose, box: null };
 
+/** Somebody else is in their box: an empty one that waits for nobody, or their turn. */
+function elsewhere(row: QueueRow, { boxes }: RowContext['board'], box: string): Step {
+  const free = boxes.find(
+    (view) =>
+      view.en_atencion.length === 0 && view.asignado_a.length === 0 && !view.paso_por_registrar,
+  );
+  if (free) return { tipo: 'mover', text: T.BF.moveTo(free.box), box: free.box };
+  // Only a C1 may share a box, and somebody has to decide which.
+  if (row.categoria_triage === 1) return choose;
+  return { tipo: 'esperar', text: T.BF.wait(box), box: null };
+}
+
+/** Whether the row has to say why its button is that one: the box is not simply theirs. */
+export function needsReason(row: QueueRow, step: Step): boolean {
+  if (step.tipo === 'mover') return !sameBox(boxOf(row) ?? '', step.box ?? '');
+  return step.tipo === 'esperar' || (step.tipo === 'pasar' && step.box === null);
+}
+
 /** One path: ask for a box, wait for it, go in. Anything else is in the panel of the person. */
 export function actionOf(row: QueueRow, { board, ended }: RowContext): Step {
   const box = boxOf(row);
   if (ended) return { tipo: 'con_hora', text: T.BD.pastFact, short: T.BD.pastFactShort, box };
   if (box) {
-    const { inside, shared } = clashOf(row, board);
+    const { inside } = clashOf(row, board);
     const view = board.boxes.find((candidate) => sameBox(candidate.box, box));
-    // Somebody else is there: another one, with an empty one already chosen.
-    if (inside.length > 0) return choose;
-    const decide = shared !== null || view?.paso_por_registrar;
-    return decide
+    if (inside.length > 0) return elsewhere(row, board, box);
+    return view?.paso_por_registrar
       ? { tipo: 'pasar', text: T.BF.check(box), box }
       : { tipo: 'mover', text: T.BF.moveTo(box), box };
   }

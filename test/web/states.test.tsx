@@ -132,7 +132,7 @@ const BOARDS: [string, Partial<Board>, Partial<Turn>?][] = [
   ['empty', { reloj: RUNNING }],
   ['not started', { reloj: { ...reloj, hora: reloj.inicio } }],
   ['everything at once', FULL],
-  ['something held', FULL, { held: 3, refusal: 'No se pudo.', receipt: { text: 'Listo.' } }],
+  ['something refused', FULL, { refusal: 'No se pudo.', receipt: { text: 'Listo.' } }],
   ['beds down', { ...FULL, sistema_camas: { ...sistema_camas, estado: 'caido' } }],
   ['beds failing', { ...FULL, sistema_camas: { ...sistema_camas, estado: 'con_fallas' } }],
   ['beds back', { ...FULL, sistema_camas: { ...sistema_camas, desde: reloj.hora } }],

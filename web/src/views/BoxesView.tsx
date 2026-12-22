@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { Board, BoxView, CareRow, QueueRow } from '../../../src/contract.ts';
-import { Minutes } from '../components/BoxTiles.tsx';
+import { insideOf, Minutes } from '../components/BoxTiles.tsx';
 import { Button } from '../components/Button.tsx';
 import { EndedCard } from '../components/EndedCard.tsx';
 import { Icon } from '../components/Icon.tsx';
@@ -16,7 +16,7 @@ import { useTurn } from '../turn.ts';
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-function Inside({ care }: { care: CareRow }) {
+function Inside({ care, before }: { care: CareRow; before: boolean }) {
   const { open, stale, ended, leaveNow } = useTurn();
   const { paciente_id, categoria_triage } = care;
   return (
@@ -24,7 +24,7 @@ function Inside({ care }: { care: CareRow }) {
       <span className="who">
         <PatientCode id={paciente_id} />
         <CategoryBadge category={categoria_triage} small />
-        <Minutes care={care} />
+        <Minutes care={care} {...(before && { asked: true })} />
       </span>
       {!ended && (
         <Button
@@ -37,15 +37,14 @@ function Inside({ care }: { care: CareRow }) {
           {T.OUT.alta}
         </Button>
       )}
-      <button
-        type="button"
-        className="fix"
+      <Button
+        kind="icon"
         aria-label={T.MORE_OF(paciente_id)}
         aria-haspopup="dialog"
         onClick={() => open({ tipo: 'persona', paciente: paciente_id })}
       >
         <Icon name="more" />
-      </button>
+      </Button>
     </li>
   );
 }
@@ -79,9 +78,7 @@ function BoxCard({ view, board, context }: BoxCardProps) {
   const { box, asignado_a, paso_por_registrar } = view;
   // Whoever just went in is already listed inside, with their own way out.
   const left = done.filter((gone) => gone.tipo === 'salida' && same(gone.box, box));
-  const inside = board.en_atencion
-    .filter((care) => same(care.box, box))
-    .toSorted((a, b) => b.minutos - a.minutos);
+  const inside = insideOf(board, box);
   const [first] = asignado_a.flatMap((code): QueueRow[] =>
     board.cola.filter(({ paciente_id }) => paciente_id === code),
   );
@@ -92,13 +89,15 @@ function BoxCard({ view, board, context }: BoxCardProps) {
     <section
       className={vacant ? 'panel box vacant' : 'panel box'}
       data-card={box}
-      data-ask={inside.some(({ salida }) => salida !== 'en_plazo') || undefined}
+      data-ask={
+        inside.length > 1 || inside.some(({ salida }) => salida !== 'en_plazo') || undefined
+      }
       aria-labelledby={id}
     >
       <header>
         <h3 id={id}>{box}</h3>
         {vacant && <span className="empty-box">{T.BOX.empty}</span>}
-        {inside.length > 1 && <span className="pending">{T.BOX.several(inside.length)}</span>}
+        {inside.length > 1 && <span className="pending">{T.BOX.owed(inside.length - 1)}</span>}
       </header>
       <ul className="scroll" data-rows>
         {left.map((gone) => (
@@ -109,8 +108,8 @@ function BoxCard({ view, board, context }: BoxCardProps) {
             <MissingStepContent view={view} />
           </li>
         )}
-        {inside.map((care) => (
-          <Inside key={care.paciente_id} care={care} />
+        {inside.map((care, index) => (
+          <Inside key={care.paciente_id} care={care} before={index > 0} />
         ))}
       </ul>
       {first && step && (

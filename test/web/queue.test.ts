@@ -7,6 +7,7 @@ import {
   type Done,
   filterRows,
   marksOf,
+  needsReason,
   type RowContext,
   withDone,
 } from '../../web/src/lib/queue.ts';
@@ -126,11 +127,32 @@ describe('the one action of a row', () => {
     }
   });
 
-  test('a box in use is never one click away', () => {
+  test('with somebody in their box, an empty one that waits for nobody', () => {
+    const taken = { 'BOX-1': { en_atencion: ['PAC-9'] }, 'BOX-2': { asignado_a: ['PAC-7'] } };
+    expect(read(mine, context({ boxes: boxes(taken) }))).toEqual(['mover', 'Pasar a BOX-3']);
+  });
+
+  test('with every box in use they wait, and only a C1 may share one', () => {
+    const names = [1, 2, 3, 4, 5, 6, 7, 8].map((number) => `BOX-${number}`);
+    const full = Object.fromEntries(names.map((box) => [box, { en_atencion: [`en-${box}`] }]));
+    const from = context({ boxes: boxes(full) });
+    expect(read(mine, from)).toEqual(['esperar', 'Espera BOX-1']);
+    const urgent = person('PAC-1', 1, { asignacion: holding('BOX-1') });
+    expect(read(urgent, from)).toEqual(['pasar', 'Elegir box']);
+  });
+
+  test('says why, only when the box is not simply theirs', () => {
+    const reason = (row: QueueRow, from = context()) => needsReason(row, actionOf(row, from));
     const taken = context({ boxes: boxes({ 'BOX-1': { en_atencion: ['PAC-9'] } }) });
-    expect(read(mine, taken)).toEqual(['pasar', 'Elegir box']);
+    expect(reason(mine)).toBe(false);
+    expect(reason(person('PAC-1', 3))).toBe(false);
+    expect(reason(mine, taken)).toBe(true);
+    expect(reason(person('PAC-1', 3, { asignacion: waiting }))).toBe(true);
+  });
+
+  test('a box in use is never one click away', () => {
     const shared = context({ boxes: boxes({ 'BOX-1': { asignado_a: ['PAC-1', 'PAC-7'] } }) });
-    expect(read(mine, shared)).toEqual(['pasar', 'Revisar BOX-1']);
+    expect(read(mine, shared)).toEqual(['mover', 'Pasar a BOX-1']);
     const paso_por_registrar = { paciente_id: 'PAC-5', hora: '2026-12-16T07:00', evento: 'e' };
     const owed = context({ boxes: boxes({ 'BOX-1': { paso_por_registrar } }) });
     expect(read(mine, owed)).toEqual(['pasar', 'Revisar BOX-1']);

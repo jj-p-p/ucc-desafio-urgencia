@@ -132,9 +132,6 @@
     --row-group: 2rem;
     --gutter: var(--space-6);
   }
-
-  :root[data-demo="open"] {
-  }
 }
 
 @media (min-width: 90em) {

@@ -162,14 +162,14 @@ describe('start', () => {
 });
 
 describe('frame', () => {
-  test('each tab counts who its view shows, and the current one is told', () => {
+  test('a tab counts who waits for something in it, and the current one is told', () => {
     const c1 = queueRow({ paciente_id: 'PAC-9', categoria_triage: 1 });
     const cola = [c1, ...(BUSY.cola ?? [])];
     const markup = inTurn(<Tabs current="boxes" className="" />, { ...BUSY, cola });
     expect(elements(markup, 'a').map(text)).toEqual([
       expect.stringMatching(/^Cola 1 C1 esperando$/),
       expect.stringMatching(/^Triage.*2/),
-      expect.stringMatching(/^En atención.*1/),
+      'En atención',
       expect.stringMatching(/^Historial/),
     ]);
     const current = elements(markup, 'a').filter((tab) => tab.includes('aria-current="page"'));
@@ -249,9 +249,18 @@ describe('queue', () => {
   test('beside it, the eight boxes: who is in each one, or that it is empty', () => {
     const shown = text(inTurn(<QueueView />, BUSY).match(/<ul class="tiles".*?<\/ul>/s)?.[0] ?? '');
     expect(shown).toMatch(/BOX-1 PAC-203 .*Alta BOX-2 Vacío BOX-3 Vacío Espera a PAC-1 BOX-4/);
-    const two = { ...BUSY, en_atencion: [careRow(), careRow({ paciente_id: 'PAC-20' })] };
-    const crowded = text(inTurn(<QueueView />, two));
-    expect(crowded).toContain('BOX-1 2 personas Revisar');
+  });
+
+  test('with two in a box, the last one uses it and the other has no exit registered', () => {
+    const later = (code: string, desde: string) => careRow({ paciente_id: code, desde });
+    const two = [careRow(), later('PAC-20', '2026-12-16T06:50')];
+    const read = (en_atencion: Board['en_atencion'], view = <QueueView />) =>
+      text(inTurn(view, { ...BUSY, en_atencion }));
+    expect(read(two)).toMatch(/BOX-1 PAC-20 .*35 min Falta la salida de PAC-203 Alta BOX-2/);
+    const three = [...two, later('PAC-21', '2026-12-16T07:00')];
+    expect(read(three)).toMatch(/BOX-1 PAC-21 .*35 min Faltan 2 salidas anteriores Alta BOX-2/);
+    const boxesView = read(two, <BoxesView />);
+    expect(boxesView).toMatch(/BOX-1 Falta 1 salida PAC-20 .*35 min Alta PAC-203 .*¿Ya salió\?/);
   });
 
   test('says that the beds do not answer, and what to do about it', () => {

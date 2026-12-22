@@ -30,7 +30,7 @@ export type SessionState =
   | ReadyState;
 
 export interface SessionDependencies {
-  api: Pick<Api, 'createTurn' | 'board'>;
+  api: Pick<Api, 'createTurn' | 'board' | 'controlClock'>;
   openStream: (turnId: string, handlers: StreamHandlers) => () => void;
   memory: TurnMemory;
 }
@@ -182,6 +182,12 @@ export function createSession({ api, openStream, memory }: SessionDependencies) 
       retryMs = FIRST_RETRY_MS;
       accept(board);
       connect(turnId);
+      // A simulated shift that does not move looks broken. The example day waits: it is for looking.
+      if (request.datos === 'simulada') {
+        const { velocidad } = board.reloj;
+        // Paused, it still works, and the button to start it is there.
+        await api.controlClock(turnId, { accion: 'reproducir', velocidad }).then(accept, () => {});
+      }
     },
     accept,
     /** What this screen just did needs no notice on it. */

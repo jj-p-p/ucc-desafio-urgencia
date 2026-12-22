@@ -251,7 +251,7 @@ function MainAction({ patient }: { patient: string }) {
     return (
       <Button
         kind={step.tipo === 'mover' ? 'admit' : 'primary'}
-        off={stale || step.tipo === 'buscando'}
+        off={stale || step.tipo === 'buscando' || step.tipo === 'esperar'}
         onClick={() => {
           act(row, step);
           if (step.tipo === 'mover') close(true);

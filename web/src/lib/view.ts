@@ -1,4 +1,4 @@
-/** Where the page is. It lives in the query, so a view can be linked, reloaded and left with Back. */
+/** Where the page is: `/boxes`, `/historial/avisos`. It can be linked, reloaded and left with Back. */
 
 export const WORK_VIEWS = ['cola', 'triage', 'boxes', 'historial'] as const;
 export type WorkView = (typeof WORK_VIEWS)[number];
@@ -30,17 +30,16 @@ export const VIEW_NAME: Readonly<Record<View, string>> = {
 const VIEWS: readonly View[] = [...WORK_VIEWS, 'personal'];
 
 /** An unknown view opens the queue: a mistyped link must not leave anybody without a screen. */
-export function placeFrom(search: string): Place {
-  const query = new URLSearchParams(search);
+export function placeFrom(pathname: string): Place {
+  const [, first, second] = pathname.split('/');
   return {
-    view: VIEWS.find((view) => view === query.get('vista')) ?? 'cola',
-    section: HISTORY_SECTIONS.find((section) => section === query.get('seccion')) ?? 'relevo',
+    view: VIEWS.find((view) => view === first) ?? 'cola',
+    section: HISTORY_SECTIONS.find((section) => section === second) ?? 'relevo',
   };
 }
 
 export function placeLink(view: View, section: HistorySection = 'relevo'): string {
-  if (view === 'cola') return '/';
-  return section === 'relevo' ? `/?vista=${view}` : `/?vista=${view}&seccion=${section}`;
+  return view === 'historial' && section !== 'relevo' ? `/${view}/${section}` : `/${view}`;
 }
 
 export const isWorkView = (view: View): view is WorkView =>

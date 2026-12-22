@@ -8,9 +8,9 @@ const DOUBTFUL = new Set(['sin_datos', 'no_avanza']);
 
 /** Nothing that says nobody is waiting may be read from a board that may have changed. */
 export function useUpToDate(text: string, cause = true): string {
-  const { health, list } = useTurn();
-  if (!DOUBTFUL.has(health) && list.turno.registros.estado !== 'lleno') return text;
-  return T.DATA_OF(list.reloj.hora.slice(11)) + (cause ? T.CAUSE[health] : '');
+  const { health, board } = useTurn();
+  if (!DOUBTFUL.has(health) && board.turno.registros.estado !== 'lleno') return text;
+  return T.DATA_OF(board.reloj.hora.slice(11)) + (cause ? T.CAUSE[health] : '');
 }
 
 /** Who else is in the box of this person, before anybody walks there. */

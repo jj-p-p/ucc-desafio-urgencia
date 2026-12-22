@@ -2,6 +2,7 @@ import type { Board, TriageSummary } from '../../../src/contract.ts';
 import type { Filter } from '../lib/queue.ts';
 import * as T from '../lib/texts.ts';
 import { useTurn } from '../turn.ts';
+import { Button } from './Button.tsx';
 import { CategoryBadge } from './pieces.tsx';
 
 const rowOf = (board: Board, code: string | null) =>
@@ -23,16 +24,16 @@ interface WaitTimesProps {
 
 /** How many are late in each triage category. Each one filters the queue. */
 export function WaitTimes({ filter, onFilter }: WaitTimesProps) {
-  const { list } = useTurn();
-  const { por_triage, saturacion } = list.resumen;
+  const { board } = useTurn();
+  const { por_triage, saturacion } = board.resumen;
   return (
     <ul className="chips" aria-label={T.LATE_TITLE}>
       {por_triage.map(({ categoria, excedidos, esperando }) => {
         const crowded = categoria === 3 && saturacion.sobre_umbral;
         return (
           <li key={categoria}>
-            <button
-              type="button"
+            <Button
+              kind="bare"
               aria-pressed={filter === categoria}
               data-tone={crowded ? 'warning' : undefined}
               onClick={() => onFilter(filter === categoria ? 'toda' : categoria)}
@@ -43,7 +44,7 @@ export function WaitTimes({ filter, onFilter }: WaitTimesProps) {
                 <span className="visually-hidden"> atrasadas</span>
               </b>
               {crowded && <span>{T.CROWDED}</span>}
-            </button>
+            </Button>
           </li>
         );
       })}

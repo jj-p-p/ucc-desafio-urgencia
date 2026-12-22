@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { createApi, openStream } from './lib/api.ts';
 import { safeStorage, turnFromHash, turnMemory } from './lib/preferences.ts';
 import { createSession } from './lib/session.ts';
@@ -21,7 +22,7 @@ function work() {
   const linkedTurn = turnFromHash(location.hash);
   if (linkedTurn) {
     memory.write(linkedTurn);
-    history.replaceState(null, '', location.pathname + location.search);
+    history.replaceState(null, '', location.pathname);
   }
   window.addEventListener('hashchange', () => {
     if (turnFromHash(location.hash)) location.reload();
@@ -35,4 +36,8 @@ function work() {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Falta el elemento #root');
-createRoot(root).render(<StrictMode>{work()}</StrictMode>);
+createRoot(root).render(
+  <StrictMode>
+    <ErrorBoundary>{work()}</ErrorBoundary>
+  </StrictMode>,
+);

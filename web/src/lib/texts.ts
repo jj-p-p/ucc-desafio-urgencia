@@ -146,7 +146,11 @@ export const UI7 = {
 
 export const MINI = {
   empty: 'Vacío',
-  several: (count: number) => `${count} personas`,
+  /** They are still listed only because nobody registered that they left. */
+  owed: (before: readonly string[]) =>
+    before.length === 1
+      ? `Falta la salida de ${before[0]}`
+      : `Faltan ${before.length} salidas anteriores`,
   waits: (patient: string) => `Espera a ${patient}`,
   who: '¿Quién entró?',
   check: 'Revisar',
@@ -229,7 +233,10 @@ export const BF = {
   choose: 'Elegir box',
   ask: 'Pedir box',
   searching: 'Buscando box…',
+  wait: (box: string) => (/^BOX-\d{1,2}$/i.test(box) ? `Espera ${box}` : 'Espera su box'),
 };
+export const CRASHED =
+  'La pantalla tuvo un problema. Lo que registraste está guardado: vuelve a cargarla.';
 export const UNDO = 'Deshacer';
 export const WENT = (box: string) => `Pasó a ${box}`;
 /** For «No sabemos si se registró …». */

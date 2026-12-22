@@ -42,22 +42,24 @@ interface PatientCodeProps {
   id: string;
   /** One of the stops of its row: the list is a single stop of the Tab key. */
   stop?: boolean;
+  /** Within a sentence. */
+  inText?: boolean;
 }
 
 /** Opens the panel of the person. */
-export function PatientCode({ id, stop }: PatientCodeProps) {
+export function PatientCode({ id, stop, inText }: PatientCodeProps) {
   const { open } = useTurn();
   return (
-    <button
-      type="button"
-      className="patient"
+    <Button
+      kind="bare"
+      className={inText ? 'patient in-text' : 'patient'}
       aria-haspopup="dialog"
       data-code={id}
       {...(stop && { 'data-stop': '' })}
       onClick={() => open({ tipo: 'persona', paciente: id })}
     >
       {id}
-    </button>
+    </Button>
   );
 }
 

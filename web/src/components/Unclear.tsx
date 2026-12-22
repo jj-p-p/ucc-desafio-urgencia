@@ -5,7 +5,7 @@ import * as T from '../lib/texts-views.ts';
 import { type UnclearStep, unclearSteps } from '../lib/unclear.ts';
 import { useOrder, useTurn } from '../turn.ts';
 import { Button } from './Button.tsx';
-import { Sentence } from './pieces.tsx';
+import { PatientCode, Sentence } from './pieces.tsx';
 
 /** What to do about a row, wherever it is shown: the view, the panel. */
 function useUnclear(row: UnresolvedRow) {
@@ -57,7 +57,7 @@ interface UnclearProps {
 }
 
 export function UnclearContent({ row, code }: UnclearProps) {
-  const { board, open, stale } = useTurn();
+  const { board, stale } = useTurn();
   const { busy, failure, act } = useUnclear(row);
   const { paciente_id } = row;
   const [before, ...after] = row.mensaje.split(paciente_id);
@@ -67,15 +67,7 @@ export function UnclearContent({ row, code }: UnclearProps) {
         {code && after.length > 0 ? (
           <>
             <Sentence>{before ?? ''}</Sentence>
-            <button
-              type="button"
-              className="patient in-text"
-              aria-haspopup="dialog"
-              data-code={paciente_id}
-              onClick={() => open({ tipo: 'persona', paciente: paciente_id })}
-            >
-              {paciente_id}
-            </button>
+            <PatientCode id={paciente_id} inText />
             <Sentence>{after.join(paciente_id)}</Sentence>
           </>
         ) : (

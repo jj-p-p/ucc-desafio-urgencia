@@ -4,7 +4,6 @@ import { BoxTiles } from '../components/BoxTiles.tsx';
 import { Button } from '../components/Button.tsx';
 import { EndedCard } from '../components/EndedCard.tsx';
 import { ViewLink } from '../components/Header.tsx';
-import { HeldNotice } from '../components/HeldNotice.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { EmptyState } from '../components/pieces.tsx';
 import { QueueTable } from '../components/QueueTable.tsx';
@@ -192,7 +191,7 @@ function useLitBox() {
 
 export function QueueView() {
   const turn = useTurn();
-  const { board, list, listPending, listProps, ended, held, refusal, receipt, refused } = turn;
+  const { board, pending, ended, refusal, receipt, refused } = turn;
   const { stale, dismiss, open } = turn;
   const [filter, setFilter] = useState<Filter>(() => {
     const asked = nextFilter ?? 'toda';
@@ -201,12 +200,12 @@ export function QueueView() {
   });
   const narrow = useNarrow();
   const scroller = useRef<HTMLDivElement>(null);
-  const rows = filterRows(list.cola, filter, listPending);
+  const rows = filterRows(board.cola, filter, pending);
   useKeptScroll(scroller, 'cola');
-  const hidden = useHidden(scroller, list.cola);
+  const hidden = useHidden(scroller, board.cola);
   const { lit, litProps } = useLitBox();
-  const total = list.cola.length;
-  const group = list.resumen.por_triage.find(({ categoria }) => categoria === filter);
+  const total = board.cola.length;
+  const group = board.resumen.por_triage.find(({ categoria }) => categoria === filter);
   const nobody = total === 0 && turn.done.length === 0;
 
   function choose(next: Filter) {
@@ -232,10 +231,9 @@ export function QueueView() {
     c1_y_c2: 'C1 y C2',
     excedidas: 'atrasadas',
   };
-  // Who is in each box is always the last known: no button may promise a box in use.
-  const context = { board: { ...list, boxes: board.boxes }, ended, refused };
+  const context = { board, ended, refused };
   const asked = useAsked();
-  const answered = refusal !== null || held > 0 || (receipt !== null && !receipt.quiet);
+  const answered = refusal !== null || (receipt !== null && !receipt.quiet);
   const down = board.sistema_camas.estado === 'caido' && !ended && total > 0;
   // One thing at a time, the most recent answer first.
   let idle: 'filter' | 'asked' | 'down' | 'below' | null = null;
@@ -251,21 +249,21 @@ export function QueueView() {
         Cola
       </h2>
       {ended && <EndedCard className="wide" />}
-      <section className="panel" aria-label="Personas en la cola" {...listProps}>
+      <section className="panel" aria-label="Personas en la cola">
         <header>
           <span className="label">{T.LATE_TITLE}</span>
           <WaitTimes filter={filter} onFilter={choose} />
-          <button type="button" className="fix" popoverTarget="orden" aria-label={T.ORDER_HELP}>
+          <Button kind="icon" popoverTarget="orden" aria-label={T.ORDER_HELP}>
             <Icon name="question" />
-          </button>
+          </Button>
           <div id="orden" popover="auto" className="help">
             <b>{T.ORDER_HELP}</b>
             <p>{T.TX1}</p>
           </div>
         </header>
-        <ProgressLine board={list} />
+        <ProgressLine board={board} />
         {nobody ? (
-          <EmptyQueue board={list} />
+          <EmptyQueue board={board} />
         ) : (
           // biome-ignore lint/a11y/useSemanticElements: a scrolling region of the panel
           <div
@@ -280,7 +278,7 @@ export function QueueView() {
                 {typeof filter === 'number'
                   ? T.VA4(
                       filter,
-                      list.por_aclarar.filter(({ categoria }) => categoria === filter).length,
+                      board.por_aclarar.filter(({ categoria }) => categoria === filter).length,
                     )
                   : T.VA11}
               </EmptyState>
@@ -291,7 +289,6 @@ export function QueueView() {
         )}
         <footer className="tail" data-said={answered || idle !== null || undefined}>
           <Refusal />
-          <HeldNotice />
           {idle === 'filter' && (
             <>
               <span>
@@ -300,7 +297,7 @@ export function QueueView() {
                   total,
                   typeof filter === 'number' ? `C${filter}` : filterText[filter],
                 )}{' '}
-                {group && categoryDetail(list, group)}
+                {group && categoryDetail(board, group)}
               </span>
               <Button kind="link" onClick={() => choose('toda')}>
                 {T.TX2_CLEAR}
@@ -323,14 +320,9 @@ export function QueueView() {
               >
                 {T.BD.pastFact}
               </Button>
-              <button
-                type="button"
-                className="fix"
-                aria-label="Descartar aviso"
-                onClick={() => dismiss(asked.key)}
-              >
+              <Button kind="icon" aria-label="Descartar aviso" onClick={() => dismiss(asked.key)}>
                 <Icon name="close" />
-              </button>
+              </Button>
             </>
           )}
           {idle === 'down' && <span className="pending">{T.BEDS_DOWN}</span>}

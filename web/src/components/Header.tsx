@@ -13,6 +13,7 @@ import {
   type WorkView,
 } from '../lib/view.ts';
 import { useTurn } from '../turn.ts';
+import { Button } from './Button.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { Urgent } from './Urgent.tsx';
 
@@ -88,13 +89,13 @@ function ClockState() {
   );
 }
 
-/** What each tab counts is the list it opens. History never counts. */
+/** People who wait for something that is done in that tab. */
 export function useTabCounts(): Record<WorkView, number> {
   const { pending } = useTurn();
   return {
     cola: pending.c1_esperando.personas.length,
     triage: triageCount(pending),
-    boxes: pending.con_box.personas.length,
+    boxes: 0,
     historial: 0,
   };
 }
@@ -109,7 +110,7 @@ const TAB_ICON: Readonly<Record<WorkView, IconName>> = {
 const COUNT_NAME: Readonly<Record<WorkView, string>> = {
   cola: 'C1 esperando',
   triage: 'por atender en Triage',
-  boxes: 'con box, por pasar',
+  boxes: '',
   historial: '',
 };
 
@@ -166,8 +167,8 @@ export function Header({ current }: { current: View }) {
       </Brand>
       <Tabs current={current} className="tabs" />
       <Urgent />
-      <button
-        type="button"
+      <Button
+        kind="bare"
         className="time"
         aria-haspopup="dialog"
         onClick={() => open({ tipo: 'turno' })}
@@ -179,9 +180,9 @@ export function Header({ current }: { current: View }) {
         <span className="visually-hidden">
           . {ending ? T.TE17_NAME(reloj.fin) : `Abrir ${T.DE14.title}`}
         </span>
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        kind="bare"
         className="more"
         aria-label={T.UI1.more}
         aria-haspopup="dialog"
@@ -189,7 +190,7 @@ export function Header({ current }: { current: View }) {
       >
         <Icon name="more" />
         <span className="more-text">{T.UI1.more}</span>
-      </button>
+      </Button>
     </header>
   );
 }

@@ -5,7 +5,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -13,8 +12,6 @@ import {
 import type { Board } from '../../src/contract.ts';
 import { errorText } from './lib/api.ts';
 import { type Health, type Heard, healthOf } from './lib/health.ts';
-import { heldBoard } from './lib/held.ts';
-import { createHold } from './lib/hold.ts';
 import { createRefresher } from './lib/refresher.ts';
 import { type HistorySection, type Place, placeFrom, placeLink, type View } from './lib/view.ts';
 
@@ -91,62 +88,18 @@ export function useNarrow(): boolean {
 
 /** Where the page is, following Back and Forward. */
 export function usePlace(): [Place, (view: View, section?: HistorySection) => void] {
-  const [place, setPlace] = useState(() => placeFrom(location.search));
+  const [place, setPlace] = useState(() => placeFrom(location.pathname));
   useEffect(() => {
-    const follow = () => setPlace(placeFrom(location.search));
+    const follow = () => setPlace(placeFrom(location.pathname));
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
   }, []);
   const go = useCallback((view: View, section?: HistorySection) => {
     const link = placeLink(view, section);
-    if (link !== location.pathname + location.search) history.pushState(null, '', link);
-    setPlace(placeFrom(location.search));
+    if (link !== location.pathname) history.pushState(null, '', link);
+    setPlace(placeFrom(location.pathname));
   }, []);
   return [place, go];
-}
-
-export type ListProps = ReturnType<typeof useHeldBoard>['listProps'];
-
-/**
- * The lists stand still while somebody acts on them: a row that moves under the hand is a box for
- * somebody else. Everything else keeps following the turn.
- */
-export function useHeldBoard(latest: Board, busy: boolean) {
-  const [held, setHeld] = useState(false);
-  const [shown, setShown] = useState(latest);
-  const hold = useMemo(() => createHold(setHeld), []);
-  useEffect(() => () => hold.stop(), [hold]);
-
-  const sameTurn = shown.turno.turno_id === latest.turno.turno_id;
-  const still = (held || busy) && sameTurn;
-  if (!still && shown !== latest) setShown(latest);
-
-  const list = useMemo(
-    () => (still && shown !== latest ? heldBoard(shown, latest) : latest),
-    [still, shown, latest],
-  );
-  /** For the element that holds a list. */
-  const listProps = useMemo(
-    () => ({
-      onPointerMove(event: { pointerType: string }) {
-        if (event.pointerType === 'touch') hold.touch();
-        else hold.pointer();
-      },
-      onPointerDown(event: { pointerType: string }) {
-        if (event.pointerType === 'touch') hold.touch();
-        else hold.pointer();
-      },
-      onPointerLeave: () => hold.pointerOut(),
-      onWheel: () => hold.touch(),
-      onTouchMove: () => hold.touch(),
-      onFocus({ target }: FocusEvent) {
-        hold.pin(target.matches(':focus-visible') && target.closest('[data-row]') !== null);
-      },
-      onBlur: () => hold.pin(false),
-    }),
-    [hold],
-  );
-  return { list, still, shown: still ? shown : latest, listProps, show: setShown };
 }
 
 const ROWS = '[data-row]';

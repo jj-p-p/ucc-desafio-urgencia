@@ -14,6 +14,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const RUNNING = { ...board().reloj, estado: 'en_marcha' } as const;
 const offline = () => Promise.reject(new ApiError('sin_conexion', 'No hay conexión.'));
 const missing = () => Promise.reject(new ApiError('turno_no_encontrado', 'No existe.'));
 
@@ -24,6 +25,7 @@ function setup(remembered: string | null = 'turno-1') {
   const api = {
     board: vi.fn(async (_id: string): Promise<Board> => board()),
     createTurn: vi.fn(async (): Promise<Board> => board()),
+    controlClock: vi.fn(async (): Promise<Board> => board({ reloj: RUNNING, version: 99 })),
   };
   const session = createSession({
     api,
@@ -53,6 +55,25 @@ function setup(remembered: string | null = 'turno-1') {
 }
 
 describe('al partir', () => {
+  test('un turno simulado se pone en marcha solo; la jornada de ejemplo espera', async () => {
+    const { session, api, ready } = setup(null);
+    await session.create({ datos: 'oficial' });
+    expect(api.controlClock).not.toHaveBeenCalled();
+    await session.create({ datos: 'simulada', decide: 'persona' });
+    expect(api.controlClock).toHaveBeenCalledExactlyOnceWith('turno-1', {
+      accion: 'reproducir',
+      velocidad: board().reloj.velocidad,
+    });
+    expect(ready().board.reloj.estado).toBe('en_marcha');
+  });
+
+  test('si no se pudo poner en marcha, el turno queda igual, en pausa', async () => {
+    const { session, api, ready } = setup(null);
+    api.controlClock.mockImplementation(offline);
+    await session.create({ datos: 'simulada', decide: 'persona' });
+    expect(ready().board.reloj.estado).toBe('en_pausa');
+  });
+
   test('sin turno recordado ofrece empezar uno', () => {
     const { session, api } = setup(null);
     session.start();

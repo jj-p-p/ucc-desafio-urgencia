@@ -10,16 +10,20 @@ import {
 const views: View[] = ['cola', 'triage', 'boxes', 'historial', 'personal'];
 
 test.each(views)('the link of «%s» opens it', (view) => {
-  expect(placeFrom(new URL(placeLink(view), 'http://x').search).view).toBe(view);
+  expect(placeFrom(placeLink(view)).view).toBe(view);
 });
 
 test.each(HISTORY_SECTIONS)('the section «%s» survives its link', (section) => {
-  const { search } = new URL(placeLink('historial', section), 'http://x');
-  expect(placeFrom(search)).toEqual({ view: 'historial', section });
+  expect(placeFrom(placeLink('historial', section))).toEqual({ view: 'historial', section });
 });
 
-test.each(['', '?vista=xyz', '?vista='])('«%s» opens the queue', (search) => {
-  expect(placeFrom(search)).toEqual({ view: 'cola', section: 'relevo' });
+test.each(['/', '/xyz', ''])('«%s» opens the queue', (path) => {
+  expect(placeFrom(path)).toEqual({ view: 'cola', section: 'relevo' });
+});
+
+test('the address is the name of the view', () => {
+  expect(placeLink('boxes')).toBe('/boxes');
+  expect(placeLink('historial', 'avisos')).toBe('/historial/avisos');
 });
 
 test('the wall screen is not a work view', () => {

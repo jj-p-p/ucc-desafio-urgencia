@@ -654,6 +654,20 @@
   line-height: 1.125rem;
 }
 
+.owed-exit {
+  flex-basis: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--warning);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.5rem;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* Más de 90 minutos: una pregunta, no una alarma. */
 :is(.tile, .box)[data-ask] {
   border-color: var(--warning);

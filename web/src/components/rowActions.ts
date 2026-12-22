@@ -16,6 +16,7 @@ export function useRowAction() {
       case 'reintentar':
         return requestBox(paciente_id);
       case 'buscando':
+      case 'esperar':
         return undefined;
       case 'con_hora': {
         const known = boxOf(row);

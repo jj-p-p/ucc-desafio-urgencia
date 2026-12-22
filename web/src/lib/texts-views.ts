@@ -238,7 +238,7 @@ export const BOX = {
   empty: 'Vacío',
   waits: 'Espera a',
   go: 'Pasar',
-  several: (count: number) => `${count} personas`,
+  owed: (count: number) => (count === 1 ? 'Falta 1 salida' : `Faltan ${count} salidas`),
 };
 /** Leaving a box, in one click. */
 export const OUT = { alta: 'Alta', hospitalizacion: 'Hospitalizar' } as const;

@@ -1,12 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CreateTurnRequest } from '../../src/contract.ts';
 import { Dashboard } from './components/Dashboard.tsx';
 import { ErrorState } from './components/pieces.tsx';
@@ -15,10 +7,7 @@ import type { Api } from './lib/api.ts';
 import { applyPreferences, type KeyValueStorage, readTheme, saveTheme } from './lib/preferences.ts';
 import type { Session } from './lib/session.ts';
 import * as T from './lib/texts.ts';
-
-const StartScreen = lazy(async () => ({
-  default: (await import('./views/StartScreen.tsx')).StartScreen,
-}));
+import { StartScreen } from './views/StartScreen.tsx';
 
 interface AppProps {
   api: Api;
@@ -65,14 +54,12 @@ export function App({ api, session, storage, tab }: AppProps) {
         {state.fase === 'lista' && state.anuncio}
       </p>
       {showStart && (
-        <Suspense>
-          <StartScreen
-            expired={state.fase === 'inicio' && state.vencido}
-            arrived={choosing || (state.fase === 'inicio' && state.vencido)}
-            onCreate={create}
-            onBack={board ? () => setChoosing(false) : undefined}
-          />
-        </Suspense>
+        <StartScreen
+          expired={state.fase === 'inicio' && state.vencido}
+          arrived={choosing || (state.fase === 'inicio' && state.vencido)}
+          onCreate={create}
+          onBack={board ? () => setChoosing(false) : undefined}
+        />
       )}
       {!showStart && state.fase === 'cargando' && (
         <main className="opening">

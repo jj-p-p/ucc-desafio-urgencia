@@ -192,6 +192,27 @@
                 ]
               }
             }
+          },
+          "correctness": {
+            "noRestrictedElements": {
+              "level": "error",
+              "options": {
+                "elements": {
+                  "button": "Usa Button: es el único que sabe no estar disponible sin perder el foco.",
+                  "dialog": "Usa Dialog."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["web/src/components/Button.tsx", "web/src/components/Dialog.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noRestrictedElements": "off"
           }
         }
       }

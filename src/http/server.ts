@@ -64,6 +64,12 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
   const newTurns = createOriginLimit(LIMITS.turnsPerOriginPerHour, 3_600_000, now);
   const routes = createRoutes(application, streams, newTurns);
 
+  /** `/boxes` y las demás vistas son la misma página, que lee su dirección. */
+  function pageFor(segments: readonly string[]): StaticFile | undefined {
+    const isPage = !/^(api|assets)$/.test(segments[0] ?? '') && !segments.join().includes('.');
+    return isPage ? files.get('/index.html') : undefined;
+  }
+
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
 
@@ -77,7 +83,7 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
       return values ? [{ route, values }] : [];
     });
     if (matches.length === 0) {
-      const file = files.get(`/${segments.join('/')}`);
+      const file = files.get(`/${segments.join('/')}`) ?? pageFor(segments);
       if (!file) throw new ApplicationError('no_encontrado', 'Esa dirección no existe.');
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         throw methodNotAllowed(response, ['GET', 'HEAD']);

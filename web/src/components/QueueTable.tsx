@@ -6,6 +6,7 @@ import {
   actionOf,
   type Done,
   marksOf,
+  needsReason,
   type RowAction,
   type RowContext,
   type Step,
@@ -43,7 +44,7 @@ export function StepButton({ row, step, soft }: StepButtonProps) {
   return (
     <Button
       kind={soft && look?.kind === 'primary' ? 'soft' : look?.kind}
-      off={stale || tipo === 'buscando'}
+      off={stale || tipo === 'buscando' || tipo === 'esperar'}
       data-stop=""
       data-step={tipo}
       aria-label={`${text}, ${row.paciente_id}`}
@@ -94,8 +95,6 @@ function GoneRow({ row, done }: { row: QueueRow; done: Done }) {
 function Row({ row, context, next }: { row: QueueRow; context: RowContext; next: boolean }) {
   const marks = marksOf(row, context);
   const step = actionOf(row, context);
-  // The one state whose button does not explain itself.
-  const pending = step.tipo === 'pasar' && step.box === null;
   return (
     <tr
       className="row"
@@ -107,7 +106,7 @@ function Row({ row, context, next }: { row: QueueRow; context: RowContext; next:
         <PatientCode id={row.paciente_id} stop />
         <CategoryBadge category={row.categoria_triage} />
         {next && <b className="next">{T.NEXT}</b>}
-        {pending && marks[0] && (
+        {needsReason(row, step) && marks[0] && (
           <span className="mark" aria-hidden="true">
             {marks[0].text}
           </span>
@@ -154,7 +153,7 @@ interface QueueTableProps {
 
 /** In the official order. The titles count the whole queue, also with a filter. */
 export function QueueTable({ rows, context }: QueueTableProps) {
-  const { list, done } = useTurn();
+  const { board, done } = useTurn();
   const body = useRef<HTMLTableSectionElement>(null);
   const { onKeyDown, onFocusRow } = useRovingRows(body);
   return (
@@ -180,7 +179,7 @@ export function QueueTable({ rows, context }: QueueTableProps) {
           if (entries.length === 0) return null;
           return (
             <Fragment key={category}>
-              <GroupTitle category={category} rows={list.cola.filter(inGroup)} />
+              <GroupTitle category={category} rows={board.cola.filter(inGroup)} />
               {entries.map(({ row, done: gone }) =>
                 gone ? (
                   <GoneRow key={row.paciente_id} row={row} done={gone} />
@@ -189,7 +188,7 @@ export function QueueTable({ rows, context }: QueueTableProps) {
                     key={row.paciente_id}
                     row={row}
                     context={context}
-                    next={row.paciente_id === list.cola[0]?.paciente_id}
+                    next={row.paciente_id === board.cola[0]?.paciente_id}
                   />
                 ),
               )}

@@ -183,14 +183,14 @@ export function CorrectDialog({ patient }: { patient: string }) {
       onClose={close}
     >
       <div className="choices">
-        <button type="button" className="choice" onClick={() => setStep('box')}>
+        <Button kind="choice" onClick={() => setStep('box')}>
           <b>{T.CO1.box}</b>
           <span>{T.CO1_HELP.box(hour)}</span>
-        </button>
-        <button type="button" className="choice" onClick={() => setStep('anular')}>
+        </Button>
+        <Button kind="choice" onClick={() => setStep('anular')}>
           <b>{T.CO1.back}</b>
           <span>{T.CO1_HELP.back}</span>
-        </button>
+        </Button>
       </div>
       <div className="actions">
         <Cancel first />

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
-  Board,
   CareRow,
   ClockCommand,
   ClockSpeed,
   DischargeType,
   QueueRow,
 } from '../../../src/contract.ts';
+import { AnyDialog } from '../dialogs/Dialogs.tsx';
 import {
   type FocusPlace,
   focusPlace,
@@ -14,13 +14,11 @@ import {
   TITLE_ID,
   useAction,
   useHealth,
-  useHeldBoard,
   useKeptFocus,
   usePlace,
 } from '../hooks.ts';
 import { type Api, ApiError, errorText } from '../lib/api.ts';
 import { isEnded, runsAlone } from '../lib/health.ts';
-import { heldChanges } from '../lib/held.ts';
 import { pendingOf, turnNoticesOf, waitingCount } from '../lib/pending.ts';
 import { dismissals, type KeyValueStorage, type Theme } from '../lib/preferences.ts';
 import { boxOf, type Done, UNDO_MS, withDone } from '../lib/queue.ts';
@@ -36,23 +34,13 @@ import {
   type Turn,
   TurnProvider,
 } from '../turn.ts';
+import { BoxesView } from '../views/BoxesView.tsx';
+import { HistoryView } from '../views/HistoryView.tsx';
 import { QueueView } from '../views/QueueView.tsx';
+import { StaffScreen } from '../views/StaffScreen.tsx';
+import { TriageView } from '../views/TriageView.tsx';
 import { DemoBar } from './Demo.tsx';
 import { Header, Tabs } from './Header.tsx';
-import {
-  AnyDialog,
-  BoxesView,
-  HistoryView,
-  loadMore,
-  StaffScreen,
-  TriageView,
-  useMoreLoaded,
-} from './later.ts';
-
-const without = (board: Board, patient: string): Board => ({
-  ...board,
-  cola: board.cola.filter(({ paciente_id }) => paciente_id !== patient),
-});
 
 /** Dialogs open one over another: from the panel, moving somebody goes back to the panel. */
 function useDialogs() {
@@ -120,10 +108,8 @@ export function Dashboard(props: DashboardProps) {
   const [place, go] = usePlace();
   const { view, section } = place;
   const { stack, open, close } = useDialogs();
-  const { list, still, shown, listProps, show } = useHeldBoard(board, stack.length > 0);
   const health = useHealth(board, heard);
   const pending = useMemo(() => pendingOf(board), [board]);
-  const listPending = useMemo(() => pendingOf(list), [list]);
   const notices = useMemo(() => turnNoticesOf(board), [board]);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -131,7 +117,7 @@ export function Dashboard(props: DashboardProps) {
   const [demoOpen, setDemoOpen] = useState(true);
   const memory = useMemo(() => dismissals(tab, turnId), [tab, turnId]);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => memory.read());
-  const [speed, setSpeed] = useState<ClockSpeed>(runsAlone(board) ? 'real' : 1);
+  const [speed, setSpeed] = useState<ClockSpeed>(board.reloj.velocidad);
   const clock = useAction();
   const asking = useRef(new Set<string>());
 
@@ -142,35 +128,15 @@ export function Dashboard(props: DashboardProps) {
   }, []);
   const refuse = useCallback((message: string | null) => setRefusal(message), []);
 
-  /** What was just done here is shown at once, also in the list that stands still. */
-  const showNow = useCallback(() => {
-    const now = session.getState();
-    if (now.fase === 'lista') show(now.board);
-    return now.fase === 'lista' ? now.board : null;
-  }, [session, show]);
-  const onBoard = useCallback<Turn['onBoard']>(
-    (next) => {
-      session.accept(next);
-      showNow();
-    },
-    [session, showNow],
-  );
+  const onBoard = session.accept;
   const sync = useCallback(async () => {
     try {
-      session.accept(await api.board(turnId));
+      const latest = await api.board(turnId);
+      session.accept(latest);
+      return latest;
     } catch {
       // The order was done; the board will arrive when there is a connection again.
       return null;
-    }
-    return showNow();
-  }, [api, session, turnId, showNow]);
-
-  /** The new board, without moving what somebody has under their hand. */
-  const refresh = useCallback(async () => {
-    try {
-      session.accept(await api.board(turnId));
-    } catch {
-      // It will arrive when there is a connection again.
     }
   }, [api, session, turnId]);
 
@@ -191,21 +157,20 @@ export function Dashboard(props: DashboardProps) {
       } finally {
         asking.current.delete(patient);
       }
-      await refresh();
+      await sync();
     },
-    [api, turnId, tell, refuse, refresh],
+    [api, turnId, tell, refuse, sync],
   );
 
   // ---- One click, and a while to take it back
   const [done, setDone] = useState<readonly Done[]>([]);
-  // Not under the hand: the rows below would jump to where the next click is going.
   useEffect(() => {
     const [oldest] = done;
-    if (!oldest || still) return;
+    if (!oldest) return;
     const drop = () => setDone((all) => all.filter(({ at }) => Date.now() - at < UNDO_MS));
     const timer = setTimeout(drop, Math.max(0, oldest.at + UNDO_MS - Date.now()) + 20);
     return () => clearTimeout(timer);
-  }, [done, still]);
+  }, [done]);
 
   /** Orders of one click, never two at once for the same person. */
   const oneClick = useCallback(
@@ -232,7 +197,7 @@ export function Dashboard(props: DashboardProps) {
         const { episodio, evento_anulable: event } = answer;
         const where = episodio?.box ?? box;
         const group = withDone(
-          list.cola.filter((other) => other.categoria_efectiva === categoria_efectiva),
+          board.cola.filter((other) => other.categoria_efectiva === categoria_efectiva),
           done.filter((gone) => gone.row?.categoria_efectiva === categoria_efectiva),
         );
         const place = group.findIndex((entry) => entry.row.paciente_id === patient);
@@ -241,14 +206,12 @@ export function Dashboard(props: DashboardProps) {
           ...all,
           { tipo: 'paso', paciente: patient, box: where, event, row, place, at },
         ]);
-        // Only this person leaves the list: nobody else moves because of a click.
-        show((shown) => without(shown, patient));
         const hour = (episodio?.hora_atencion ?? '').slice(11, 16);
         tell({ text: T.RC3(patient, where, hour), quiet: true });
-        await refresh();
+        await sync();
       });
     },
-    [api, turnId, list, done, show, tell, oneClick, refresh],
+    [api, turnId, board, done, tell, oneClick, sync],
   );
 
   const leaveNow = useCallback(
@@ -346,10 +309,6 @@ export function Dashboard(props: DashboardProps) {
   );
 
   // ---- Which boxes were assigned since Boxes was last open on this screen
-  const held = useMemo(
-    () => (still ? heldChanges(shown, board) : { cola: 0, triage: 0, boxes: 0 }),
-    [still, shown, board],
-  );
   const boxKeys = pending.con_box.personas.flatMap((code) => {
     const row = board.cola.find(({ paciente_id }) => paciente_id === code);
     const box = row && boxOf(row);
@@ -364,7 +323,6 @@ export function Dashboard(props: DashboardProps) {
   }, [view]);
 
   // ---- The page
-  useEffect(loadMore, []);
   const shownView = useRef<View>(view);
   const owesFocus = useRef(false);
   useEffect(() => {
@@ -375,14 +333,12 @@ export function Dashboard(props: DashboardProps) {
     window.scrollTo(0, 0);
     owesFocus.current = true;
   }, [view]);
-  const moreLoaded = useMoreLoaded();
-  // Right after opening, the view may still be on its way: its title takes the focus when it comes.
   useEffect(() => {
     const title = document.getElementById(TITLE_ID);
     if (!owesFocus.current || !title) return;
     owesFocus.current = false;
     title.focus({ preventScroll: true });
-  }, [view, moreLoaded]);
+  }, [view]);
 
   const hasDemo = board.turno.datos !== 'en_vivo' && demoOpen;
   useLayoutEffect(() => {
@@ -396,14 +352,11 @@ export function Dashboard(props: DashboardProps) {
     };
   }, [view, hasDemo]);
 
-  const { onFocus, onBlur } = useKeptFocus(list, done);
+  const { onFocus, onBlur } = useKeptFocus(board, done);
   const turn: Turn = {
     api,
     board,
     pending,
-    list,
-    listPending,
-    listProps,
     clock: {
       speed,
       setSpeed,
@@ -412,7 +365,6 @@ export function Dashboard(props: DashboardProps) {
       busy: clock.busy,
       error: clock.error,
     },
-    held: view === 'triage' || view === 'boxes' ? held[view] : held.cola,
     notices,
     health,
     heard,
@@ -444,7 +396,6 @@ export function Dashboard(props: DashboardProps) {
     newTurn,
     onBoard,
     sync,
-    showChanges: () => show(board),
     theme,
     setTheme,
     demoOpen,
