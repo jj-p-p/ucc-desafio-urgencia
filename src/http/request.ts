@@ -1,0 +1,63 @@
+import type { IncomingMessage } from 'node:http';
+import { ApplicationError } from '../application/errors.ts';
+
+export interface BodyFormat {
+  readonly contentType: string;
+  readonly maxBytes: number;
+  parse(text: string): unknown;
+}
+
+/** Decodifica cada segmento una sola vez, después de separar: un `%2F` no crea otro segmento. */
+export function splitUrl(url: string): { segments: string[]; query: URLSearchParams } {
+  const [path = '', ...query] = url.split('?');
+  try {
+    return {
+      segments: path
+        .split('/')
+        .slice(1)
+        .map((segment) => decodeURIComponent(segment)),
+      query: new URLSearchParams(query.join('?')),
+    };
+  } catch {
+    throw new ApplicationError('solicitud_invalida', 'La dirección está mal codificada.');
+  }
+}
+
+export function originOf(request: IncomingMessage, trustProxy: boolean): string {
+  const forwarded = trustProxy ? String(request.headers['x-forwarded-for'] ?? '') : '';
+  // El intermediario agrega su dato al final; lo anterior lo pudo escribir el cliente.
+  return forwarded.split(',').at(-1)?.trim() || request.socket.remoteAddress || '';
+}
+
+export async function readBody(request: IncomingMessage, format: BodyFormat): Promise<unknown> {
+  const contentType = request.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+  if (contentType !== format.contentType) {
+    throw new ApplicationError('tipo_de_contenido', `El cuerpo debe ser ${format.contentType}.`);
+  }
+  const bytes = await readBytes(request, format.maxBytes);
+  // A diferencia de `toString`, quita la marca que algunos programas ponen al inicio del archivo.
+  return format.parse(new TextDecoder().decode(bytes));
+}
+
+/** Si el cliente corta antes de terminar, nunca se resuelve: no hay a quién responder. */
+function readBytes(request: IncomingMessage, maxBytes: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    // Lo que pasa del tope se sigue leyendo sin guardarlo: cortar la conexión mientras el cliente
+    // envía le impediría ver la respuesta. El plazo de la solicitud limita cuánto puede durar.
+    request.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= maxBytes) chunks.push(chunk);
+      else {
+        reject(
+          new ApplicationError(
+            'cuerpo_demasiado_grande',
+            `El cuerpo puede tener hasta ${maxBytes / 1_024} KiB.`,
+          ),
+        );
+      }
+    });
+    request.on('end', () => resolve(Buffer.concat(chunks)));
+  });
+}
