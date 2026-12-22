@@ -9,20 +9,22 @@ import { useTurn } from '../turn.ts';
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-const peopleIn = (board: Board, box: string): CareRow[] =>
+export const peopleIn = (board: Board, box: string): CareRow[] =>
   board.en_atencion.filter((row) => same(row.box, box)).toSorted((a, b) => a.minutos - b.minutos);
 
-function BoxOption({ board, view }: { board: Board; view: BoxView }) {
+function BoxOption({ board, view, patient }: { board: Board; view: BoxView; patient: string }) {
   const people = peopleIn(board, view.box);
   const [newest] = people;
+  const waits = view.asignado_a.find((code) => code !== patient);
   let text = T.CF3.nobody;
-  if (newest)
-    text = people.length === 1 ? T.CF3.one(newest.paciente_id) : T.CF3.some(people.length);
+  if (newest) text = people.length === 1 ? newest.paciente_id : T.CF3.some(people.length);
+  let more = newest ? durationLabel(newest.minutos) : ' ';
+  if (waits && !newest) more = T.CF3.waits(waits);
   return (
     <>
       {view.box}
-      <small>{text}</small>
-      <small>{newest ? durationLabel(newest.minutos) : ' '}</small>
+      <small className={newest ? undefined : 'empty-box'}>{text}</small>
+      <small>{more}</small>
     </>
   );
 }
@@ -47,7 +49,7 @@ interface BoxPickerProps {
   onChange: (box: string) => void;
 }
 
-/** The eight boxes in sight, with who appears in each one. Being empty does not mean free. */
+/** The eight boxes in sight, with who is in each one. */
 export function BoxPicker({ patient, value, onChange }: BoxPickerProps) {
   const { board, open } = useTurn();
   const [other, setOther] = useState(false);
@@ -67,11 +69,10 @@ export function BoxPicker({ patient, value, onChange }: BoxPickerProps) {
         }}
         options={board.boxes.map((view) => ({
           value: view.box,
-          content: <BoxOption board={board} view={view} />,
+          content: <BoxOption board={board} view={view} patient={patient} />,
         }))}
       />
       <p className="note">
-        {T.CF4} {T.CA5}.{' '}
         {!other && (
           <Button
             kind="link"

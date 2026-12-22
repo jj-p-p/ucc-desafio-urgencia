@@ -230,7 +230,7 @@ describe('eventos atrasados', () => {
         desde: time('10:00'),
         eventos: ['L2', 'T2'],
         mensaje:
-          'P volvió a llegar a las 10:00, con triage C2, pero figura en atención en BOX-1 desde las 07:30. Falta registrar su salida anterior.',
+          'P volvió a llegar a las 10:00, con triage C2, pero sigue en atención en BOX-1 desde las 07:30. Falta registrar su salida anterior.',
         visita: 'L1:0',
         hora_categoria: time('10:05'),
         origen: 'sistema',

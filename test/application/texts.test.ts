@@ -76,10 +76,10 @@ test('lo que no se puede hacer se explica a quien lo pidió', async () => {
     messageOf(() => turn.advanceTo('06:59')),
   ]).toEqual([
     'El turno no existe o venció.',
-    'X no figura en este turno. Revisa el código; si llegó, registra su llegada.',
-    'No se registró nada. X no figura en este turno. Revisa el código; si llegó, registra su llegada.',
+    'X no está en este turno. Revisa el código; si llegó, registra su llegada.',
+    'No se registró nada. X no está en este turno. Revisa el código; si llegó, registra su llegada.',
     'No se pidió box para Q: solo se pide para quien está en la cola. Q espera triage.',
-    'No se cambió nada: ese registro ya no figura en el turno. Actualiza la página.',
+    'No se cambió nada: ese registro ya no está en el turno. Actualiza la página.',
     'No se marcó nada: la solicitud de P no tiene un box por revisar.',
     'Este turno ya tiene 10 pantallas conectadas y esta no pudo sumarse. Cierra una y actualiza esta.',
     'La hora del turno ya es 07:00 y no retrocede. Elige una posterior.',
@@ -133,11 +133,11 @@ test('lo que ya figuraba se dice con su hora y su lugar, según la visita de esa
     careStart('X5', '07:17', 'P', 'BOX-4'),
   );
   expect(receipts.flatMap(({ motivo }) => motivo ?? [])).toEqual([
-    'No se registró la llegada de P: ya figura desde las 07:00. Si es otra persona, usa otro código.',
-    'No se registró el paso a BOX-3 de P: figura en BOX-2 desde las 07:10. Revisa en qué box está.',
+    'No se registró la llegada de P: ya llegó a las 07:00. Si es otra persona, usa otro código.',
+    'No se registró el paso a BOX-3 de P: está en BOX-2 desde las 07:10. Revisa en qué box está.',
     'No se registró el triage C1 de P: está en atención. Avisa al equipo de BOX-2.',
     'No se registró la hospitalización de P: ya salió a las 07:20. Si volvió, registra su llegada.',
-    'No se registró el paso a BOX-4 de P: figura en BOX-2 desde las 07:10. Revisa en qué box está.',
+    'No se registró el paso a BOX-4 de P: está en BOX-2 desde las 07:10. Revisa en qué box está.',
   ]);
 });
 

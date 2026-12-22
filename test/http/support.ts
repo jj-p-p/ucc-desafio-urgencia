@@ -43,6 +43,7 @@ export class FakeApplication implements Application {
     triages: 3,
     pasos_a_box: 2,
     salidas: 1,
+    salidas_por_confirmar: { total: 2, atrasadas: 1 },
     anulaciones: 0,
     llegadas_anuladas: [],
     correcciones: { total: 0, bajaron: 0 },
@@ -93,6 +94,9 @@ export class FakeApplication implements Application {
   }
   clarify(turnId: string, patientId: string, order: unknown) {
     return this.#record(this.order, 'clarify', turnId, patientId, order);
+  }
+  confirmStay(turnId: string, patientId: string, order: unknown) {
+    return this.#record(this.order, 'confirmStay', turnId, patientId, order);
   }
   requestBox(turnId: string, patientId: string) {
     return this.#record(assignment(), 'requestBox', turnId, patientId);

@@ -214,7 +214,7 @@ describe('box', () => {
       tipo: 'asignacion',
       estado_nuevo: 'asignado',
       detalle:
-        'El sistema de camas asignó BOX-1 a P, pero no figura su paso. Si pasó antes del fin, regístralo con su hora. Si no, extiende el turno: su box se conserva.',
+        'El sistema de camas asignó BOX-1 a P, pero falta registrar su paso. Si pasó antes del fin, regístralo con su hora. Si no, extiende el turno: su box se conserva.',
     });
     turn.extend();
     expect(assignmentOf(turn.board())).toMatchObject({ estado: 'asignado', box: 'BOX-1' });

@@ -52,6 +52,7 @@ export interface Application {
   endCare(turnId: string, patientId: string, order: unknown): OrderResult;
   annul(turnId: string, eventId: string, order: unknown): OrderResult;
   clarify(turnId: string, patientId: string, order: unknown): OrderResult;
+  confirmStay(turnId: string, patientId: string, order: unknown): OrderResult;
   /** Guarda la solicitud y vuelve de inmediato; la ronda sigue en segundo plano. */
   requestBox(turnId: string, patientId: string): AssignmentView;
   confirmRelease(turnId: string, key: string): AssignmentView;
@@ -165,7 +166,7 @@ export interface ReceiptRecord {
 }
 
 /** Lo que una persona decidió y no es un hecho clínico. */
-export type Order = Annulment | Clarification | Extension;
+export type Order = Annulment | Clarification | Stay | Extension;
 
 export interface Annulment {
   readonly type: 'annulment';
@@ -181,6 +182,13 @@ export interface Clarification {
   readonly type: 'clarification';
   readonly patientId: string;
   readonly eventIds: readonly string[];
+}
+
+/** Alguien dijo que la persona sigue en su box. */
+export interface Stay {
+  readonly type: 'stay';
+  readonly patientId: string;
+  readonly arrivalId: string;
 }
 
 /** El turno termina más tarde. */

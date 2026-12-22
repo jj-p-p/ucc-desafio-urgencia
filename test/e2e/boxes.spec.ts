@@ -74,26 +74,6 @@ test('si un reintento de fondo quita el botón con foco, el foco queda en su fil
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
 
-test('un box reservado que no se usó se avisa en Boxes y se marca como revisado', async ({
-  board,
-  newTurn,
-}) => {
-  const turn = await newTurn('07:00');
-  const [first = ''] = (await turn.board()).cola.map(({ paciente_id }) => paciente_id);
-  const box = await turn.assign(first);
-  const went = box === 'BOX-7' ? 'BOX-8' : 'BOX-7';
-  await turn.startCare(first, went);
-  await board.open(turn, 'boxes');
-
-  const card = board.page.getByRole('region', { name: box, exact: true });
-  await expect(card).toContainText(`${box} sigue a nombre de ${first} en camas`);
-  await card.getByRole('button', { name: `Marcar ${box} como revisado` }).click();
-  await expect(
-    board.page.getByRole('status').filter({ hasText: 'quedó como revisado' }),
-  ).toHaveCount(1);
-  await expect(board.page.getByRole('button', { name: /^Marcar/ })).toHaveCount(0);
-});
-
 test('Boxes muestra los ocho, quién figura en cada uno y desde ahí se registra su salida', async ({
   board,
   newTurn,

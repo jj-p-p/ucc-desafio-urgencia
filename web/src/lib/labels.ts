@@ -58,7 +58,8 @@ export const ATTEMPT_LABEL: Readonly<Record<AttemptResult, string>> = {
 };
 
 export function speedLabel(speed: ClockSpeed): string {
-  return speed === 'real' ? 'Hora real' : `${speed} min por segundo`;
+  if (speed === 'real') return 'Hora real';
+  return speed < 1 ? `1 min cada ${1 / speed} s` : `${speed} min por segundo`;
 }
 
 /** What a field accepts, for when the browser refuses it. */

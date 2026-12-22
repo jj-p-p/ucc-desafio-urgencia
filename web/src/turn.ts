@@ -2,17 +2,20 @@ import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import type {
   Board,
   CallView,
+  CareRow,
   CategoryNumber,
   ClockCommand,
   ClockSpeed,
   DischargeType,
   LocalDateTime,
+  QueueRow,
 } from '../../src/contract.ts';
 import type { ListProps } from './hooks.ts';
 import { type Api, ApiError, errorText } from './lib/api.ts';
 import type { Health, Heard } from './lib/health.ts';
 import type { Pending, TurnNotice } from './lib/pending.ts';
 import type { Theme } from './lib/preferences.ts';
+import type { Done } from './lib/queue.ts';
 import { ER1, RC8 } from './lib/texts.ts';
 import type { HistorySection, View } from './lib/view.ts';
 
@@ -48,6 +51,8 @@ export interface Receipt {
   text: string;
   /** For the narrow footer of the queue. */
   short?: string;
+  /** The row already shows it: only for whoever listens. */
+  quiet?: true;
   action?: { text: string; dialog: DialogRequest } | { text: string; run: () => void };
 }
 
@@ -84,9 +89,16 @@ export interface Turn {
   refuse: (message: string | null) => void;
   knows: (keys: readonly string[]) => void;
   dismiss: (notice: string) => void;
+  view: View;
   go: (view: View, section?: HistorySection) => void;
   requestBox: (patient: string) => void;
   callPerson: (patient: string) => void;
+  /** One click: to the box the bed system gave, or out of it. Both can be undone for a while. */
+  moveNow: (row: QueueRow, box: string) => void;
+  leaveNow: (care: CareRow, type: DischargeType) => void;
+  undo: (done: Done) => void;
+  /** Who just moved, still in their place. */
+  done: readonly Done[];
   extend: () => Promise<Extension>;
   /** From a button without a place of its own for the answer. */
   extendHere: () => Promise<void>;

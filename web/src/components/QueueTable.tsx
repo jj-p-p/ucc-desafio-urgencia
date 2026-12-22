@@ -1,132 +1,127 @@
 import { Fragment, useRef } from 'react';
 import type { CategoryNumber, QueueRow } from '../../../src/contract.ts';
 import { useRovingRows } from '../hooks.ts';
-import { actionsOf, type Mark, marksOf, type RowContext } from '../lib/queue.ts';
+import { durationLabel } from '../lib/format.ts';
+import {
+  actionOf,
+  type Done,
+  marksOf,
+  type RowAction,
+  type RowContext,
+  type Step,
+  withDone,
+} from '../lib/queue.ts';
 import * as T from '../lib/texts.ts';
 import { useTurn } from '../turn.ts';
-import { Button } from './Button.tsx';
-import { Icon } from './Icon.tsx';
-import { CategoryBadge, Duration, PatientCode, Sentence } from './pieces.tsx';
+import { Button, type ButtonProps } from './Button.tsx';
+import { Icon, type IconName } from './Icon.tsx';
+import { CategoryBadge, PatientCode } from './pieces.tsx';
 import { useRowAction } from './rowActions.ts';
 
-/** «subió por espera» gives up its place on a phone: the title of the group already says it. */
-const phoneMark = (mark: Mark | undefined) => (mark && mark.text !== T.ET4 ? mark : undefined);
-
-function RowMark({ text }: { text: string }) {
-  // «figuran 7 personas» loses its last word where the column is narrow.
-  const [first = '', last] = text.split(' personas');
-  return (
-    <>
-      <Sentence>{first}</Sentence>
-      {last !== undefined && <span className="xl"> personas</span>}
-    </>
-  );
+interface Look {
+  kind: ButtonProps['kind'];
+  icon: IconName;
 }
 
-interface SecondActionProps {
+const LOOK: Partial<Record<RowAction, Look>> = {
+  pedir: { kind: 'primary', icon: 'bed' },
+  mover: { kind: 'admit', icon: 'enter' },
+};
+
+interface StepButtonProps {
   row: QueueRow;
-  context: RowContext;
-  /** What to say where there is nothing else to do. */
-  fallback?: string;
+  step: Step;
+  /** Twelve buttons with the same weight would hide the one that goes first. */
+  soft?: boolean;
 }
 
-export function SecondAction({ row, context, fallback }: SecondActionProps) {
-  const { open, stale } = useTurn();
-  const act = useRowAction();
-  const { second } = actionsOf(row, context);
-  if (!second) return fallback;
-  if (second.tipo === 'intento') return second.text;
-  const { llamado, paciente_id, visita } = row;
-  return (
-    <Button
-      kind="link"
-      off={stale}
-      data-stop=""
-      aria-label={`${second.text}, ${paciente_id}`}
-      onClick={() => {
-        if (second.tipo !== 'llamado') act(row, second.tipo);
-        else if (llamado) open({ tipo: 'llamado', paciente: paciente_id, visita, llamado });
-      }}
-    >
-      {second.text}
-    </Button>
-  );
-}
-
-export function MainAction({ row, context }: { row: QueueRow; context: RowContext }) {
+export function StepButton({ row, step, soft }: StepButtonProps) {
   const { stale } = useTurn();
   const act = useRowAction();
-  const { main } = actionsOf(row, context);
+  const { text, short, tipo } = step;
+  const look = LOOK[tipo];
   return (
     <Button
-      kind={main.plain ? 'plain' : undefined}
-      off={stale}
+      kind={soft && look?.kind === 'primary' ? 'soft' : look?.kind}
+      off={stale || tipo === 'buscando'}
       data-stop=""
-      aria-label={`${main.text}, ${row.paciente_id}`}
-      onClick={() => act(row, main.tipo)}
+      data-step={tipo}
+      aria-label={`${text}, ${row.paciente_id}`}
+      onClick={() => act(row, step)}
     >
-      {main.short ? (
+      {look && <Icon name={look.icon} />}
+      {short ? (
         <>
-          <span className="long">{main.text}</span>
-          <span className="short">{main.short}</span>
+          <span className="long">{text}</span>
+          <span className="short">{short}</span>
         </>
       ) : (
-        main.text
+        text
       )}
     </Button>
   );
 }
 
-function Row({ row, context }: { row: QueueRow; context: RowContext }) {
-  const [mark, ...others] = marksOf(row, context);
-  const phone = phoneMark(mark);
-  const left = row.objetivo_min - row.espera_min;
+/** Where somebody was a moment ago: a second click lands here, not on whoever comes next. */
+function GoneRow({ row, done }: { row: QueueRow; done: Done }) {
+  const { undo, stale } = useTurn();
   return (
-    <tr className="row" data-row={row.paciente_id} data-triage={row.categoria_triage}>
-      <td className={row.posicion === 1 ? 'place-number next' : 'place-number muted'}>
-        {row.posicion === 1 ? T.ET3 : row.posicion}
+    <tr className="row gone" data-row={row.paciente_id}>
+      <th scope="row" className="who-line">
+        <PatientCode id={row.paciente_id} stop />
+      </th>
+      <td className="went">
+        <Icon name="check" />
+        {T.WENT(done.box)}
       </td>
+      <td className="cta">
+        {done.event && (
+          <Button
+            off={stale}
+            data-stop=""
+            aria-label={`${T.UNDO}, ${row.paciente_id}`}
+            onClick={() => undo(done)}
+          >
+            {T.UNDO}
+          </Button>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/** Who, how long, how late, and what to do. The rest is in the panel of the person. */
+function Row({ row, context, next }: { row: QueueRow; context: RowContext; next: boolean }) {
+  const marks = marksOf(row, context);
+  const step = actionOf(row, context);
+  // The one state whose button does not explain itself.
+  const pending = step.tipo === 'pasar' && step.box === null;
+  return (
+    <tr
+      className="row"
+      data-row={row.paciente_id}
+      data-triage={row.categoria_triage}
+      data-box={step.box ?? undefined}
+    >
       <th scope="row" className="who-line">
         <PatientCode id={row.paciente_id} stop />
         <CategoryBadge category={row.categoria_triage} />
-        <span className="mark state-phone" data-tone={phone?.tone} aria-hidden="true">
-          {phone?.short}
-        </span>
-      </th>
-      <td className="mark" data-tone={mark?.tone}>
-        {mark && <RowMark text={mark.text} />}
-        {others.length > 0 && (
-          <span className="visually-hidden">. {others.map(({ text }) => text).join('. ')}</span>
-        )}
-      </td>
-      <td className="wait">
-        <Duration minutes={row.espera_min} />
-      </td>
-      <td className="left">
-        {row.excedido_min > 0 ? (
-          <span className="over">
-            <Icon name="clock" />
-            <span>
-              <span className="visually-hidden">Excedida por </span>+
-              <Duration minutes={row.excedido_min} />
-            </span>
+        {next && <b className="next">{T.NEXT}</b>}
+        {pending && marks[0] && (
+          <span className="mark" aria-hidden="true">
+            {marks[0].text}
           </span>
-        ) : (
-          row.categoria_triage !== 1 && (
-            <span className="muted">
-              <span className="long">{T.LEFT(left)}</span>
-              <span className="short" title={T.LEFT(left)}>
-                {T.ET23(row.objetivo_min)}
-              </span>
-            </span>
-          )
         )}
-      </td>
-      <td className="second">
-        <SecondAction row={row} context={context} />
+        {marks.length > 0 && (
+          <span className="visually-hidden">{marks.map(({ text }) => text).join('. ')}</span>
+        )}
+      </th>
+      <td className="wait">{durationLabel(row.espera_min)}</td>
+      <td className="left">
+        {row.excedido_min > 0 && <span className="over">+{durationLabel(row.excedido_min)}</span>}
       </td>
       <td className="cta">
-        <MainAction row={row} context={context} />
+        <StepButton row={row} step={step} soft={!next} />
       </td>
     </tr>
   );
@@ -140,15 +135,13 @@ interface GroupProps {
 function GroupTitle({ category, rows }: GroupProps) {
   const raised = rows.filter((row) => row.escalada).length;
   return (
-    <tr className={category === 1 ? 'group first-group' : 'group'}>
-      <th scope="colgroup" colSpan={7}>
-        <b>{T.ET1(category, rows.length)}</b>
-        {raised > 0 && (
-          <>
-            <span className="long">{T.ET2(category + 1, raised)}</span>
-            <span className="short">{T.ET2_SHORT(category + 1, raised)}</span>
-          </>
-        )}
+    <tr className="group">
+      <th scope="colgroup" colSpan={4}>
+        <b>
+          <span className="long">{T.ET1_AS} </span>
+          {T.ET1(category, rows.length)}
+        </b>
+        {raised > 0 && <span>{T.ET2(category + 1, raised)}</span>}
       </th>
     </tr>
   );
@@ -164,40 +157,45 @@ interface QueueTableProps {
 
 /** In the official order. The titles count the whole queue, also with a filter. */
 export function QueueTable({ rows, context }: QueueTableProps) {
-  const { list } = useTurn();
+  const { list, done } = useTurn();
   const body = useRef<HTMLTableSectionElement>(null);
   const { onKeyDown, onFocusRow } = useRovingRows(body);
   return (
     <table className="queue">
-      <caption>{T.TX1}</caption>
-      <thead className="visually-hidden">
-        <tr>
-          {[
-            T.UI7.place,
-            T.UI7.person,
-            T.UI7.state,
-            T.UI7.wait,
-            'Exceso',
-            'Otra acción',
-            'Acción',
-          ].map((title) => (
-            <th key={title} scope="col">
-              {title}
-            </th>
-          ))}
+      <caption className="visually-hidden">{T.TX1}</caption>
+      <thead>
+        <tr className="heads">
+          <th scope="col">{T.UI7.person}</th>
+          <th scope="col">{T.UI7.wait}</th>
+          <th scope="col">{T.HEAD_LATE}</th>
+          <th scope="col">
+            <span className="visually-hidden">Acción</span>
+          </th>
         </tr>
       </thead>
       <tbody ref={body} data-rows onKeyDown={onKeyDown} onFocus={onFocusRow}>
         {CATEGORIES.map((category) => {
-          const shown = rows.filter((row) => row.categoria_efectiva === category);
-          if (shown.length === 0) return null;
-          const group = list.cola.filter((row) => row.categoria_efectiva === category);
+          const inGroup = (row: QueueRow | null) => row?.categoria_efectiva === category;
+          const entries = withDone(
+            rows.filter(inGroup),
+            done.filter(({ row }) => inGroup(row)),
+          );
+          if (entries.length === 0) return null;
           return (
             <Fragment key={category}>
-              <GroupTitle category={category} rows={group} />
-              {shown.map((row) => (
-                <Row key={row.paciente_id} row={row} context={context} />
-              ))}
+              <GroupTitle category={category} rows={list.cola.filter(inGroup)} />
+              {entries.map(({ row, done: gone }) =>
+                gone ? (
+                  <GoneRow key={row.paciente_id} row={row} done={gone} />
+                ) : (
+                  <Row
+                    key={row.paciente_id}
+                    row={row}
+                    context={context}
+                    next={row.paciente_id === list.cola[0]?.paciente_id}
+                  />
+                ),
+              )}
             </Fragment>
           );
         })}

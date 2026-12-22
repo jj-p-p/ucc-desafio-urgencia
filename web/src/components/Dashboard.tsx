@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ClockCommand, ClockSpeed } from '../../../src/contract.ts';
+import type {
+  Board,
+  CareRow,
+  ClockCommand,
+  ClockSpeed,
+  DischargeType,
+  QueueRow,
+} from '../../../src/contract.ts';
 import {
   type FocusPlace,
   focusPlace,
@@ -16,7 +23,7 @@ import { isEnded, runsAlone } from '../lib/health.ts';
 import { heldChanges } from '../lib/held.ts';
 import { pendingOf, turnNoticesOf, waitingCount } from '../lib/pending.ts';
 import { dismissals, type KeyValueStorage, type Theme } from '../lib/preferences.ts';
-import { boxOf, clashOf } from '../lib/queue.ts';
+import { boxOf, clashOf, type Done, UNDO_MS, withDone } from '../lib/queue.ts';
 import type { ReadyState, Session } from '../lib/session.ts';
 import { RECONNECTED } from '../lib/strip.ts';
 import * as T from '../lib/texts.ts';
@@ -41,7 +48,11 @@ import {
   TriageView,
   useMoreLoaded,
 } from './later.ts';
-import { Strip } from './Strip.tsx';
+
+const without = (board: Board, patient: string): Board => ({
+  ...board,
+  cola: board.cola.filter(({ paciente_id }) => paciente_id !== patient),
+});
 
 /** Dialogs open one over another: from the panel, moving somebody goes back to the panel. */
 function useDialogs() {
@@ -154,6 +165,15 @@ export function Dashboard(props: DashboardProps) {
     return showNow();
   }, [api, session, turnId, showNow]);
 
+  /** The new board, without moving what somebody has under their hand. */
+  const refresh = useCallback(async () => {
+    try {
+      session.accept(await api.board(turnId));
+    } catch {
+      // It will arrive when there is a connection again.
+    }
+  }, [api, session, turnId]);
+
   const ended = isEnded(board);
   const requestBox = useCallback(
     async (patient: string) => {
@@ -162,7 +182,7 @@ export function Dashboard(props: DashboardProps) {
       try {
         await api.requestBox(turnId, patient);
         setRefused((current) => new Set([...current].filter((code) => code !== patient)));
-        tell({ text: T.RC7(patient) });
+        tell({ text: T.RC7(patient), quiet: true });
       } catch (error) {
         const code = error instanceof ApiError ? error.code : null;
         const busy = code === 'demasiadas_solicitudes' || code === 'sin_capacidad';
@@ -171,9 +191,97 @@ export function Dashboard(props: DashboardProps) {
       } finally {
         asking.current.delete(patient);
       }
-      await sync();
+      await refresh();
     },
-    [api, turnId, tell, refuse, sync],
+    [api, turnId, tell, refuse, refresh],
+  );
+
+  // ---- One click, and a while to take it back
+  const [done, setDone] = useState<readonly Done[]>([]);
+  // Not under the hand: the rows below would jump to where the next click is going.
+  useEffect(() => {
+    const [oldest] = done;
+    if (!oldest || still) return;
+    const drop = () => setDone((all) => all.filter(({ at }) => Date.now() - at < UNDO_MS));
+    const timer = setTimeout(drop, Math.max(0, oldest.at + UNDO_MS - Date.now()) + 20);
+    return () => clearTimeout(timer);
+  }, [done, still]);
+
+  /** Orders of one click, never two at once for the same person. */
+  const oneClick = useCallback(
+    async (patient: string, fact: string | null, work: () => Promise<void>) => {
+      if (asking.current.has(patient)) return;
+      asking.current.add(patient);
+      try {
+        await work();
+      } catch (error) {
+        refuse(failureText(error, fact, patient));
+        await sync();
+      } finally {
+        asking.current.delete(patient);
+      }
+    },
+    [refuse, sync],
+  );
+
+  const moveNow = useCallback(
+    (row: QueueRow, box: string) => {
+      const { paciente_id: patient, visita, categoria_efectiva } = row;
+      void oneClick(patient, T.STEP_TO(box), async () => {
+        const answer = await api.care(turnId, patient, { visita, box });
+        const { episodio, evento_anulable: event } = answer;
+        const where = episodio?.box ?? box;
+        const group = withDone(
+          list.cola.filter((other) => other.categoria_efectiva === categoria_efectiva),
+          done.filter((gone) => gone.row?.categoria_efectiva === categoria_efectiva),
+        );
+        const place = group.findIndex((entry) => entry.row.paciente_id === patient);
+        const at = Date.now();
+        setDone((all) => [
+          ...all,
+          { tipo: 'paso', paciente: patient, box: where, hour: null, event, row, place, at },
+        ]);
+        // Only this person leaves the list: nobody else moves because of a click.
+        show((shown) => without(shown, patient));
+        const hour = (episodio?.hora_atencion ?? '').slice(11, 16);
+        tell({ text: T.RC3(patient, where, hour), quiet: true });
+        await refresh();
+      });
+    },
+    [api, turnId, list, done, show, tell, oneClick, refresh],
+  );
+
+  const leaveNow = useCallback(
+    (care: CareRow, tipo: DischargeType) => {
+      const { paciente_id: patient, visita, box } = care;
+      void oneClick(patient, T.EXIT, async () => {
+        const { evento_anulable: event } = await api.discharge(turnId, patient, { visita, tipo });
+        const at = Date.now();
+        setDone((all) => [
+          ...all,
+          { tipo: 'salida', paciente: patient, box, hour: null, event, row: null, place: 0, at },
+        ]);
+        tell({ text: `${T.WENT_OUT(patient)}.`, quiet: true });
+        await sync();
+      });
+    },
+    [api, turnId, tell, oneClick, sync],
+  );
+
+  const undo = useCallback(
+    (gone: Done) => {
+      const { paciente, event, box, tipo, row } = gone;
+      if (!event) return;
+      void oneClick(paciente, null, async () => {
+        const { episodio } = await api.annul(turnId, event, { motivo: 'error_de_registro' });
+        setDone((all) => all.filter((other) => other !== gone));
+        if (tipo === 'salida') tell({ text: T.RC25(paciente, box) });
+        else if (episodio?.etapa === 'en_atencion') tell({ text: T.RC26(paciente, box) });
+        else tell({ text: T.RC21(paciente, row?.posicion ?? null) });
+        await sync();
+      });
+    },
+    [api, turnId, tell, oneClick, sync],
   );
 
   const callPerson = useCallback(
@@ -309,7 +417,7 @@ export function Dashboard(props: DashboardProps) {
     };
   }, [view, hasDemo]);
 
-  const { onFocus, onBlur } = useKeptFocus(list);
+  const { onFocus, onBlur } = useKeptFocus(list, done);
   const turn: Turn = {
     api,
     board,
@@ -333,6 +441,11 @@ export function Dashboard(props: DashboardProps) {
     dismissed,
     volvio,
     ended,
+    view,
+    done,
+    moveNow,
+    leaveNow,
+    undo,
     stale: health === 'sin_datos',
     receipt,
     refusal,
@@ -375,7 +488,6 @@ export function Dashboard(props: DashboardProps) {
       {/* biome-ignore lint/a11y/noStaticElementInteractions: only remembers where the focus was */}
       <div className="shell" onFocus={onFocus} onBlur={onBlur}>
         <Header current={view} />
-        <Strip />
         {view === 'triage' && <TriageView />}
         {view === 'boxes' && <BoxesView />}
         {view === 'historial' && <HistoryView section={section} />}

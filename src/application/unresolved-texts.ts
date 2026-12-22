@@ -29,14 +29,14 @@ export function unresolvedText(
     case 'missing_arrival': {
       const closedAt = visit?.closedAt ?? null;
       return closedAt !== null && events.some(({ kind }) => kind === 'arrival')
-        ? `${patientId} volvió a las ${time(since)} con triage C${category}, pero su salida anterior figura a las ${time(closedAt)}. Si salió antes de volver, registra esa salida con su hora real: su llegada y su triage quedarán registrados.`
+        ? `${patientId} volvió a las ${time(since)} con triage C${category}, pero su salida anterior está registrada a las ${time(closedAt)}. Si salió antes de volver, registra esa salida con su hora real: su llegada y su triage quedarán registrados.`
         : `${patientId} tiene triage C${category} de las ${triagedAt} y falta su llegada. Regístrala con hora ${triagedAt} o anterior; si es posterior, hay que repetir el triage.`;
     }
     case 'missing_close': {
       const triage = category === null ? '' : `, con triage C${category}`;
       const care = visit?.careStart;
       const place = care ? ` en ${care.box} desde las ${time(care.at)}` : '';
-      return `${patientId} volvió a llegar a las ${time(since)}${triage}, pero figura en atención${place}. Falta registrar su salida anterior.`;
+      return `${patientId} volvió a llegar a las ${time(since)}${triage}, pero sigue en atención${place}. Falta registrar su salida anterior.`;
     }
     case 'more_urgent_triage': {
       const current = `C${visit?.triage?.category}`;

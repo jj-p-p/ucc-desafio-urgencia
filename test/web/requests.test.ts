@@ -13,7 +13,7 @@ test.each<[string, Partial<AssignmentView>, EpisodeView, boolean, string]>([
     { estado: 'asignado', box: 'BOX-4' },
     visit,
     false,
-    'Camas asignó BOX-4 a PAC-204. Falta pasar.',
+    'Camas asignó BOX-4 a PAC-204. Por pasar.',
   ],
   [
     'used, whatever the case of the code',
@@ -36,7 +36,7 @@ test.each<[string, Partial<AssignmentView>, EpisodeView, boolean, string]>([
     false,
     'BOX-4 sigue a nombre de PAC-204 en camas, pero PAC-204 pasó a BOX-2.',
   ],
-  ['in an ended turn', {}, visit, true, 'PAC-204 quedó sin box confirmado.'],
+  ['in an ended turn', {}, visit, true, 'PAC-204 quedó sin box.'],
 ])('%s', (_, part, episode, ended, expected) => {
   expect(requestText(assignment(part), episode, ended)).toBe(expected);
 });

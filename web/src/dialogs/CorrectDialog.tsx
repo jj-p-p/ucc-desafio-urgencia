@@ -7,7 +7,7 @@ import { Sentence } from '../components/pieces.tsx';
 import { clockTime, minutesBetween } from '../lib/format.ts';
 import * as T from '../lib/texts-views.ts';
 import { useOrder, useTurn } from '../turn.ts';
-import { BoxPicker, isBoxName } from './BoxPicker.tsx';
+import { BoxPicker, isBoxName, peopleIn } from './BoxPicker.tsx';
 import { careReceipt } from './MoveDialog.tsx';
 import { Cancel, Close, Failure, hourOf, placeIn, usePerson } from './shared.tsx';
 
@@ -41,7 +41,7 @@ export function CorrectDialog({ patient }: { patient: string }) {
   const hour = clockTime(care.desde);
   const known = board.boxes.find((view) => view.box.toLowerCase() === box.toLowerCase());
   const name = known?.box ?? box;
-  const ready = isBoxName(name) && name.toLowerCase() !== care.box.toLowerCase();
+  const ready = isBoxName(name) && peopleIn(board, name).length === 0;
 
   async function change() {
     if (!care || !own || !ready) return;
@@ -177,14 +177,15 @@ export function CorrectDialog({ patient }: { patient: string }) {
     );
   }
   return (
-    <Dialog key="elegir" title={<Sentence>{T.CO1.title(patient)}</Sentence>} onClose={close}>
-      <p>
-        <Sentence>{T.CO1_HELP.text(care.box, hour)}</Sentence>
-      </p>
+    <Dialog
+      key="elegir"
+      title={<Sentence>{T.CO1.title(patient, care.box)}</Sentence>}
+      onClose={close}
+    >
       <div className="choices">
         <button type="button" className="choice" onClick={() => setStep('box')}>
           <b>{T.CO1.box}</b>
-          <span>{T.CO1_HELP.box}</span>
+          <span>{T.CO1_HELP.box(hour)}</span>
         </button>
         <button type="button" className="choice" onClick={() => setStep('anular')}>
           <b>{T.CO1.back}</b>

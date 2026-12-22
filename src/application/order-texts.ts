@@ -21,7 +21,7 @@ export function earlierText(
   now: Minute,
 ): string {
   const { patientId, at } = event;
-  return `${refused(event)} a las ${timeText(at, now)}: lo último que figura es de las ${timeText(latest, now)}. ${whereText(patientId, visit, now)} Revisa la hora o corrige primero ese registro.`;
+  return `${refused(event)} a las ${timeText(at, now)}: lo último registrado es de las ${timeText(latest, now)}. ${whereText(patientId, visit, now)} Revisa la hora o corrige primero ese registro.`;
 }
 
 export function displacesText(event: ClinicalEvent, visit: Episode | null, now: Minute): string {
@@ -32,8 +32,21 @@ export function changedText(patientId: string, visit: Episode | null, now: Minut
   return `No se registró nada: los datos de ${patientId} cambiaron. ${whereText(patientId, visit, now)}`;
 }
 
+export function notInCareText(patientId: string, visit: Episode, now: Minute): string {
+  return `No se registró nada: ${whereText(patientId, visit, now)}`;
+}
+
+/** Para la bitácora. */
+export function stayText(patientId: string, box: string): string {
+  return `${patientId} sigue en ${box}: lo confirmó una persona.`;
+}
+
+export function stayAfterEndText(patientId: string, box: string, endedAt: string): string {
+  return `No se registró que ${patientId} sigue en ${box}: el turno terminó a las ${endedAt}. Extiende el turno para seguir registrando.`;
+}
+
 export function unknownPersonText(patientId: string): string {
-  return `${patientId} no figura en este turno. Revisa el código; si llegó, registra su llegada.`;
+  return `${patientId} no está en este turno. Revisa el código; si llegó, registra su llegada.`;
 }
 
 export function alreadyInCareText(
@@ -70,7 +83,7 @@ export function boxInUseText(
 }
 
 export function alreadyLeftText(patientId: string, closedAt: Minute, now: Minute): string {
-  return `No se registró la salida de ${patientId}: ya figura una a las ${timeText(closedAt, now)}. Si esa está mal, corrígela primero. Si volvió, registra su llegada.`;
+  return `No se registró la salida de ${patientId}: ya hay una a las ${timeText(closedAt, now)}. Si esa está mal, corrígela primero. Si volvió, registra su llegada.`;
 }
 
 export function alreadyTriagedText(patientId: string, category: number): string {

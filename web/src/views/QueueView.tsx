@@ -1,17 +1,21 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { Board, QueueRow } from '../../../src/contract.ts';
+import { BoxTiles } from '../components/BoxTiles.tsx';
 import { Button } from '../components/Button.tsx';
 import { EndedCard } from '../components/EndedCard.tsx';
 import { ViewLink } from '../components/Header.tsx';
 import { HeldNotice } from '../components/HeldNotice.tsx';
-import { NowCard, useUpToDate } from '../components/NowCard.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { EmptyState } from '../components/pieces.tsx';
 import { QueueTable } from '../components/QueueTable.tsx';
 import { ReceiptLine } from '../components/ReceiptLine.tsx';
-import { CategoryChips, WaitTimes } from '../components/WaitTimes.tsx';
+import { Refusal } from '../components/Refusal.tsx';
+import { useUpToDate } from '../components/state.ts';
+import { categoryDetail, WaitTimes } from '../components/WaitTimes.tsx';
 import { TITLE_ID, useKeptScroll, useNarrow } from '../hooks.ts';
 import { clockTime, minutesBetween } from '../lib/format.ts';
 import { type Filter, filterRows } from '../lib/queue.ts';
+import { RECONNECTED } from '../lib/strip.ts';
 import * as T from '../lib/texts.ts';
 import { placeLink } from '../lib/view.ts';
 import { useTurn } from '../turn.ts';
@@ -19,7 +23,6 @@ import { useTurn } from '../turn.ts';
 // ---------------------------------------------------------------- What stays out of sight
 
 interface Hidden {
-  total: number;
   urgent: number;
   first: string | null;
 }
@@ -64,7 +67,7 @@ function useHidden(scroller: RefObject<HTMLElement | null>, rows: readonly Queue
 
   const hidden = visible ? rows.filter(({ paciente_id }) => !visible.has(paciente_id)) : [];
   const urgent = hidden.filter((row) => row.categoria_triage <= 2);
-  return { total: hidden.length, urgent: urgent.length, first: urgent[0]?.paciente_id ?? null };
+  return { urgent: urgent.length, first: urgent[0]?.paciente_id ?? null };
 }
 
 // ---------------------------------------------------------------- Empty
@@ -162,15 +165,35 @@ function ProgressLine({ board }: { board: Board }) {
 
 // ---------------------------------------------------------------- View
 
+/** Whatever happened while nobody looked can be registered now, or dismissed. */
+function useAsked(): { key: string; text: string } | null {
+  const { notices, dismissed, volvio } = useTurn();
+  const jump = notices.find((notice) => notice.tipo === 'salto');
+  if (jump && !dismissed.has(jump.clave)) {
+    return { key: jump.clave, text: T.FR16(jump.desde, jump.hasta) };
+  }
+  return volvio ? { key: RECONNECTED, text: T.FR13 } : null;
+}
+
 /** The filter of a link from another view: «C1 y C2» or «Con box» of what is left open. */
 let nextFilter: Filter | null = null;
 export function openQueueWith(filter: Filter) {
   nextFilter = filter;
 }
 
+/** The box of the row under the pointer or with the focus, to find it at once beside the queue. */
+function useLitBox() {
+  const [lit, setLit] = useState<string | null>(null);
+  const follow = ({ target }: { target: EventTarget }) =>
+    setLit((target as Element).closest<HTMLElement>('[data-row]')?.dataset.box ?? null);
+  const off = () => setLit(null);
+  return { lit, litProps: { onMouseOver: follow, onFocusCapture: follow, onMouseLeave: off } };
+}
+
 export function QueueView() {
   const turn = useTurn();
-  const { list, listPending, listProps, ended, receipt, held, refused } = turn;
+  const { board, list, listPending, listProps, ended, held, refusal, receipt, refused } = turn;
+  const { stale, dismiss, open } = turn;
   const [filter, setFilter] = useState<Filter>(() => {
     const asked = nextFilter ?? 'toda';
     nextFilter = null;
@@ -181,8 +204,10 @@ export function QueueView() {
   const rows = filterRows(list.cola, filter, listPending);
   useKeptScroll(scroller, 'cola');
   const hidden = useHidden(scroller, list.cola);
-  const count = (group: 'con_box' | 'c1_y_c2') => listPending[group].personas.length;
+  const { lit, litProps } = useLitBox();
   const total = list.cola.length;
+  const group = list.resumen.por_triage.find(({ categoria }) => categoria === filter);
+  const nobody = total === 0 && turn.done.length === 0;
 
   function choose(next: Filter) {
     setFilter(next);
@@ -204,43 +229,53 @@ export function QueueView() {
   const filterText = {
     toda: '',
     con_box: T.ET11.toLowerCase(),
-    c1_y_c2: 'C1 y C2 de triage',
-    excedidas: 'excedidas',
+    c1_y_c2: 'C1 y C2',
+    excedidas: 'atrasadas',
   };
-  const chip = (value: Filter, text: string) => (
-    <Button
-      className="filter"
-      aria-pressed={filter === value}
-      onClick={() => choose(filter === value ? 'toda' : value)}
-    >
-      {text}
-    </Button>
-  );
-  const context = { board: list, ended, refused };
+  // Who is in each box is always the last known: no button may promise a box in use.
+  const context = { board: { ...list, boxes: board.boxes }, ended, refused };
+  const asked = useAsked();
+  const answered = refusal !== null || held > 0 || (receipt !== null && !receipt.quiet);
+  const down = board.sistema_camas.estado === 'caido' && !ended && total > 0;
+  // One thing at a time, the most recent answer first.
+  let idle: 'filter' | 'asked' | 'down' | 'below' | null = null;
+  if (!answered) {
+    if (filter !== 'toda') idle = 'filter';
+    else if (asked) idle = 'asked';
+    else if (down) idle = 'down';
+    else if (hidden.urgent > 0) idle = 'below';
+  }
   return (
     <main className="body v-cola">
-      <h2 id={TITLE_ID} tabIndex={-1} className="view-title">
+      <h2 id={TITLE_ID} tabIndex={-1} className="visually-hidden">
         Cola
       </h2>
-      {narrow && (ended ? <EndedCard /> : <NowCard narrow onMore={() => choose('con_box')} />)}
+      {ended && <EndedCard className="wide" />}
       <section className="panel" aria-label="Personas en la cola" {...listProps}>
         <header>
-          {chip('toda', T.ET14.all(total))}
-          {chip('con_box', T.ET14.boxed(count('con_box')))}
-          {chip('c1_y_c2', T.UI6.urgent(count('c1_y_c2')))}
-          <span className="result muted">{T.CA5}</span>
-          <span className="held">
-            <HeldNotice />
-          </span>
+          <span className="label">{T.LATE_TITLE}</span>
+          <WaitTimes filter={filter} onFilter={choose} />
+          <button type="button" className="fix" popoverTarget="orden" aria-label={T.ORDER_HELP}>
+            <Icon name="question" />
+          </button>
+          <div id="orden" popover="auto" className="help">
+            <b>{T.ORDER_HELP}</b>
+            <p>{T.TX1}</p>
+          </div>
         </header>
         <ProgressLine board={list} />
-        {total === 0 ? (
+        {nobody ? (
           <EmptyQueue board={list} />
         ) : (
           // biome-ignore lint/a11y/useSemanticElements: a scrolling region of the panel
-          <div className="scroll" ref={scroller} role="region" aria-label="Lista de la cola">
-            {narrow && <CategoryChips filter={filter} onFilter={choose} />}
-            {rows.length === 0 ? (
+          <div
+            className="scroll"
+            ref={scroller}
+            role="region"
+            aria-label="Lista de la cola"
+            {...litProps}
+          >
+            {rows.length === 0 && turn.done.length === 0 ? (
               <EmptyState>
                 {typeof filter === 'number'
                   ? T.VA4(
@@ -254,53 +289,62 @@ export function QueueView() {
             )}
           </div>
         )}
-        <footer
-          className="tail"
-          data-held={held > 0 || undefined}
-          data-done={receipt ? '' : undefined}
-        >
-          <span className="held-foot">
-            <HeldNotice />
-          </span>
-          <span className="tx3 count-hidden">
-            {filter === 'toda' ? (
-              <>
-                <span>
-                  {T.TX3.out} <b>{hidden.total}</b>. <span className="long">{T.TX3.urgent}</span>
-                  <span className="short">C1 y C2:</span> <b>{hidden.urgent}</b>.{' '}
-                </span>
-                {hidden.urgent > 0 && (
-                  <Button kind="link" onClick={showFirst}>
-                    {T.TX3_GO}
-                  </Button>
-                )}
-              </>
-            ) : (
-              <>
-                <span>
-                  {T.TX2(
-                    rows.length,
-                    total,
-                    typeof filter === 'number' ? T.TX2_TRIAGE(filter) : filterText[filter],
-                  )}{' '}
-                </span>
-                <Button kind="link" onClick={() => choose('toda')}>
-                  {T.TX2_CLEAR}
-                </Button>
-              </>
-            )}
-          </span>
+        <footer className="tail" data-said={answered || idle !== null || undefined}>
+          <Refusal />
+          <HeldNotice />
+          {idle === 'filter' && (
+            <>
+              <span>
+                {T.TX2(
+                  rows.length,
+                  total,
+                  typeof filter === 'number' ? `C${filter}` : filterText[filter],
+                )}{' '}
+                {group && categoryDetail(list, group)}
+              </span>
+              <Button kind="link" onClick={() => choose('toda')}>
+                {T.TX2_CLEAR}
+              </Button>
+            </>
+          )}
           <span className="done-slot" role="status">
             <ReceiptLine />
           </span>
+          {idle === 'asked' && asked && (
+            <>
+              <span>{asked.text}</span>
+              <Button
+                kind="link"
+                off={stale}
+                onClick={() => {
+                  dismiss(asked.key);
+                  open({ tipo: 'hecho', draft: {} });
+                }}
+              >
+                {T.BD.pastFact}
+              </Button>
+              <button
+                type="button"
+                className="fix"
+                aria-label="Descartar aviso"
+                onClick={() => dismiss(asked.key)}
+              >
+                <Icon name="close" />
+              </button>
+            </>
+          )}
+          {idle === 'down' && <span className="pending">{T.BEDS_DOWN}</span>}
+          {idle === 'below' && (
+            <span className="count-hidden">
+              {T.TX3} <b>{hidden.urgent}</b>{' '}
+              <Button kind="link" onClick={showFirst}>
+                {T.TX3_GO}
+              </Button>
+            </span>
+          )}
         </footer>
       </section>
-      {!narrow && (
-        <aside aria-label="Qué hacer y tiempos">
-          {ended ? <EndedCard /> : <NowCard narrow={false} onMore={() => choose('con_box')} />}
-          <WaitTimes filter={filter} onFilter={choose} />
-        </aside>
-      )}
+      {!narrow && <BoxTiles lit={lit} />}
     </main>
   );
 }

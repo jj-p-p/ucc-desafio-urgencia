@@ -39,6 +39,7 @@ import {
 } from './requests.ts';
 import { refuseWithoutRoom } from './room.ts';
 import { type Decider, deciderOf, HANDOVER_MINUTES, isSimulated } from './simulated-turn.ts';
+import { confirmStay } from './stays.ts';
 import { endCare, registerArrival, registerTriage, startCare } from './steps.ts';
 import { timeText } from './texts.ts';
 import { openTurnSession, type TurnSession } from './turn-session.ts';
@@ -300,6 +301,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
     startCare: order(startCare),
     endCare: order(endCare),
     clarify: order(clarify),
+    confirmStay: order(confirmStay),
     annul: (turnId, eventId, command) => use(turnId, (turn) => annul(turn, eventId, command)),
 
     requestBox: (turnId, patientId) => use(turnId, (turn) => turn.beds.request(patientId)),

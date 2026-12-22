@@ -29,9 +29,6 @@ export const RC1 = (patient: string, hour: string) =>
   `${patient} llegó a las ${hour}. Falta su triage.`;
 export const RC2 = (patient: string, category: number, place: number | null) =>
   `${patient} quedó en C${category}${place === null ? '' : `, lugar ${place}`}.`;
-export const RC3 = (patient: string, box: string, hour: string) =>
-  `${patient} pasó a ${box} a las ${hour}. Está en Boxes.`;
-export const RC3_SHORT = (patient: string, box: string) => `${patient} en ${box}`;
 export const RC4 = (patient: string, type: 'alta' | 'hospitalizacion', hour: string) =>
   `${patient} salió ${type === 'alta' ? 'con alta' : 'a hospitalización'} a las ${hour}.`;
 export const RC5 = (patient: string, box: string, hour: string) =>
@@ -64,26 +61,20 @@ export const RC15 = (count: number, first: number, reason: string) =>
 export const RC16 = (box: string, patient: string) =>
   `${box} quedó como revisado. En camas puede seguir a nombre de ${patient}.`;
 export const RC17 = (patient: string, box: string, hour: string, before: string) =>
-  `${patient} figura ahora en ${box}, desde las ${hour}. Antes figuraba en ${before}: revisa quién está ahí.`;
+  `${patient} está ahora en ${box}, desde las ${hour}. Antes estaba en ${before}.`;
 export const RC18 = (patient: string, from: number, to: number, place: number | null) =>
   `La categoría de ${patient} se corrigió de C${from} a C${to}.${inPlace(place)}`;
 export const RC19 = (from: string, to: string) => `El turno avanzó de ${from} a ${to}.`;
 export const RC20 = (patient: string, box: string, hour: string) =>
   `${patient} volvió a la cola con toda su espera. Falta registrar quién pasó a ${box} a las ${hour}.`;
-export const RC21 = (patient: string, place: number | null) =>
-  `${patient} volvió a la cola con toda su espera.${inPlace(place)}`;
 export const RC22 = (patient: string, hour: string, category: number) =>
   `Se registró que ${patient} empeoró a las ${hour}. Su lugar no cambió: sigue como C${category}. Falta elegir un box.`;
 export const RC23 = (patient: string) =>
   `Se anuló la llegada de ${patient}. Ya no aparece en ninguna vista, salvo Historial.`;
 export const RC24 = (patient: string) =>
   `Se anuló el triage de ${patient}. Está en Esperando triage: falta su triage.`;
-export const RC25 = (patient: string, box: string) =>
-  `Se anuló la salida de ${patient}. Figura otra vez en atención en ${box}.`;
-export const RC26 = (patient: string, box: string) =>
-  `${patient} sigue en atención en ${box}: lo informó otro sistema.`;
 export const RC27 = (patient: string, hour: string) =>
-  `La salida de ${patient} figura ahora a las ${hour}. Abre ${patient} para ver dónde está.`;
+  `La salida de ${patient} quedó a las ${hour}. Abre ${patient} para ver dónde está.`;
 /** A row of «Por aclarar» closed by hand. */
 export const CLARIFIED = (patient: string) => `Se aclaró el aviso de ${patient}.`;
 export const NOBODY_ENTERED = (box: string) => `Se aclaró que nadie pasó a ${box}.`;
@@ -96,22 +87,30 @@ export const CF1 = (patient: string, box: string | null) =>
 /** After the badge, which already says the category. */
 export const CF2 = (wait: number) => `Espera ${durationLabel(wait)}.`;
 export const CF3 = {
-  nobody: 'nadie figura',
-  one: (patient: string) => `figura ${patient}`,
-  some: (count: number) => `figuran ${count}`,
+  nobody: 'Vacío',
+  some: (count: number) => `${count} personas`,
+  waits: (patient: string) => `espera a ${patient}`,
 };
-export const CF4 = 'Según los eventos recibidos. No indica disponibilidad.';
+export const CF4 = 'Según lo registrado en este turno.';
 export const CF5 = {
   one: (box: string, patient: string, hour: string) =>
-    `En ${box} figura ${patient} en atención desde las ${hour}. Revisa el box antes de continuar.`,
+    `En ${box} está ${patient} desde las ${hour}.`,
   some: (box: string, count: number) =>
-    `En ${box} figuran ${count} personas en atención. Revisa el box antes de continuar.`,
-  assigned: (box: string, patient: string) =>
-    `${box} también está asignado a ${patient}, que no ha pasado. Revisa quién pasa antes de continuar.`,
+    `En ${box} hay ${count} personas. Da salida a quienes ya no están.`,
+  assigned: (box: string, patient: string) => `${box} está reservado para ${patient}.`,
+  leaveFirst: (box: string, patient: string) =>
+    `En ${box} está ${patient}. Dale salida antes de poner ahí a otra persona.`,
 };
+export const MOVE_ANYWAY = 'Pasar igual';
+export const LEFT_AND_MOVE = (inside: string, patient: string) =>
+  `${inside} ya salió: pasar a ${patient}`;
+export const SHARE = (box: string, inside: string | null) =>
+  inside ? `Compartir ${box} con ${inside}` : `Compartir ${box}`;
+export const LEFT_NOT_MOVED = (inside: string, patient: string, reason: string) =>
+  `Se registró la salida de ${inside}, pero ${patient} no pasó. ${reason}`;
+export const SEE_BOX = (box: string) => `Ver quién está en ${box}`;
 export const CF6 = (box: string) =>
-  `${box} no ha aparecido en este turno. Revisa que esté bien escrito.`;
-export const CF7 = 'Sale de la cola y su espera termina a esta hora.';
+  `${box} no se ha usado en este turno. Revisa que esté bien escrito.`;
 /** The person is no longer where this dialog was opened, and the board does not say where. */
 export const CF8_GONE = (patient: string) =>
   `No se registró nada: los datos de ${patient} cambiaron. Abre ${patient} para ver dónde está.`;
@@ -129,7 +128,7 @@ export const ANOTHER = {
     `Queda con las mismas horas: llegada a las ${arrival} y triage C${category} a las ${triage}.`,
   code: 'Código nuevo',
   go: 'Registrar con ese código',
-  used: (patient: string) => `${patient} ya figura en este turno. Usa un código que nadie tenga.`,
+  used: (patient: string) => `${patient} ya está en este turno. Usa un código que nadie tenga.`,
 };
 export const CF10 = (patient: string, box: string) =>
   `No se registró nada: ${patient} sigue en ${box}. Si quien llegó es otra persona, registra su llegada con otro código.`;
@@ -146,10 +145,11 @@ export const CF12 = {
 };
 export const CF13 = {
   ask: (patient: string, hour: string) =>
-    `${patient} ya figura desde las ${hour}. ¿Es la misma persona?`,
+    `${patient} ya está desde las ${hour}. ¿Es la misma persona?`,
   same: 'Es la misma',
 };
-export const CF14 = (patient: string) => `No se registró otra llegada: ${patient} ya figura.`;
+export const CF14 = (patient: string) =>
+  `No se registró otra llegada: ${patient} ya está en este turno.`;
 export const CF15 = (count: number) =>
   many(
     count,
@@ -163,14 +163,13 @@ export const CF16 = {
   go: 'Avanzar el turno',
 };
 export const CO1 = {
-  title: (patient: string) => `¿Qué quieres corregir de ${patient}?`,
-  box: 'Está en otro box',
-  back: 'No debía pasar: devolver a la cola',
+  title: (patient: string, box: string) => `${patient} está en ${box}`,
+  box: 'Cambiar de box',
+  back: 'Devolver a la cola',
 };
 export const CO1_HELP = {
-  text: (box: string, hour: string) => `Figura en atención en ${box} desde las ${hour}.`,
-  box: 'Conserva la hora de su paso y no vuelve a la cola.',
-  back: 'Vuelve con toda su espera.',
+  box: (hour: string) => `Conserva la hora en que pasó, ${hour}.`,
+  back: 'Mantiene toda su espera.',
 };
 export const CO2 = {
   title: (patient: string, box: string) => `¿Anular el paso de ${patient} a ${box}?`,
@@ -200,7 +199,7 @@ export const CO5_HELP = {
 export const CO6 = (patient: string, now: number, triage: number) =>
   `¿${patient} empeoró? Ahora sería C${now}. Su lugar en la cola no cambia: sigue como C${triage}. Avisa al equipo y elige un box.`;
 export const CO7 = (patient: string, to: number, hour: string, from: number, over: number) =>
-  `${patient} queda en C${to} desde las ${hour}, no en C${from}.${over > 0 ? ` Figurará como excedida por ${durationLabel(over)}.` : ''}`;
+  `${patient} queda en C${to} desde las ${hour}, no en C${from}.${over > 0 ? ` Quedará atrasada ${durationLabel(over)}.` : ''}`;
 export const CO8 = (patient: string, to: number, hour: string, from: number) =>
   `${patient} queda en C${to} desde las ${hour}, no en C${from}, y se apagan sus avisos. Si mejoró mientras esperaba, no la corrijas.`;
 export const CO9 = (patient: string) =>
@@ -209,7 +208,7 @@ export const CO10 = (patient: string) =>
   `¿Anular el triage de ${patient}? Volverá a Esperando triage y su espera empezará de nuevo con el próximo triage.`;
 export const CO10_LINK = 'Este triage era de otra persona';
 export const CO11 = (patient: string, box: string) =>
-  `¿Anular la salida de ${patient}? Vuelve a figurar en atención en ${box}.`;
+  `¿Anular la salida de ${patient}? Vuelve a estar en ${box}.`;
 
 // ---------------------------------------------------------------- Buttons
 
@@ -241,29 +240,33 @@ export const AC11 = (box: string, hour: string, patient: string) =>
 export const WAITING_TRIAGE = { title: 'Esperando triage', order: 'Primero quien más lleva' };
 export const UNCLEAR_FOOT = 'Lo que se rechazó y puede cambiar dónde está alguien';
 export const NEW = 'Nuevo';
-export const NOBODY_TO_RECEIVE = 'Nadie por recibir';
-export const NOBODY_IN = (boxes: readonly string[]) => `Nadie figura en ${boxes.join(', ')}.`;
+export const BOX = {
+  empty: 'Vacío',
+  waits: 'Espera a',
+  go: 'Pasar',
+  several: (count: number) => `${count} personas`,
+};
+/** Leaving a box, in one click. */
+export const OUT = { alta: 'Alta', hospitalizacion: 'Hospitalizar' } as const;
 
 // ---------------------------------------------------------------- Empty
 
 export const VA5 = 'Nadie espera triage.';
 export const VA6 = 'Nada por aclarar.';
-export const VA7_BOX = 'Nadie figura aquí.';
 export const VA10 = 'No hay avisos vigentes.';
 export const VA12 = 'Todavía no llegan eventos.';
-export const OVER_BY = 'Excedida por';
-export const TO_MOVE = 'falta pasar';
+export const OVER_BY = 'Atrasada';
 
 // ---------------------------------------------------------------- Wall screens
 
 export const PP1 = 'Solo para zona de personal';
 export const PP2 = { next: ET3, boxed: ET11, after: 'Después' };
 export const PP3 = (people: readonly string[]) =>
-  people.length === 1 ? `ahí figura ${people[0]}` : `ahí figuran ${people.length}`;
+  people.length === 1 ? `ahí está ${people[0]}` : `ahí hay ${people.length}`;
 export const PP4 = {
   more: (count: number) => many(count, '1 más en la cola', '{n} más en la cola'),
   saturation: (count: number, threshold: number) =>
-    `Saturación: ${count} como C3. El umbral es ${threshold}`,
+    `Saturación: ${count} en C3. El límite es ${threshold}`,
   untriaged: (count: number) => `Sin triage: ${count}`,
 };
 export const PP5 = {
@@ -324,11 +327,11 @@ export const HI7 = {
   median: 'Mediana',
   p90: '9 de cada 10, hasta',
   waiting: 'Siguen esperando',
-  waitingOver: 'De ellas, excedidas',
+  waitingOver: 'De ellas, atrasadas',
 };
 export const UI10 = {
   urgent: 'C1 y C2 de triage esperando',
-  over: 'Excedidas',
+  over: 'Atrasadas',
   boxed: ET11,
   pending: 'Pendientes de box o con solicitud rechazada',
   triage: 'Sin triage o por aclarar',
@@ -397,9 +400,9 @@ export const UI42 = {
   wait: 'Espera',
   goal: 'Objetivo',
   now: 'atención inmediata',
-  over: 'Excedida por',
+  over: 'Atrasada',
   left: 'Le quedan',
-  as: 'Se atiende como',
+  as: 'Sube a',
 };
 export const PANEL = { unclear: 'Por aclarar', history: 'Historial' };
 
@@ -415,7 +418,7 @@ export const IN1 = {
   live: 'Abrir un turno sin datos',
 };
 export const IN3 =
-  'No encontramos el turno que estabas viendo. Puede haberse eliminado por falta de uso, o se perdieron sus datos. Si había personas esperando, aquí ya no figuran: ve a verlas y regístralas en un turno nuevo.';
+  'No encontramos el turno que estabas viendo. Puede haberse eliminado por falta de uso, o se perdieron sus datos. Si había personas esperando, aquí ya no están: ve a verlas y regístralas en un turno nuevo.';
 export const IN4 = (minutes: number) =>
   `Tu red abrió demasiados turnos. Intenta en ${many(minutes, '1 minuto', '{n} minutos')}.`;
 export const START_TITLE = {
@@ -441,7 +444,7 @@ export const UI37 = 'Qué vas a ver';
 export const UI38 =
   'La primera persona de la cola. Manda la categoría, de C1 a C5, y luego la espera desde el triage.';
 export const UI39 = {
-  sample: 'Excedida, +31 min',
+  sample: 'atrasada 31 min',
   text: 'Superó el tiempo objetivo de su categoría de triage.',
 };
 export const UI40 =
@@ -498,3 +501,5 @@ export const UI2 = {
   claro: 'Tema: claro',
   oscuro: 'Tema: oscuro',
 } as const;
+/** The view, and wherever a phrase names it. */
+export const IN_CARE = 'En atención';

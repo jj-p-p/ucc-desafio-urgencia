@@ -75,14 +75,14 @@ describe('people', () => {
     expect(longest(from)).toEqual([
       'C1 esperando: PAC-1, 4 min',
       'Por aclarar: PAC-301, triage C2',
-      'C2 de triage excedidas: 2; PAC-3, +80 min',
+      'C2 atrasadas: 2; PAC-3, +80 min',
     ]);
     for (const { pieces } of stripModel(from).steps) {
       expect(pieces.map(({ key }) => key)).toEqual(['c1', 'aclarar', 'c2']);
     }
     expect(stripModel(from).phone.lines.map(read)).toEqual([
       ['C1: PAC-1', 'Por aclarar: 1'],
-      ['C2 excedidas: 2, +80 min'],
+      ['C2 atrasadas: 2, +80 min'],
     ]);
   });
 
@@ -98,11 +98,11 @@ describe('people', () => {
     const seen = new Map(from.seen).set([...from.seen.keys()][0] ?? '', NOW);
     expect(longest({ ...from, seen })).toEqual([
       'PAC-2, C2, espera más de 10 min',
-      'C2 de triage excedidas: 2',
+      'C2 atrasadas: 2',
     ]);
     expect(longest({ ...from, seen, now: NOW + FRESH_MS - 1 })).toHaveLength(2);
     expect(longest({ ...from, seen, now: NOW + FRESH_MS })).toEqual([
-      'C2 de triage excedidas: 2; PAC-3, +80 min',
+      'C2 atrasadas: 2; PAC-3, +80 min',
     ]);
   });
 
@@ -159,9 +159,9 @@ describe('the board is not up to date', () => {
     const { steps, phone } = stripModel(from);
     for (const { pieces } of steps) {
       expect(read(pieces)[0]).toMatch(expected);
-      expect(read(pieces).slice(1)).toEqual(['C1: 1', 'C2 excedidas: 1']);
+      expect(read(pieces).slice(1)).toEqual(['C1: 1', 'C2 atrasadas: 1']);
     }
-    expect(read(phone.lines[1])).toEqual(['C1: 1', 'C2 excedidas: 1']);
+    expect(read(phone.lines[1])).toEqual(['C1: 1', 'C2 atrasadas: 1']);
   });
 
   test('an ended turn says how many people it leaves behind', () => {
@@ -250,7 +250,7 @@ describe('for a screen reader', () => {
 
   test('several overdue C2 are told by their number', () => {
     const shown = board({ cola: [c2('PAC-2', 11), c2('PAC-3', 12)] });
-    expect(news(shown)).toBe('C2 de triage excedidas: 2.');
+    expect(news(shown)).toBe('C2 atrasadas: 2.');
     expect(news(board({ cola: [c2('PAC-2', 21)] }))).toBe('PAC-2, C2, espera más de 20 min.');
   });
 
@@ -263,7 +263,7 @@ describe('for a screen reader', () => {
         }),
       ],
     });
-    expect(news(shown)).toBe('Camas asignó BOX-3 a PAC-204. Falta pasar.');
+    expect(news(shown)).toBe('Camas asignó BOX-3 a PAC-204. Por pasar.');
   });
 });
 

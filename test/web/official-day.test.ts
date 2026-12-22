@@ -61,7 +61,7 @@ test('along the whole day every count is the length of its list, and nobody is m
       overdueMinutes += 1;
       for (const text of stripOf(shown)) {
         expect(text).not.toContain('Sin avisos urgentes');
-        expect(text).toMatch(new RegExp(`excedidas: ${overdue.length}\\b|, C2, `));
+        expect(text).toMatch(new RegExp(`atrasadas: ${overdue.length}\\b|, C2, `));
       }
     }
   }
@@ -89,7 +89,8 @@ test('moving somebody and annulling it does not warn again about the same wait',
   const known = new Set(noticeKeys(before));
   const code = pendingOf(before).c2_excedida.personas[0] ?? '';
   expect(code).not.toBe('');
-  turn.passTo('BOX-3', {}, code);
+  // The only empty box at that hour: one in use is refused.
+  turn.passTo('BOX-4', {}, code);
   const inside = turn.board();
   expect(pendingOf(inside).c2_excedida.personas).not.toContain(code);
   expect(noticeKeys(inside).filter((key) => !known.has(key))).toEqual([]);

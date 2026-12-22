@@ -78,6 +78,7 @@ const orders = [
   [`${base}/pacientes/PAC-204/salida`, 'endCare', 'PAC-204'],
   [`${base}/eventos/tablero-1/anulacion`, 'annul', 'tablero-1'],
   [`${base}/pacientes/PAC-204/aclaracion`, 'clarify', 'PAC-204'],
+  [`${base}/pacientes/PAC-204/permanencia`, 'confirmStay', 'PAC-204'],
 ] as const;
 
 test.each(orders)(

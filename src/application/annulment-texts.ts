@@ -22,7 +22,7 @@ export function correctedText(before: ClinicalEvent, after: ClinicalEvent, now: 
 }
 
 export const UNKNOWN_RECORD_TEXT =
-  'No se cambió nada: ese registro ya no figura en el turno. Actualiza la página.';
+  'No se cambió nada: ese registro ya no está en el turno. Actualiza la página.';
 
 /** `origin` es quien lo informó; la jornada de ejemplo va con la simulación. */
 export function notFromBoardText(patientId: string, origin: Exclude<Origin, 'tablero'>): string {

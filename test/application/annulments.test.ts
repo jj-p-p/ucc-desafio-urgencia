@@ -122,7 +122,7 @@ describe('anular el paso a un box', () => {
     expect(turn.undo(eventId).isNew).toBe(false);
     turn.passTo('BOX-2');
     expect(refusal(turn, () => turn.undo(eventId))).toBe(
-      'No se anuló nada: ese registro de P ya se había anulado o corregido. P figura en atención en BOX-2 desde las 08:00.',
+      'No se anuló nada: ese registro de P ya se había anulado o corregido. P está en BOX-2 desde las 08:00.',
     );
   });
 
@@ -342,7 +342,7 @@ describe('corregir', () => {
     turn.passTo('BOX-4', {}, 'Q');
     for (const other of [corrige, undoableOf(turn, 'Q'), 'no-existe']) {
       expect(refusal(turn, () => turn.passTo('BOX-2', { corrige: other }))).toContain(
-        'los datos de P cambiaron. P figura en atención en BOX-3',
+        'los datos de P cambiaron. P está en BOX-3',
       );
     }
     expect(refusal(turn, () => turn.classify(1, { corrige: undoableOf(turn) }))).toContain(
@@ -400,7 +400,7 @@ describe('lo que no se anula', () => {
     const turn = pausedTurn();
     turn.passTo('BOX-1');
     expect(errorCode(() => turn.undo('no-existe'))).toBe('no_encontrado');
-    expect(() => turn.undo('no-existe')).toThrow('ese registro ya no figura en el turno');
+    expect(() => turn.undo('no-existe')).toThrow('ese registro ya no está en el turno');
     expect(errorCode(() => turn.undo(undoableOf(turn), 'porque sí'))).toBe('solicitud_invalida');
   });
 });

@@ -75,7 +75,7 @@ export function unclearSteps(row: UnresolvedRow, board: Board): UnclearStep[] {
   });
   const move: UnclearStep = ended
     ? pastFact({ hecho: 'atencion' })
-    : { text: T.BF.moveSomewhere, dialog: { tipo: 'pasar', paciente: paciente_id } };
+    : { text: T.BF.choose, dialog: { tipo: 'pasar', paciente: paciente_id } };
 
   switch (row.causa) {
     case 'falta_llegada':

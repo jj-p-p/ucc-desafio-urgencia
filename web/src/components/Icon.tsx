@@ -3,6 +3,8 @@ import type { ReactElement } from 'react';
 const GLYPHS = {
   book: <path d="M5 4h14v16H5zM9 8h6M9 12h6" />,
   door: <path d="M5 21V4h10v17M3 21h18M12 12h.01" />,
+  enter: <path d="M14 4h5v16h-5M3 12h11M10 7.5l4.5 4.5-4.5 4.5" />,
+  exit: <path d="M10 4H5v16h5M9 12h11M16 7.5l4.5 4.5-4.5 4.5" />,
   down: <path d="m6 9 6 6 6-6" />,
   edit: <path d="m4 20 4-1L19 8l-3-3L5 16l-1 4ZM13 8l3 3" />,
   list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,

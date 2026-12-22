@@ -66,7 +66,7 @@ describe('llegada', () => {
     expect(turn.board().version).toBe(version + 1);
     expect(refusalOf(turn, () => turn.arrive('P', { hora: time('08:05') }))).toEqual([
       'estado_no_permite',
-      'No se registró la llegada de P: ya figura desde las 08:00. Si es otra persona, usa otro código.',
+      'No se registró la llegada de P: ya llegó a las 08:00. Si es otra persona, usa otro código.',
     ]);
   });
 
@@ -74,7 +74,7 @@ describe('llegada', () => {
     const turn = openTurn();
     turn.send(...waiting('P', '07:00'));
     const message =
-      'No se registró la llegada de P: ya figura desde las 07:00. Si es otra persona, usa otro código.';
+      'No se registró la llegada de P: ya llegó a las 07:00. Si es otra persona, usa otro código.';
     expect(refusalOf(turn, () => turn.arrive())).toEqual(['estado_no_permite', message]);
     turn.send(careStart('I', '07:10'));
     expect(refusalOf(turn, () => turn.arrive())).toEqual(['estado_no_permite', message]);
@@ -126,7 +126,7 @@ describe('llegada', () => {
     turn.send(...waiting('P', '07:00'), careStart('I', '07:10'), discharge('A', '07:20'));
     expect(refusalOf(turn, () => turn.arrive('P', { hora: time('06:30') }))).toEqual([
       'estado_no_permite',
-      'No se registró la llegada de P a las 06:30: lo último que figura es de las 07:20. P ya salió a las 07:20. Revisa la hora o corrige primero ese registro.',
+      'No se registró la llegada de P a las 06:30: lo último registrado es de las 07:20. P ya salió a las 07:20. Revisa la hora o corrige primero ese registro.',
     ]);
     expect(turn.arrive('P', { hora: time('07:20') }).isNew).toBe(true);
   });
@@ -185,7 +185,7 @@ describe('triage', () => {
     turn.arrive();
     expect(refusalOf(turn, () => turn.classify(2, { hora: time('07:59') }))).toEqual([
       'estado_no_permite',
-      'No se registró el triage C2 de P a las 07:59: lo último que figura es de las 08:00. P espera triage. Revisa la hora o corrige primero ese registro.',
+      'No se registró el triage C2 de P a las 07:59: lo último registrado es de las 08:00. P espera triage. Revisa la hora o corrige primero ese registro.',
     ]);
   });
 
@@ -217,7 +217,7 @@ describe('triage', () => {
       refusalOf(turn, () => app.registerTriage(turnId, 'NADIE', { visita: 'x:0', categoria: 2 })),
     ).toEqual([
       'paciente_no_encontrado',
-      'No se registró nada. NADIE no figura en este turno. Revisa el código; si llegó, registra su llegada.',
+      'No se registró nada. NADIE no está en este turno. Revisa el código; si llegó, registra su llegada.',
     ]);
   });
 });
@@ -284,7 +284,7 @@ describe('atención', () => {
     turn.classify(2);
     expect(refusalOf(turn, () => turn.passTo('BOX-4', { hora: time('07:50') }))).toEqual([
       'estado_no_permite',
-      'No se registró el paso a BOX-4 de P a las 07:50: lo último que figura es de las 08:00. P está en la cola. Revisa la hora o corrige primero ese registro.',
+      'No se registró el paso a BOX-4 de P a las 07:50: lo último registrado es de las 08:00. P está en la cola. Revisa la hora o corrige primero ese registro.',
     ]);
     expect(errorCode(() => turn.passTo('BOX 4 / 5'))).toBe('solicitud_invalida');
     expect(errorCode(() => turn.app.startCare(turn.turnId, 'P', { visita: turn.visitOf() }))).toBe(
@@ -423,7 +423,7 @@ describe('salida', () => {
     turn.leave('alta', { hora: time('07:40') });
     const refused = [
       'estado_no_permite',
-      'No se registró la salida de P: ya figura una a las 07:40. Si esa está mal, corrígela primero. Si volvió, registra su llegada.',
+      'No se registró la salida de P: ya hay una a las 07:40. Si esa está mal, corrígela primero. Si volvió, registra su llegada.',
     ];
     expect(refusalOf(turn, () => turn.leave('hospitalizacion', { hora: time('07:40') }))).toEqual(
       refused,
@@ -435,12 +435,12 @@ describe('salida', () => {
     const turn = inCare();
     const earlier = [
       'estado_no_permite',
-      'No se registró el alta de P a las 07:05: lo último que figura es de las 07:10. P figura en atención en BOX-4 desde las 07:10. Revisa la hora o corrige primero ese registro.',
+      'No se registró el alta de P a las 07:05: lo último registrado es de las 07:10. P está en BOX-4 desde las 07:10. Revisa la hora o corrige primero ese registro.',
     ];
     expect(refusalOf(turn, () => turn.leave('alta', { hora: time('07:05') }))).toEqual(earlier);
     turn.leave();
     expect(refusalOf(turn, () => turn.leave('alta', { hora: time('07:05') }))[1]).toContain(
-      'lo último que figura es de las 07:10',
+      'lo último registrado es de las 07:10',
     );
     turn.send(...waiting('Q', '07:00'));
     expect(refusalOf(turn, () => turn.leave('alta', {}, 'Q'))).toEqual([

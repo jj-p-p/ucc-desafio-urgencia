@@ -11,7 +11,6 @@ import type {
 import { Button } from '../components/Button.tsx';
 import { EndedActions } from '../components/EndedCard.tsx';
 import { ViewLink } from '../components/Header.tsx';
-import { clashText, useUpToDate } from '../components/NowCard.tsx';
 import {
   CategoryBadge,
   EmptyState,
@@ -19,6 +18,7 @@ import {
   PatientCode,
   Sentence,
 } from '../components/pieces.tsx';
+import { clashText, useUpToDate } from '../components/state.ts';
 import { MissingStepContent } from '../components/Unclear.tsx';
 import { TITLE_ID, useAction, useDetail, useKeptScroll } from '../hooks.ts';
 import { errorText } from '../lib/api.ts';
@@ -61,7 +61,7 @@ function Changes({ since, setSince }: { since: LocalDateTime; setSince: (at: str
   const rows: readonly (readonly [string, number | null, number])[] = data
     ? [
         ['En la cola', data.cola.antes, data.cola.ahora],
-        ['Excedidas', data.excedidos.antes, data.excedidos.ahora],
+        ['Atrasadas', data.excedidos.antes, data.excedidos.ahora],
         ['Llegadas', null, data.llegadas],
         ['Triages', null, data.triages],
         ['Pasos a box', null, data.pasos_a_box],
@@ -743,7 +743,7 @@ function QueueAt() {
           </caption>
           <thead>
             <tr>
-              {[T.UI7.place, T.UI7.person, T.UI7.triage, T.UI7.as, T.UI7.wait, T.OVER_BY].map(
+              {[T.UI7.place, T.UI7.person, T.UI7.triage, 'Va como', T.UI7.wait, T.OVER_BY].map(
                 (name) => (
                   <th key={name} scope="col">
                     {name}
@@ -764,7 +764,7 @@ function QueueAt() {
                 <td>
                   <CategoryBadge category={row.categoria_triage} />
                 </td>
-                <td data-label={T.UI7.as}>C{row.categoria_efectiva}</td>
+                <td data-label={'Va como'}>C{row.categoria_efectiva}</td>
                 <td data-label={T.UI7.wait}>{durationLabel(row.espera_min)}</td>
                 <td data-label={T.OVER_BY}>
                   {row.excedido_min > 0 && (

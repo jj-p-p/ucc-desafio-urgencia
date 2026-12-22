@@ -14,7 +14,7 @@ export interface StripPiece {
   key: string;
   text: T.Emphasis;
   tone?: StripTone;
-  icon?: 'alert' | 'clock' | 'pause' | 'offline';
+  icon?: 'alert' | 'bed' | 'clock' | 'pause' | 'offline';
   patient?: string;
   /** Things that happened while nobody looked are registered, or dismissed, from here. */
   settle?: string;
@@ -416,4 +416,17 @@ export function bedsModel({ board, pending, health, dismissed }: StripInput): Be
   const asked = cola.some(({ asignacion }) => asignacion !== null);
   const text = plain(asked ? T.CA9 : T.CA4);
   return { icon: false, lines: [text], short: text };
+}
+
+/** The pieces that cannot wait, in order. What the views already say in their place is left out. */
+export function urgentPieces(input: StripInput): StripPiece[] {
+  const { health, board } = input;
+  const people = stripModel({ ...input, health: 'al_dia', volvio: false }).steps.at(-1);
+  const pieces = (people?.pieces ?? []).filter(({ tone, settle }) => tone && !settle);
+  if (board.sistema_camas.estado === 'caido' && health !== 'terminado') {
+    pieces.push({ key: 'camas', tone: 'danger', icon: 'bed', text: plain(T.BEDS_DOWN_SHORT) });
+  }
+  if (health !== 'sin_datos' && health !== 'no_avanza') return pieces;
+  const status = statusOf(input, false, false);
+  return status ? [status.short, ...pieces] : pieces;
 }

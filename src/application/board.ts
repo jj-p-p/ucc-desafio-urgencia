@@ -18,6 +18,7 @@ import { boxViews } from './boxes.ts';
 import { BACKGROUND } from './limits.ts';
 import { wrongStepsInQueue } from './missing-steps.ts';
 import type { AssignmentRecord } from './ports.ts';
+import { exitView } from './stays.ts';
 import { stopNotice } from './stops.ts';
 import { summaryOf } from './summary.ts';
 import { endOf, isRunning, type TurnState } from './turn-state.ts';
@@ -131,6 +132,7 @@ function careRows(state: TurnState): CareRow[] {
       categoria_triage: triage.category,
       desde: parser.formatTime(careStart.at),
       minutos: clock - careStart.at,
+      ...exitView(state, visit),
     };
   });
 }

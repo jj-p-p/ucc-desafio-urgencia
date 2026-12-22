@@ -40,7 +40,7 @@ function Legend() {
           <p>{T.UI39.text}</p>
         </li>
         <li className="card">
-          <b>{T.ET4}</b>
+          <b>{T.ET4(2)}</b>
           <p>{T.UI40}</p>
         </li>
         <li className="card">

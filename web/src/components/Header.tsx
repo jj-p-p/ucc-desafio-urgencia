@@ -14,6 +14,7 @@ import {
 } from '../lib/view.ts';
 import { useTurn } from '../turn.ts';
 import { Icon, type IconName } from './Icon.tsx';
+import { Urgent } from './Urgent.tsx';
 
 interface ViewLinkProps extends ComponentProps<'a'> {
   to: string;
@@ -108,7 +109,7 @@ const TAB_ICON: Readonly<Record<WorkView, IconName>> = {
 const COUNT_NAME: Readonly<Record<WorkView, string>> = {
   cola: 'C1 esperando',
   triage: 'por atender en Triage',
-  boxes: 'con box, falta pasar',
+  boxes: 'con box, por pasar',
   historial: '',
 };
 
@@ -164,6 +165,7 @@ export function Header({ current }: { current: View }) {
         <span className="turn-date"> · {dateLabel(reloj.hora)}</span>
       </Brand>
       <Tabs current={current} className="tabs" />
+      <Urgent />
       <button
         type="button"
         className="time"

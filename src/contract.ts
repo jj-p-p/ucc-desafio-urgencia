@@ -153,6 +153,11 @@ export interface ClarificationOrder {
   eventos: string[];
 }
 
+/** «Sigue aquí»: la persona no ha salido de su box. */
+export interface StayOrder {
+  visita: string;
+}
+
 /** `fin` es el que muestra la pantalla: dos pantallas a la vez extienden una sola vez. */
 export interface ExtensionOrder {
   fin: LocalDateTime;
@@ -303,7 +308,23 @@ export interface CareRow {
   box: string;
   categoria_triage: CategoryNumber;
   desde: LocalDateTime;
+  /** Desde que pasó, aunque alguien haya confirmado que sigue ahí. */
   minutos: number;
+  /**
+   * `por_confirmar` con más de 90 minutos desde que pasó o desde que alguien confirmó que sigue
+   * ahí; `atrasada` con más de 180. No es una alerta y nunca le da la salida.
+   */
+  salida: 'en_plazo' | 'por_confirmar' | 'atrasada';
+  /** Última vez que alguien confirmó que sigue ahí. */
+  confirmada_a_las: LocalDateTime | null;
+}
+
+/** Personas en atención cuya salida quizá nadie registró. */
+export interface UnconfirmedExits {
+  /** Con más de 90 minutos, incluidas las atrasadas. */
+  total: number;
+  /** Con más de 180. */
+  atrasadas: number;
 }
 
 /**
@@ -450,6 +471,8 @@ export interface HandoverResponse {
   triages: number;
   pasos_a_box: number;
   salidas: number;
+  /** A la hora del relevo, no desde `desde`. */
+  salidas_por_confirmar: UnconfirmedExits;
   /** Sin contar las correcciones. */
   anulaciones: number;
   llegadas_anuladas: { paciente_id: string; hora: LocalDateTime }[];
@@ -621,6 +644,7 @@ export interface BoardSummary {
   sin_triage: number;
   por_aclarar: number;
   en_atencion: number;
+  salidas_por_confirmar: UnconfirmedExits;
   excedidos: number;
   pendientes_de_box: number;
   /** Por categoría efectiva, siempre de C1 a C5. */
@@ -792,6 +816,7 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
  * | POST /api/turnos/:t/pacientes/:p/salida | DischargeOrder    | 201 o 200 OrderResponse   |
  * | POST /api/turnos/:t/eventos/:e/anulacion | AnnulmentOrder   | 201 o 200 OrderResponse   |
  * | POST /api/turnos/:t/pacientes/:p/aclaracion | ClarificationOrder | 201 o 200 OrderResponse |
+ * | POST /api/turnos/:t/pacientes/:p/permanencia | StayOrder  | 201 o 200 OrderResponse   |
  * | POST /api/turnos/:t/pacientes/:p/llamado | CallOrder        | 201 o 200 CallResponse    |
  * | POST /api/turnos/:t/pacientes/:p/llamado/anulacion | CallAnnulmentOrder | 200 CallResponse |
  * | POST /api/turnos/:t/extension          | ExtensionOrder     | 201 o 200 Board           |

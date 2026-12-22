@@ -88,6 +88,8 @@ export function careRow(part: Partial<CareRow> = {}): CareRow {
     categoria_triage: 3,
     desde: '2026-12-16T06:30',
     minutos: 35,
+    salida: 'en_plazo',
+    confirmada_a_las: null,
     ...part,
   };
 }
@@ -175,6 +177,7 @@ export function board(part: Partial<Board> = {}): Board {
       sin_triage: 0,
       por_aclarar: 0,
       en_atencion: 0,
+      salidas_por_confirmar: { total: 0, atrasadas: 0 },
       excedidos: 0,
       pendientes_de_box: 0,
       por_categoria: ([1, 2, 3, 4, 5] as const).map((categoria) => ({

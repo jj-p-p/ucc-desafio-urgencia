@@ -66,7 +66,7 @@ function alreadyRecorded(
   time: (at: Minute) => string,
 ): string {
   if (kind === 'arrival' && visit) {
-    return `ya figura desde las ${time(visit.arrivedAt)}. Si es otra persona, usa otro código.`;
+    return `ya llegó a las ${time(visit.arrivedAt)}. Si es otra persona, usa otro código.`;
   }
   if (kind === 'triage' && visit?.careStart) {
     return `está en atención. Avisa al equipo de ${visit.careStart.box}.`;
@@ -77,7 +77,7 @@ function alreadyRecorded(
   }
   if (visit?.careStart) {
     const { box, at } = visit.careStart;
-    return `figura en ${box} desde las ${time(at)}. Revisa en qué box está.`;
+    return `está en ${box} desde las ${time(at)}. Revisa en qué box está.`;
   }
   return 'ya pasó por esa etapa.';
 }

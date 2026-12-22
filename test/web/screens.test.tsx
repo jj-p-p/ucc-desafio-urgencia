@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Board } from '../../src/contract.ts';
 import { App } from '../../web/src/App.tsx';
 import { Header, Tabs } from '../../web/src/components/Header.tsx';
-import { Strip } from '../../web/src/components/Strip.tsx';
 import { MoveDialog } from '../../web/src/dialogs/MoveDialog.tsx';
 import { PersonDetail } from '../../web/src/dialogs/PersonDialog.tsx';
 import { createApi } from '../../web/src/lib/api.ts';
@@ -62,7 +61,7 @@ const BUSY: Partial<Board> = {
 const VIEWS: [string, ReactElement][] = [
   ['Cola', <QueueView key="cola" />],
   ['Triage', <TriageView key="triage" />],
-  ['Boxes', <BoxesView key="boxes" />],
+  ['En atención', <BoxesView key="boxes" />],
   ['Relevo', <HistoryView key="relevo" section="relevo" />],
   ['Avisos', <HistoryView key="avisos" section="avisos" />],
   ['Personal', <StaffScreen key="personal" />],
@@ -171,11 +170,11 @@ describe('frame', () => {
     expect(elements(markup, 'a').map(text)).toEqual([
       expect.stringMatching(/^Cola 1 C1 esperando$/),
       expect.stringMatching(/^Triage.*2/),
-      expect.stringMatching(/^Boxes.*1/),
+      expect.stringMatching(/^En atención.*1/),
       expect.stringMatching(/^Historial/),
     ]);
     const current = elements(markup, 'a').filter((tab) => tab.includes('aria-current="page"'));
-    expect(current.map(text).join()).toMatch(/^Boxes/);
+    expect(current.map(text).join()).toMatch(/^En atención/);
   });
 
   test.each<[string, Partial<Board['reloj']>, string]>([
@@ -188,9 +187,20 @@ describe('frame', () => {
     expect(text(markup)).toContain(expected);
   });
 
-  test('extending is on the strip only once the turn ended', () => {
-    expect(names(inTurn(<Strip />, { reloj: ENDED })).join()).toContain('Extender 12 horas');
-    expect(names(inTurn(<Strip />, BUSY)).join()).not.toContain('Extender 12 horas');
+  test('says in the header only what cannot wait, and who it is about', () => {
+    const urgent = (part: Partial<Board>) =>
+      text(inTurn(<Header current="cola" />, part).match(/class="urgent".*?<\/div>/s)?.[0] ?? '');
+    expect(urgent({ ...BUSY, por_aclarar: [] })).toBe('');
+    const c1 = queueRow({ paciente_id: 'PAC-9', categoria_triage: 1 });
+    expect(urgent({ ...BUSY, cola: [c1] })).toContain('C1: PAC-9');
+    // Also in pause: the person waits the same.
+    expect(urgent({ cola: [c1] })).toContain('C1: PAC-9');
+    const { sistema_camas } = board();
+    const down = { ...sistema_camas, estado: 'caido' } as const;
+    expect(urgent({ ...BUSY, por_aclarar: [], sistema_camas: down })).toContain(
+      'Camas no responde',
+    );
+    expect(urgent({ ...BUSY, cola: [c1], sistema_camas: down })).toMatch(/PAC-9.*\+2/);
   });
 });
 
@@ -206,7 +216,7 @@ describe('queue', () => {
 
   test('is a table: every row has its header, and every button says for whom it is', () => {
     const [table = ''] = elements(inTurn(<QueueView />, BUSY), 'table');
-    expect(table.match(/scope="col"/g)?.length).toBeGreaterThan(4);
+    expect(table.match(/scope="col"/g)?.length).toBe(4);
     expect(table.match(/scope="row"/g)).toHaveLength(3);
     for (const button of buttons(table)) {
       expect(`${text(button)} ${button.match(/aria-label="([^"]*)"/)?.[1] ?? ''}`).toMatch(
@@ -217,25 +227,39 @@ describe('queue', () => {
 
   test('tells the wait and the excess of whoever is over the goal, in words', () => {
     const [table = ''] = elements(inTurn(<QueueView />, BUSY), 'table');
-    expect(text(table)).toMatch(/41 min Excedida por \+ ?31 min/);
+    expect(text(table)).toMatch(/Espera Atraso .*41 min \+31 min/);
   });
 
-  test('has a single filled button', () => {
-    const markup = inTurn(<QueueView />, BUSY);
-    const filled = buttons(markup).filter((button) => /class="[^"]*\bprimary\b/.test(button));
-    expect(filled.map(text)).toEqual(['Pasar a BOX-3']);
+  test('says who is next, and only their button asks with the full colour', () => {
+    const cola = ['PAC-1', 'PAC-2', 'PAC-3'].map((paciente_id, index) =>
+      queueRow({ paciente_id, posicion: index + 1 }),
+    );
+    const markup = inTurn(<QueueView />, { reloj: RUNNING, cola });
+    expect(text(markup).match(/PAC-\d (Triage )?C\d Sigue/g)).toHaveLength(1);
+    const full = buttons(markup).filter((button) => /class="button button-primary"/.test(button));
+    expect(full).toHaveLength(1);
+    expect(full[0]).toContain('Pedir box, PAC-1');
   });
 
-  test('offers to call only when the service can: without a code for the wall, it cannot', () => {
-    const calls = (codigo_llamados: string) =>
-      names(inTurn(<QueueView />, { ...BUSY, turno: { ...turno, codigo_llamados } }));
-    expect(calls('llamados-1').filter((name) => name.startsWith('Llamar'))).not.toEqual([]);
-    expect(calls('').filter((name) => name.startsWith('Llamar'))).toEqual([]);
+  test('one button for each person', () => {
+    const [table = ''] = elements(inTurn(<QueueView />, BUSY), 'table');
+    const steps = buttons(table).filter((button) => button.includes('data-step'));
+    expect(steps.map(text)).toEqual(['Pasar a BOX-3', 'Pedir box', 'Elegir box']);
   });
 
-  test('nobody within the goal is a fact of the data shown, also in pause', () => {
-    const paused = { ...BUSY, reloj: { ...RUNNING, estado: 'en_pausa' } } as const;
-    expect(text(inTurn(<QueueView />, paused))).toContain('Próxima en excederse Nadie en plazo');
+  test('beside it, the eight boxes: who is in each one, or that it is empty', () => {
+    const shown = text(inTurn(<QueueView />, BUSY).match(/<ul class="tiles".*?<\/ul>/s)?.[0] ?? '');
+    expect(shown).toMatch(/BOX-1 PAC-203 .*Alta BOX-2 Vacío BOX-3 Vacío Espera a PAC-1 BOX-4/);
+    const two = { ...BUSY, en_atencion: [careRow(), careRow({ paciente_id: 'PAC-20' })] };
+    const crowded = text(inTurn(<QueueView />, two));
+    expect(crowded).toContain('BOX-1 2 personas Revisar');
+  });
+
+  test('says that the beds do not answer, and what to do about it', () => {
+    const down = { ...board().sistema_camas, estado: 'caido' } as const;
+    const shown = inTurn(<QueueView />, { ...BUSY, sistema_camas: down });
+    expect(text(shown)).toContain('El sistema de camas no responde. Elige el box tú.');
+    expect(names(shown)).not.toContain('Pedir box');
   });
 
   test('empty, it says that only if the board is up to date', () => {
@@ -250,7 +274,6 @@ describe('queue', () => {
 /** Phrases that claim something is fine now. */
 const CLAIMS = [
   'Sin avisos urgentes',
-  'Nadie figura aquí.',
   'Nadie espera triage.',
   'Nada por aclarar.',
   'Nada pendiente.',
@@ -259,7 +282,8 @@ const CLAIMS = [
 ];
 
 describe.each(VIEWS)('%s', (_, view) => {
-  test.each(['sin_datos', 'en_pausa', 'no_avanza', 'fin_de_jornada'] as const)(
+  // A pause is said once, next to the clock: its data is not wrong.
+  test.each(['sin_datos', 'no_avanza'] as const)(
     'with the board %s, no claim goes without the hour of its data',
     (health) => {
       const shown = text(
@@ -275,14 +299,14 @@ describe.each(VIEWS)('%s', (_, view) => {
   test('an ended turn has no button for what happens now', () => {
     const shown = names(inTurn(view, { ...BUSY, reloj: ENDED })).join('|');
     expect(shown).not.toMatch(
-      /Pasar a|Pedir box|Reintentar|Llamar|Registrar (triage|llegada|salida)\b/,
+      /Pasar|Pedir box|Reintentar|Llamar|Alta|Registrar (triage|llegada|salida)\b/,
     );
   });
 
   test('without connection, no order can be sent', () => {
     const markup = inTurn(view, BUSY, { health: 'sin_datos' });
     const orders = buttons(markup).filter((button) =>
-      /^(Pasar a|Pedir box|Reintentar|Registrar|Llamar|Marcar)/.test(text(button)),
+      /^(Pasar|Pedir box|Reintentar|Registrar|Llamar|Marcar|Alta|Elegir box)/.test(text(button)),
     );
     for (const button of orders) expect(button).toContain('aria-disabled="true"');
   });
@@ -311,11 +335,11 @@ describe('triage', () => {
   });
 });
 
-describe('boxes', () => {
+describe('in care', () => {
   test('shows the eight, and none of them is ever called free', () => {
     const shown = text(inTurn(<BoxesView />, BUSY));
     for (let number = 1; number <= 8; number += 1) expect(shown).toContain(`BOX-${number}`);
-    expect(shown).toContain('Nadie figura aquí.');
+    expect(shown).toContain('BOX-2 Vacío');
     expect(shown).not.toMatch(/\blibres?\b|disponibles?\b/i);
   });
 
@@ -328,7 +352,9 @@ describe('boxes', () => {
     const en_atencion = full.map(({ box, en_atencion: [code = ''] }) =>
       careRow({ paciente_id: code, box }),
     );
-    const cola = [queueRow({ paciente_id: 'PAC-1', categoria_triage: 1 })];
+    const cola = [
+      queueRow({ paciente_id: 'PAC-1', categoria_triage: 1, asignacion: holding('BOX-1') }),
+    ];
     const shown = inTurn(<MoveDialog patient="PAC-1" />, {
       reloj: RUNNING,
       boxes: full,
@@ -337,11 +363,14 @@ describe('boxes', () => {
     });
     expect(text(shown)).toContain('PAC-51');
     expect(text(shown)).not.toMatch(/\blibres?\b/i);
-    expect(elements(shown, 'button').map(text)).toContain('Elige un box');
+    // A C1 with no empty box: whoever is there leaves first, or both stay.
+    expect(elements(shown, 'button').map(text)).toEqual(
+      expect.arrayContaining(['PAC-51 ya salió: pasar a PAC-1', 'Compartir BOX-1 con PAC-51']),
+    );
   });
 });
 
-test('once ended, a fact with its hour is offered once: in the rows of Boxes, in the card elsewhere', () => {
+test('once ended, a fact with its hour is offered once: in the card, or in the panel of each person', () => {
   const ended = { ...BUSY, reloj: ENDED };
   const inCard = (view: ReactElement) => {
     const card = inTurn(view, ended).match(/class="now ended.*?<\/section>/s)?.[0] ?? '';
@@ -377,7 +406,8 @@ describe('panel of a person', () => {
   test('in the queue: place, wait and what can be done', () => {
     const shown = panel({}, { cola: [queueRow()] });
     expect(text(shown)).toContain('Lugar 1 de la cola');
-    expect(names(shown)).toContain('Pedir box');
+    // «Pedir box» is the button of the foot.
+    expect(names(shown)).toContain('Elegir box');
     expect(names(shown)).toContain('Cambiar categoría');
   });
 

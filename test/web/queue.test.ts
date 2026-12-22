@@ -2,17 +2,17 @@ import { describe, expect, test } from 'vitest';
 import type { Board, QueueRow } from '../../src/contract.ts';
 import { pendingOf } from '../../web/src/lib/pending.ts';
 import {
-  actionsOf,
+  actionOf,
   clashOf,
+  type Done,
   filterRows,
-  type HalfOrText,
   marksOf,
-  nowModel,
   type RowContext,
+  withDone,
 } from '../../web/src/lib/queue.ts';
 import { assignment, board, boxes, queueRow, unresolvedRow } from './sample.ts';
 
-const { sistema_camas, turno } = board();
+const { sistema_camas } = board();
 const DOWN = { ...sistema_camas, estado: 'caido' } as const;
 
 const person = (paciente_id: string, categoria: 1 | 2 | 3 | 4 | 5, part: Partial<QueueRow> = {}) =>
@@ -31,13 +31,14 @@ describe('marks of a row', () => {
   test('a box that somebody else is in is said before moving anybody, never as free', () => {
     const row = person('PAC-1', 3, { asignacion: holding('BOX-1') });
     const taken = context({ boxes: boxes({ 'BOX-1': { en_atencion: ['PAC-9'] } }) });
-    expect(texts(row, taken)).toEqual(['su BOX-1: figura PAC-9']);
+    expect(texts(row, taken)).toEqual(['BOX-1 lo usa PAC-9']);
     expect(marksOf(row, taken)[0]?.tone).toBe('warning');
     const two = context({ boxes: boxes({ 'BOX-1': { en_atencion: ['PAC-8', 'PAC-9'] } }) });
-    expect(texts(row, two)).toEqual(['su BOX-1: figuran 2 personas']);
+    expect(texts(row, two)).toEqual(['en BOX-1 hay 2 personas']);
     const shared = context({ boxes: boxes({ 'BOX-1': { asignado_a: ['PAC-1', 'PAC-7'] } }) });
-    expect(texts(row, shared)).toEqual(['BOX-1 también es de PAC-7']);
-    expect(texts(row)).toEqual(['BOX-1, falta pasar']);
+    expect(texts(row, shared)).toEqual(['BOX-1 también espera a PAC-7']);
+    // Alone in it, the button already says the box.
+    expect(texts(row)).toEqual([]);
   });
 
   test('the box is found whatever the case of its code', () => {
@@ -48,14 +49,14 @@ describe('marks of a row', () => {
 
   test.each<[string, Partial<QueueRow>, boolean, string[]]>([
     ['nothing to say', {}, false, []],
-    ['raised', { escalada: true }, false, ['subió por espera']],
-    ['pending', { asignacion: waiting }, false, ['pendiente de box: camas no contestó']],
-    ['pending, ended', { asignacion: waiting }, true, ['quedó sin box confirmado']],
+    ['raised', { escalada: true }, false, ['sube a C3 por espera']],
+    ['pending', { asignacion: waiting }, false, ['pendiente de box']],
+    ['pending, ended', { asignacion: waiting }, true, ['quedó sin box']],
     [
       'refused',
       { asignacion: assignment({ estado: 'requiere_revision' }) },
       false,
-      ['camas rechazó la solicitud'],
+      ['pendiente de box'],
     ],
     [
       'moved by mistake',
@@ -83,7 +84,7 @@ describe('marks of a row', () => {
       });
     expect(texts(row, unclear('tablero'))).toEqual([
       'empeoró: sería C2, 07:02',
-      'subió por espera',
+      'sube a C3 por espera',
     ]);
     expect(texts(row, unclear('sistema'))[0]).toBe('C2 por aclarar, 07:02');
   });
@@ -96,161 +97,86 @@ describe('marks of a row', () => {
   });
 });
 
-describe('actions of a row', () => {
-  const both = (row: QueueRow, from = context()) => {
-    const { main, second } = actionsOf(row, from);
-    return [main.text, second?.text ?? null];
+describe('the one action of a row', () => {
+  const read = (row: QueueRow, from = context()) => {
+    const { tipo, text } = actionOf(row, from);
+    return [tipo, text];
   };
+  const mine = person('PAC-1', 3, { asignacion: holding('BOX-1') });
 
-  test('asks for a box first, or moves by hand if beds are down or it is a C1', () => {
-    expect(both(person('PAC-1', 3))).toEqual(['Pedir box', 'Pasar a un box…']);
-    expect(both(person('PAC-1', 1))).toEqual(['Pasar a un box…', 'Pedir box']);
-    expect(both(person('PAC-1', 3), context({ sistema_camas: DOWN }))).toEqual([
-      'Pasar a un box…',
-      'Pedir box',
+  test('ask for a box, wait for it, go in: one step at a time', () => {
+    expect(read(person('PAC-1', 3))).toEqual(['pedir', 'Pedir box']);
+    expect(read(person('PAC-1', 3, { asignacion: assignment() }))).toEqual([
+      'buscando',
+      'Buscando box…',
     ]);
+    expect(read(mine)).toEqual(['mover', 'Pasar a BOX-1']);
+    expect(actionOf(mine, context()).box).toBe('BOX-1');
   });
 
-  test('with a box, names it; if somebody else is in it, it has to be chosen', () => {
-    const row = person('PAC-1', 3, { asignacion: holding('BOX-1') });
-    expect(both(row)).toEqual(['Pasar a BOX-1', 'Llamar']);
-    expect(both(row, context({ boxes: boxes({ 'BOX-1': { en_atencion: ['PAC-9'] } }) }))[0]).toBe(
-      'Pasar a un box…',
-    );
+  test('without an answer of the beds, somebody chooses', () => {
+    for (const asignacion of [waiting, assignment({ estado: 'requiere_revision' })]) {
+      expect(read(person('PAC-1', 3, { asignacion }))).toEqual(['pasar', 'Elegir box']);
+    }
+    for (const category of [1, 3] as const) {
+      expect(read(person('PAC-1', category), context({ sistema_camas: DOWN }))).toEqual([
+        'pasar',
+        'Elegir box',
+      ]);
+    }
+  });
+
+  test('a box in use is never one click away', () => {
+    const taken = context({ boxes: boxes({ 'BOX-1': { en_atencion: ['PAC-9'] } }) });
+    expect(read(mine, taken)).toEqual(['pasar', 'Elegir box']);
+    const shared = context({ boxes: boxes({ 'BOX-1': { asignado_a: ['PAC-1', 'PAC-7'] } }) });
+    expect(read(mine, shared)).toEqual(['pasar', 'Revisar BOX-1']);
+    const paso_por_registrar = { paciente_id: 'PAC-5', hora: '2026-12-16T07:00', evento: 'e' };
+    const owed = context({ boxes: boxes({ 'BOX-1': { paso_por_registrar } }) });
+    expect(read(mine, owed)).toEqual(['pasar', 'Revisar BOX-1']);
+  });
+
+  test('a box with a long name does not push the button', () => {
     const long = person('PAC-1', 3, { asignacion: holding('Reanimación 2') });
-    expect(both(long)[0]).toBe('Pasar a su box');
-  });
-
-  test('a C1 is taken in person, never called', () => {
-    expect(both(person('PAC-1', 1, { asignacion: holding('BOX-1') }))).toEqual([
-      'Pasar a BOX-1',
-      null,
-    ]);
-  });
-
-  test('nobody has to wait for the bed system to move somebody', () => {
-    const asking = assignment({ intento_actual: 2 });
-    expect(both(person('PAC-1', 3, { asignacion: asking }))).toEqual([
-      'Pasar a un box…',
-      'Intento 2 de 3',
-    ]);
-    expect(both(person('PAC-1', 3, { asignacion: waiting }))).toEqual([
-      'Pasar a un box…',
-      'Reintentar',
-    ]);
+    expect(read(long)).toEqual(['mover', 'Pasar a su box']);
   });
 
   test('an ended turn only registers what already happened', () => {
     for (const asignacion of [null, waiting, holding('BOX-1')]) {
       const row = person('PAC-1', 3, { asignacion });
-      expect(both(row, context({}, { ended: true }))).toEqual(['Registrar con hora', null]);
+      expect(read(row, context({}, { ended: true }))).toEqual(['con_hora', 'Registrar con hora']);
     }
   });
 });
 
-describe('what to do now', () => {
-  const now = (part: Partial<Board>) => {
-    const from = board(part);
-    return nowModel(from, pendingOf(from));
-  };
-  const read = (half: HalfOrText) =>
-    'row' in half
-      ? [half.title, half.row.paciente_id, half.main.text, half.primary]
-      : [half.title, half.none];
+describe('whoever just moved', () => {
+  const rows = ['PAC-1', 'PAC-2', 'PAC-3'].map((code) => person(code, 3));
+  const gone = (paciente: string, place: number): Done => ({
+    tipo: 'paso',
+    paciente,
+    box: 'BOX-1',
+    hour: null,
+    event: 'e',
+    row: person(paciente, 3),
+    place,
+    at: 0,
+  });
+  const read = (shown: readonly QueueRow[], done: Done[]) =>
+    withDone(shown, done).map(({ row, done: mark }) => row.paciente_id + (mark ? '*' : ''));
 
-  test('whoever has a box goes first, and the next one without it second', () => {
-    const cola = [
-      person('PAC-1', 2),
-      ...['BOX-3', 'BOX-4', 'BOX-5', 'BOX-6'].map((box, index) =>
-        person(`PAC-1${index}`, 3, { asignacion: holding(box) }),
-      ),
-    ];
-    const { first, second } = now({ cola });
-    expect(read(first)).toEqual(['Con box, falta pasar', 'PAC-10', 'Pasar a BOX-3', true]);
-    expect(first).toMatchObject({ more: 3 });
-    expect(read(second)).toEqual(['Falta pedir box', 'PAC-1', 'Pedir box', false]);
+  test('stays in their place, so that nobody else is under the next click', () => {
+    const left = rows.filter(({ paciente_id }) => paciente_id !== 'PAC-2');
+    expect(read(left, [gone('PAC-2', 1)])).toEqual(['PAC-1', 'PAC-2*', 'PAC-3']);
+    expect(read([], [gone('PAC-2', 1)])).toEqual(['PAC-2*']);
   });
 
-  test('if somebody else is in that box, the same person has to choose another', () => {
-    const { first } = now({
-      cola: [person('PAC-1', 3, { asignacion: holding('BOX-1') })],
-      boxes: boxes({ 'BOX-1': { en_atencion: ['PAC-9'] } }),
-    });
-    expect(read(first)).toEqual(['Con box, falta pasar', 'PAC-1', 'Pasar a un box…', true]);
+  test('two in a row keep both places', () => {
+    const last = rows.slice(2);
+    expect(read(last, [gone('PAC-2', 1), gone('PAC-1', 0)])).toEqual(['PAC-1*', 'PAC-2*', 'PAC-3']);
   });
 
-  test('a C1 without a box is the first thing, whatever else there is', () => {
-    const { first, second } = now({
-      cola: [person('PAC-1', 1), person('PAC-2', 3, { asignacion: holding('BOX-1') })],
-    });
-    expect(read(first)).toEqual(['C1 sin box', 'PAC-1', 'Pasar a un box…', true]);
-    expect(read(second)).toEqual(['Con box, falta pasar', 'PAC-2', 'Pasar a BOX-1', false]);
-  });
-
-  test('without the bed system, the first one is moved by hand', () => {
-    const { first } = now({ cola: [person('PAC-1', 3)], sistema_camas: DOWN });
-    expect(read(first)).toEqual(['Sin box confirmado', 'PAC-1', 'Pasar a un box…', true]);
-  });
-
-  test('nobody with a box: ask for one', () => {
-    const { first } = now({ cola: [person('PAC-1', 3)] });
-    expect(read(first)).toEqual(['Falta pedir box', 'PAC-1', 'Pedir box', true]);
-    expect(read(now({}).first)).toEqual(['Falta pedir box', 'nadie']);
-  });
-
-  test('when the simulation decides, no button is filled', () => {
-    for (const cola of [
-      [person('PAC-1', 1)],
-      [person('PAC-1', 3)],
-      [person('PAC-1', 3, { asignacion: holding('BOX-1') })],
-    ]) {
-      const { first, second } = now({ cola, turno: { ...turno, decide: 'simulacion' } });
-      expect([first, second]).not.toContainEqual(expect.objectContaining({ primary: true }));
-    }
-  });
-
-  test('neither who was moved by mistake nor that box are offered again', () => {
-    const paso = { box: 'BOX-1', hora: '2026-12-16T07:00', evento: 'tablero-1' };
-    const missing = { paciente_id: 'PAC-1', hora: paso.hora, evento: 'tablero-1' };
-    const part = {
-      cola: [
-        person('PAC-1', 2, { paso_por_registrar: paso, asignacion: holding('BOX-1') }),
-        person('PAC-2', 2, { asignacion: holding('BOX-1') }),
-      ],
-      boxes: boxes({ 'BOX-1': { paso_por_registrar: missing } }),
-    };
-    expect(read(now(part).first)).toEqual([
-      'Con box, falta pasar',
-      'PAC-2',
-      'Pasar a un box…',
-      true,
-    ]);
-    const c1 = now({ ...part, cola: [person('PAC-1', 1, { paso_por_registrar: paso })] });
-    expect(c1.missing).toEqual({ box: 'BOX-1' });
-    expect(c1.first).toMatchObject({ primary: false });
-  });
-
-  test('at most one button is filled', () => {
-    const paso = { box: 'BOX-1', hora: '2026-12-16T07:00', evento: 'tablero-1' };
-    const people = [null, waiting, holding('BOX-1'), assignment()].flatMap((asignacion) =>
-      ([1, 3] as const).flatMap((category) =>
-        [null, paso].map((paso_por_registrar) => ({ asignacion, category, paso_por_registrar })),
-      ),
-    );
-    for (const a of people) {
-      for (const b of people) {
-        for (const sistema of [sistema_camas, DOWN]) {
-          const { first, second, missing } = now({
-            sistema_camas: sistema,
-            cola: [a, b].map(({ category, ...part }, index) =>
-              person(`PAC-${index}`, category, part),
-            ),
-          });
-          const filled = [first, second].filter((half) => 'row' in half && half.primary).length;
-          expect(filled + (missing ? 1 : 0)).toBeLessThanOrEqual(1);
-        }
-      }
-    }
+  test('is there once, also if the list still has them', () => {
+    expect(read(rows, [gone('PAC-2', 1)])).toEqual(['PAC-1', 'PAC-2*', 'PAC-3']);
   });
 });
 

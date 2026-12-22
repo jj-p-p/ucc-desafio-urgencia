@@ -2,9 +2,9 @@ import { useRef } from 'react';
 import type { QueueRow } from '../../../src/contract.ts';
 import { HEALTH_LOOK } from '../components/Header.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { clashText, useUpToDate } from '../components/NowCard.tsx';
 import { CategoryBadge, EmptyState, Sentence, Weighed } from '../components/pieces.tsx';
-import { useFit, useStripInput } from '../components/Strip.tsx';
+import { clashText, useUpToDate } from '../components/state.ts';
+import { useFit, useStripInput } from '../components/Urgent.tsx';
 import { TITLE_ID } from '../hooks.ts';
 import { clockTime, durationLabel } from '../lib/format.ts';
 import { boxOf, clashOf } from '../lib/queue.ts';
@@ -15,12 +15,12 @@ import { useTurn } from '../turn.ts';
 const BOXED = 2;
 const AFTER = 3;
 
-/** «ahí figura PAC-285», «falta pasar»: what to know before walking there. */
+/** «ahí está PAC-285», «por pasar»: what to know before walking there. */
 function boxState(row: QueueRow, list: ReturnType<typeof useTurn>['board']) {
   const { inside, shared } = clashOf(row, list);
   if (inside.length > 0) return { text: T.PP3(inside), clash: true };
   if (shared) return { text: `también es de ${shared}`, clash: true };
-  return { text: 'falta pasar', clash: false };
+  return { text: 'por pasar', clash: false };
 }
 
 function NextUp({ row }: { row: QueueRow | undefined }) {
@@ -52,7 +52,7 @@ function NextUp({ row }: { row: QueueRow | undefined }) {
         {box ? (
           <span className={state.clash ? 'clash-text' : undefined}>{state.text}</span>
         ) : (
-          <span className={bare ? 'bad' : undefined}>{bare ? T.ET12.c1 : waiting}</span>
+          <span className={bare ? 'bad' : undefined}>{bare ? T.C1_WITHOUT_BOX : waiting}</span>
         )}
       </p>
     </section>

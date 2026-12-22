@@ -67,6 +67,7 @@ describe('tablero', () => {
     expect(board.resumen).toEqual({
       esperando: 2,
       sin_triage: 2,
+      salidas_por_confirmar: { total: 0, atrasadas: 0 },
       por_aclarar: 1,
       en_atencion: 1,
       excedidos: 1,
@@ -431,7 +432,7 @@ describe('por aclarar', () => {
         causa: 'falta_llegada',
         eventos: ['L2', 'T2'],
         mensaje:
-          'P volvió a las 08:00 con triage C2, pero su salida anterior figura a las 08:30. Si salió antes de volver, registra esa salida con su hora real: su llegada y su triage quedarán registrados.',
+          'P volvió a las 08:00 con triage C2, pero su salida anterior está registrada a las 08:30. Si salió antes de volver, registra esa salida con su hora real: su llegada y su triage quedarán registrados.',
       },
     ]);
   });

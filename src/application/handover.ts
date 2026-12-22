@@ -4,6 +4,7 @@ import { parser } from '../domain/parse.ts';
 import type { ClinicalEvent, Minute } from '../domain/types.ts';
 import { ApplicationError } from './errors.ts';
 import { readTime } from './requests.ts';
+import { unconfirmedExits } from './stays.ts';
 import { timeText } from './texts.ts';
 import { annulmentsIn, type TurnState } from './turn-state.ts';
 import { futureTimeText } from './turn-texts.ts';
@@ -40,6 +41,7 @@ export function handoverOf(state: TurnState, desde: string | undefined): Handove
     triages: visits.filter(({ triage }) => isRecent(triage?.at)).length,
     pasos_a_box: visits.filter(({ careStart }) => isRecent(careStart?.at)).length,
     salidas: visits.filter(({ closedAt }) => isRecent(closedAt)).length,
+    salidas_por_confirmar: unconfirmedExits(state),
     anulaciones: annulled.length,
     llegadas_anuladas: annulled
       .filter(({ kind }) => kind === 'arrival')

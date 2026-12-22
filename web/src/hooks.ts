@@ -262,11 +262,12 @@ export function restoreFocus(place: FocusPlace | null, done: boolean): void {
  * When a new board removes what had the focus, it stays near. React says nothing about the focus
  * lost by what it removes itself, so the place is remembered.
  */
-export function useKeptFocus(board: Board) {
+export function useKeptFocus(board: Board, done: readonly unknown[] = []) {
   const place = useRef<FocusPlace | null>(null);
 
   useEffect(() => {
     void board;
+    void done;
     const last = place.current;
     if (!last) return;
     if (visible(last.element)) {
@@ -275,7 +276,7 @@ export function useKeptFocus(board: Board) {
     }
     place.current = null;
     if (document.activeElement === document.body) restoreFocus(last, true);
-  }, [board]);
+  }, [board, done]);
 
   return {
     place,

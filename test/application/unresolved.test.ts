@@ -23,7 +23,7 @@ describe('un código repetido por otro sistema', () => {
         desde: time('07:10'),
         eventos: ['P-llegada'],
         mensaje:
-          'No se registró el triage C1 de Q, de las 07:10: otro sistema repitió un código. No figura una llegada de Q: regístrala primero, y después el triage C1, con sus horas.',
+          'No se registró el triage C1 de Q, de las 07:10: otro sistema repitió un código. No hay una llegada de Q: regístrala primero, y después el triage C1, con sus horas.',
         visita: null,
         hora_categoria: time('07:10'),
         origen: 'sistema',
@@ -49,7 +49,7 @@ describe('un código repetido por otro sistema', () => {
       ],
       [
         'R',
-        'No se registró la llegada de R, de las 07:13: otro sistema repitió un código. No figura una llegada de R: regístrala con esa hora.',
+        'No se registró la llegada de R, de las 07:13: otro sistema repitió un código. No hay una llegada de R: regístrala con esa hora.',
       ],
     ]);
   });

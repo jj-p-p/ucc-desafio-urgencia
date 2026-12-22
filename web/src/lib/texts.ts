@@ -55,10 +55,10 @@ export const FR6_WORSE = (patient: string, triage: number, now: number) =>
 export const FR6_UNREGISTERED = (patient: string, category: number) =>
   weigh(`Por aclarar: ${patient}`, `, triage C${category} sin registrar`);
 export const FR6_SHORT = (count: number) => `Por aclarar: ${count}`;
-export const FR7 = (count: number) => `C2 de triage excedidas: ${count}`;
+export const FR7 = (count: number) => `C2 atrasadas: ${count}`;
 export const FR7_WORST = (patient: string, over: number) => `; ${patient}, +${durationLabel(over)}`;
 export const FR7_SHORT = (count: number, over: number) =>
-  `C2 excedidas: ${count}, +${durationLabel(over)}`;
+  `C2 atrasadas: ${count}, +${durationLabel(over)}`;
 export const FR8 = (patient: string, minutes: number) =>
   weigh(patient, `, C2, espera más de ${minutes} min`);
 export const FR8_SHORT = (patient: string, minutes: number) =>
@@ -95,7 +95,7 @@ export const FR16_SHORT = (to: LocalDateTime) => `La hora saltó a las ${clockTi
 export const COUNTERS = {
   c1: (count: number) => `C1: ${count}`,
   unclear: (count: number) => `Por aclarar: ${count}`,
-  c2: (count: number) => `C2 excedidas: ${count}`,
+  c2: (count: number) => `C2 atrasadas: ${count}`,
 };
 
 /** Under the clock. */
@@ -123,7 +123,7 @@ export const CA4 = 'Camas: nadie ha pedido box todavía';
 export const CA5 = 'Sistema de camas simulado';
 export const CA8 = (hour: string, waiting: number, taken: number) => [
   `Camas volvió a responder a las ${hour}.`,
-  `Con box, falta pasar: ${waiting}.`,
+  `Con box, por pasar: ${waiting}.`,
   ...(taken > 0 ? [`Con otra persona en ese box: ${taken}.`] : []),
 ];
 export const CA9 = 'Camas: esperando la primera respuesta';
@@ -135,93 +135,102 @@ export const TE13_PENDING = (count: number) =>
 
 export const TX1 =
   'Primero la categoría, después la espera. De C3 a C5, quien espera más del doble de su objetivo sube una categoría, una sola vez.';
-export const ET1 = (category: number, count: number) => `Se atienden como C${category} · ${count}`;
+export const ET1_AS = 'Se atienden como';
+export const ET1 = (category: number, count: number) =>
+  `C${category}: ${many(count, '1 persona', '{n} personas')}`;
 export const ET2 = (category: number, count: number) =>
-  many(
-    count,
-    `1 es C${category} que subió por espera`,
-    `{n} son C${category} que subieron por espera`,
-  );
-export const ET2_SHORT = (category: number, count: number) =>
-  many(count, `1 subió desde C${category}`, `{n} subieron desde C${category}`);
+  many(count, `1 sube desde C${category}`, `{n} suben desde C${category}`);
+export const NEXT = 'Sigue';
 export const ET3 = 'Sigue';
-export const ET4 = 'subió por espera';
-export const ET5 = 'pendiente de box: camas no contestó';
-/** The same, as the title of a half of the card. */
-export const ET5_TITLE = 'Pendiente de box: camas no contestó';
-export const ET5_SHORT = 'pendiente: sin respuesta';
-export const ET6 = 'camas rechazó la solicitud';
+export const ET4 = (category: number) => `sube a C${category} por espera`;
+/** The state of the challenge, with its own words. */
+export const ET5 = 'pendiente de box';
+export const ET6 = 'pendiente de box';
 export const ET7 = (category: number, hour: string) => `empeoró: sería C${category}, ${hour}`;
 export const ET8 = (category: number, hour: string) => `C${category} por aclarar, ${hour}`;
 export const ET9 = (from: number, to: number) => `corregida de C${from} a C${to}`;
 export const ET10 = (box: string, people: readonly string[]) =>
-  people.length === 1
-    ? `su ${box}: figura ${people[0]}`
-    : `su ${box}: figuran ${people.length} personas`;
-export const ET10_SHORT = (box: string, people: readonly string[]) =>
-  people.length === 1 ? ET10(box, people) : `su ${box}: figuran ${people.length}`;
-export const ET11 = 'Con box, falta pasar';
-export const ET11_MORE = (count: number) => `y ${count} más`;
-export const ET12 = {
-  ask: 'Falta pedir box',
-  c1: 'C1 sin box',
-  unconfirmed: 'Sin box confirmado',
-};
-export const ET13 = 'Siguen en la cola hasta que pasen';
+  people.length === 1 ? `${box} lo usa ${people[0]}` : `en ${box} hay ${people.length} personas`;
+export const ET11 = 'Con box, por pasar';
+export const C1_WITHOUT_BOX = 'C1 sin box';
 export const ET14 = {
   all: (count: number) => `Toda la cola (${count})`,
   boxed: (count: number) => `Con box (${count})`,
 };
 export const UI6 = {
   urgent: (count: number) => `C1 y C2 (${count})`,
-  over: (count: number) => `Excedidas (${count})`,
+  over: (count: number) => `Atrasadas (${count})`,
 };
 export const ET15 = (box: string) => `se anuló su paso a ${box}`;
 export const ET16 = 'elige el box a mano';
-export const ET17 = (box: string, patient: string) => `${box} también es de ${patient}`;
-export const ET17_SHORT = (patient: string) => `box también de ${patient}`;
-export const ET18 = (box: string) => `${box}, falta pasar`;
+export const ET17 = (box: string, patient: string) => `${box} también espera a ${patient}`;
+export const ET18 = (box: string) => `${box}, por pasar`;
 export const ET19 = 'no se pidió: muchas a la vez';
-export const ET23 = (goal: number) => `de ${goal} min`;
 export const LEFT = (minutes: number) => many(minutes, 'queda 1 min', 'quedan {n} min');
-export const TE9 = 'quedó sin box confirmado';
+export const LATE = 'atrasada';
+export const HEAD_LATE = 'Atraso';
+export const TE9 = 'quedó sin box';
 export const TX2 = (shown: number, total: number, what: string) =>
   `Mostrando ${shown} de ${total}: ${what}.`;
 export const TX2_TRIAGE = (category: number) => `C${category} de triage`;
 export const TX2_CLEAR = 'Quitar filtro';
-export const TX3 = { out: 'Fuera de la vista:', urgent: 'C1 y C2 de triage:' };
+export const TX3 = 'C1 y C2 más abajo:';
+export const BEDS_DOWN_SHORT = 'Camas no responde';
+export const BEDS_DOWN = 'El sistema de camas no responde. Elige el box tú.';
 export const TX3_GO = 'Ir a la primera';
 export const TX4 = (count: number) =>
   many(count, '1 cambio sin mostrar.', '{n} cambios sin mostrar.');
 export const TX4_DO = 'Actualizar';
 export const TX4_SHORT = (count: number) => `Actualizar (${count})`;
 export const TX5 = (count: number, threshold: number) =>
-  `Saturación: ${count} personas se atienden como C3. El umbral es ${threshold}.`;
-export const TX6 = 'C3 bajo el umbral de saturación.';
+  `Saturación: ${count} personas en C3. El límite es ${threshold}.`;
+export const TX6 = 'Sin saturación en C3.';
 
 /** Column titles, for the screen reader. */
 export const UI7 = {
   place: 'Lugar',
   person: 'Persona',
   triage: 'Triage',
-  as: 'Se atiende como',
   state: 'Estado',
   wait: 'Espera',
   box: 'Box',
 };
 
-export const WAIT_TIMES_TITLE = 'Tiempo excedido, por categoría de triage';
-export const ET20 = (over: number, total: number) => `${over} de ${total} excedidas`;
-export const ET21 = 'La más excedida';
-export const ET21_NONE = 'Nadie excedida';
-export const ET22 = 'Próxima en excederse';
+export const MINI = {
+  empty: 'Vacío',
+  several: (count: number) => `${count} personas`,
+  waits: (patient: string) => `Espera a ${patient}`,
+  who: '¿Quién entró?',
+  check: 'Revisar',
+};
+export const LATE_TITLE = 'Atrasadas';
+export const CROWDED = 'saturación';
+/** Leaving a box, in one click. */
+export const OUT = { alta: 'Alta', hospitalizacion: 'Hospitalizar' } as const;
+export const MORE_OF = (patient: string) => `Más opciones de ${patient}`;
+export const ORDER_HELP = 'Cómo se ordena';
+export const ET20 = (over: number, total: number) => `${over} de ${total} atrasadas`;
+export const ET21_NONE = 'nadie atrasada';
+export const ET22 = 'La próxima:';
 export const ET22_ONE = (patient: string, minutes: number) =>
   `${patient}, ${minutes === 0 ? 'en este minuto' : LEFT(minutes)}`;
-export const ET22_NONE = 'Nadie en plazo';
+export const ET22_NONE = 'nadie a tiempo';
+export const GOAL = (category: number, minutes: number) =>
+  category === 1 ? 'Atención inmediata.' : `Objetivo: ${minutes} min.`;
+export const SEE = (category: number) => `Ver solo C${category}`;
 
 // ---------------------------------------------------------------- Receipts
 
-export const RC7 = (patient: string) => `Se pidió box para ${patient}. Sigue en la cola.`;
+export const RC7 = (patient: string) => `Se pidió box para ${patient}.`;
+export const RC3 = (patient: string, box: string, hour: string) =>
+  `${patient} pasó a ${box} a las ${hour}.`;
+export const RC3_SHORT = (patient: string, box: string) => `${patient} en ${box}`;
+export const RC21 = (patient: string, place: number | null) =>
+  `${patient} volvió a la cola con toda su espera.${place === null ? '' : ` Lugar ${place}.`}`;
+export const RC25 = (patient: string, box: string) =>
+  `Se anuló la salida de ${patient}. Está otra vez en ${box}.`;
+export const RC26 = (patient: string, box: string) =>
+  `${patient} sigue en atención en ${box}: lo informó otro sistema.`;
 export const RC8 = (fact: string, patient: string) =>
   `No sabemos si se registró ${fact} de ${patient}. Pulsa otra vez: si ya estaba, no se repite.`;
 
@@ -274,12 +283,19 @@ export const BD = {
 /** On a row: a box whose name is not `BOX-` and up to two digits does not fit. */
 export const BF = {
   moveTo: (box: string) => (/^BOX-\d{1,2}$/i.test(box) ? `Pasar a ${box}` : 'Pasar a su box'),
-  moveSomewhere: 'Pasar a un box…',
+  check: (box: string) => (/^BOX-\d{1,2}$/i.test(box) ? `Revisar ${box}` : 'Revisar su box'),
+  choose: 'Elegir box',
   ask: 'Pedir box',
+  searching: 'Buscando box…',
 };
+export const UNDO = 'Deshacer';
+export const WENT = (box: string) => `Pasó a ${box}`;
+/** For «No sabemos si se registró …». */
+export const STEP_TO = (box: string) => `el paso a ${box}`;
+export const EXIT = 'la salida';
+export const WENT_OUT = (patient: string) => `${patient} salió`;
 export const BS = {
   retry: 'Reintentar',
-  attempt: (number: number) => `Intento ${number} de 3`,
   call: 'Llamar',
   called: (times: number, minutes: number) =>
     times > 1
@@ -297,8 +313,7 @@ export const VA2 = {
 export const VA3 = (hour: string) => `La jornada parte a las ${hour}, sin nadie.`;
 export const VA4 = (category: number, unclear: number) =>
   `Nadie en C${category} en la cola.${unclear > 0 ? ` Por aclarar con triage C${category}: ${unclear}.` : ''}`;
-export const VA8 = 'Nadie tiene box asignado.';
-export const VA9 = 'Todos tienen box pedido.';
+export const VA8 = 'Nadie por pasar.';
 export const VA11 = 'Nada pendiente.';
 export const DATA_OF = (hour: string) => `Datos de las ${hour}.`;
 /** Why the screen is not up to date, after the hour of its data. */
@@ -315,7 +330,7 @@ export const CAUSE = {
 
 export const LL1 = (patient: string, box: string) => `Se llamó a ${patient} a ${box}.`;
 export const LL3 = (box: string, patient: string) =>
-  `En ${box} figura ${patient} en atención. Revisa el box antes de llamar.`;
+  `En ${box} todavía está ${patient}. ¿Llamar igual?`;
 export const LL = { again: 'Llamar otra vez', annul: 'Anular llamado' };
 
 // ---------------------------------------------------------------- Person panel
@@ -326,7 +341,7 @@ export const SB = {
   pending: (patient: string) =>
     `Camas no contestó. ${patient} queda pendiente de box, mantiene su lugar y la solicitud se repite sola. Puedes elegir el box a mano sin esperar.`,
   assigned: (patient: string, box: string) => `Camas asignó ${box} a ${patient}.`,
-  stillToMove: 'Falta pasar.',
+  stillToMove: 'Por pasar.',
   refused: (patient: string) =>
     `Camas rechazó la solicitud de ${patient}. Sigue en la cola: elige el box a mano.`,
   replaced: (patient: string, box: string) =>
@@ -351,7 +366,7 @@ export const SI1 = 'Simulación · datos inventados';
 export const SI2 = { persona: 'Tú decides', simulacion: 'La simulación decide' } as const;
 export const SI3 = 'Prototipo con datos ficticios';
 export const SI7 = (waiting: number, empty: number) =>
-  `En pausa: hace 1 h que nadie pasa a un box. En la cola: ${waiting}. Boxes donde no figura nadie: ${empty}. Pasa a alguien y reanuda.`;
+  `En pausa: hace 1 h que nadie pasa a un box. En la cola: ${waiting}. Boxes vacíos: ${empty}. Pasa a alguien y reanuda.`;
 export const SI8 = (hour: string) =>
   `Nadie pasó a un box desde las ${hour}. Por eso crecen las esperas.`;
 export const SI9 = (hour: string) =>

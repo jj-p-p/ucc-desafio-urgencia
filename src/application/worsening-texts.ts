@@ -19,7 +19,7 @@ export function notWaitingText({ patientId, careStart, closedAt }: Episode, now:
     return `${refused(patientId)}: ya salió a las ${timeText(closedAt, now)}. Si volvió, registra su llegada.`;
   }
   return careStart
-    ? `${refused(patientId)}: figura en atención en ${careStart.box} desde las ${timeText(careStart.at, now)}. Avisa ahora al equipo de ese box.`
+    ? `${refused(patientId)}: está en ${careStart.box} desde las ${timeText(careStart.at, now)}. Avisa ahora al equipo de ese box.`
     : `${refused(patientId)}: todavía no tiene triage. Registra su triage ahora.`;
 }
 
@@ -33,7 +33,7 @@ export function sameMinuteText({ patientId }: Triage, triage: Known, now: Minute
 }
 
 export function alreadyWorseText({ patientId }: Triage, worst: Known, now: Minute): string {
-  return `No se cambió nada: ya figura que ${patientId} empeoró a las ${timeText(worst.at, now)} y ahora sería C${worst.category}. Sigue en la cola. Avisa al equipo y elige un box.`;
+  return `No se cambió nada: ya se registró que ${patientId} empeoró a las ${timeText(worst.at, now)} y ahora sería C${worst.category}. Sigue en la cola. Avisa al equipo y elige un box.`;
 }
 
 export function worsenedAfterEndText({ patientId }: Triage, endedAt: string): string {

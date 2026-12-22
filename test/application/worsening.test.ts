@@ -72,11 +72,13 @@ describe('empeoró mientras esperaba', () => {
       { categoria: 2, desde: time('07:40'), hora_categoria: time('07:50') },
     ]);
     expect(refusal(turn, () => turn.worsen(3))).toBe(
-      'No se cambió nada: ya figura que P empeoró a las 07:50 y ahora sería C2. Sigue en la cola. Avisa al equipo y elige un box.',
+      'No se cambió nada: ya se registró que P empeoró a las 07:50 y ahora sería C2. Sigue en la cola. Avisa al equipo y elige un box.',
     );
     expect(turn.worsen(2).isNew).toBe(false);
     expect(turn.worsen(2, { hora: time('07:50') }).isNew).toBe(false);
-    expect(refusal(turn, () => turn.worsen(2, { hora: time('07:55') }))).toContain('ya figura');
+    expect(refusal(turn, () => turn.worsen(2, { hora: time('07:55') }))).toContain(
+      'ya se registró',
+    );
   });
 
   test('si se registró por error se anula, y vuelve a valer el anterior', () => {
@@ -130,7 +132,7 @@ describe('lo que no se registra como empeorar', () => {
       'No se registró que P empeoró: su triage C4 también es de las 07:20. Sigue en la cola. Si empeoró, avisa al equipo y elige un box ahora. Si se anotó mal, usa Cambiar categoría.',
     );
     expect(refusal(turn, () => turn.worsen(1, { hora: time('07:19') }))).toContain(
-      'lo último que figura es de las 07:20',
+      'lo último registrado es de las 07:20',
     );
     expect(turn.worsen(1, { hora: time('07:21') }).isNew).toBe(true);
   });
@@ -143,7 +145,7 @@ describe('lo que no se registra como empeorar', () => {
     );
     turn.send(careStart('I', '07:50', 'P', 'BOX-3'));
     expect(refusal(turn, () => turn.worsen(1))).toBe(
-      'No se registró que P empeoró: figura en atención en BOX-3 desde las 07:50. Avisa ahora al equipo de ese box.',
+      'No se registró que P empeoró: está en BOX-3 desde las 07:50. Avisa ahora al equipo de ese box.',
     );
     turn.send(discharge('A', '07:55'));
     expect(refusal(turn, () => turn.worsen(1))).toBe(

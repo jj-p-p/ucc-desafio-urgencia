@@ -1,6 +1,7 @@
 import type { BoardSummary, CategoryNumber, QueueRow, TriageSummary } from '../contract.ts';
 import { RULES } from '../domain/rules.ts';
 import { pendingSince } from './assignments.ts';
+import { unconfirmedExits } from './stays.ts';
 import type { TurnState } from './turn-state.ts';
 import { currentlyIn } from './visits.ts';
 
@@ -22,6 +23,7 @@ export function summaryOf(
     sin_triage: untriaged,
     por_aclarar: unresolved,
     en_atencion: currentlyIn(state, 'in_care').length,
+    salidas_por_confirmar: unconfirmedExits(state),
     excedidos: queue.filter(isOverdue).length,
     pendientes_de_box: [...state.assignments.values()].filter(
       (record) => pendingSince(record.state) !== null,

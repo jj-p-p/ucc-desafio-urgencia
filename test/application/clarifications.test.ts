@@ -290,7 +290,7 @@ describe('lo que no se aclara a mano', () => {
     turn.send(triage('T2', '07:30', 1), triage('SOLO', '07:30', 2, 'X'));
     expect(refusal(turn, ['T2'])).toContain('el aviso de P cambió');
     expect(refusal(turn, ['SOLO'], 'X')).toBe(
-      'No se aclaró nada: el aviso de X cambió. No figura una llegada de X. Revisa Por aclarar antes de seguir.',
+      'No se aclaró nada: el aviso de X cambió. No hay una llegada de X. Revisa Por aclarar antes de seguir.',
     );
     expect(errorCode(() => turn.clarify(['T2']))).toBe('estado_no_permite');
   });

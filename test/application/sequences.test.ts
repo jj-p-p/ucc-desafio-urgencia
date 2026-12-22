@@ -111,6 +111,7 @@ const step = fc.oneof(
       .map((value) => ({ type: 'undo' as const, ...value })),
   },
   { weight: 2, arbitrary: fc.constant({ type: 'clarify' as const }) },
+  { weight: 2, arbitrary: fc.constant({ type: 'stay' as const }) },
   { weight: 3, arbitrary: fc.nat(40_000).map((ms) => ({ type: 'wait' as const, ms })) },
   { weight: 1, arbitrary: fc.boolean().map((caido) => ({ type: 'down' as const, caido })) },
   {
@@ -199,8 +200,7 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
     case 'request': {
       const row = app.board(turnId).cola[action.place];
       const { hora, fin } = app.board(turnId).reloj;
-      // Con su box ya revisado no se puede pedir otro.
-      if (!row || hora === fin || row.asignacion?.estado === 'cerrada') return;
+      if (!row || hora === fin) return;
       const { clave } = app.requestBox(turnId, row.paciente_id);
       const { cola } = app.board(turnId);
       expect(
@@ -214,6 +214,8 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
       return undoLast(action, app, turnId);
     case 'clarify':
       return clarifyAll(app, turnId);
+    case 'stay':
+      return confirmLongest(app, turnId);
     case 'wait':
       return timers.advance(action.ms);
     case 'play':
@@ -307,6 +309,20 @@ function undoLast(
   expect(changes(send), 'anulada enseguida').toBe(false);
   const row = app.board(turnId).cola.find(({ paciente_id }) => paciente_id === patientId);
   if (row) expect(row.hora_triage, 'conserva su espera').toBe(before);
+}
+
+/** Reinicia su cuenta y no cambia nada más. */
+function confirmLongest(app: Service['app'], turnId: string): void {
+  const { en_atencion, reloj } = app.board(turnId);
+  const [row] = en_atencion;
+  if (!row || reloj.hora === reloj.fin) return;
+  const { paciente_id, visita } = row;
+  app.confirmStay(turnId, paciente_id, { visita });
+  expect(app.board(turnId).en_atencion[0]).toEqual({
+    ...row,
+    salida: 'en_plazo',
+    confirmada_a_las: reloj.hora,
+  });
 }
 
 /** Lo que se puede aclarar sale de la vista de una vez. */

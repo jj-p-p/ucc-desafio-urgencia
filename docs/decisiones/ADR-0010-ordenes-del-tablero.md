@@ -21,6 +21,7 @@ Hasta ahora el tablero solo podía pedir box. Para registrar que alguien pasó, 
 11. **Con el turno terminado solo se completa lo que ya ocurrió** y se corrige lo ya escrito. Lo demás da 409. Extender mueve el fin 12 horas y no cambia nada más; lo rechazado por ser posterior al fin de entonces sigue rechazado.
 12. **Siempre hay lugar para quienes ya están.** Cerca del tope de registros dejan de aceptarse llegadas, no pasos ni salidas.
 13. **Un box, una persona.** Un paso a un box donde alguien sigue en atención da 409 y dice quién está y desde cuándo. Se revisa dentro de la transacción, así que dos pantallas a la vez no dejan a dos personas en el mismo box. También vale al corregir. La única excepción es una persona con triage C1 y `compartir: true`: no puede quedar esperando un box.
+14. **«Sigue aquí» es una orden, no un evento.** Se guarda con su hora y la visita. Corregir el box la conserva; anular el paso la deja sin efecto. Cuánto lleva alguien en su box se deduce al leer, así que vale lo mismo en todas las pantallas y tras reiniciar.
 
 ## Alternativas
 

@@ -21,7 +21,7 @@ export function assignmentText(
     case 'assigned':
       return endedAt === null
         ? `El sistema de camas asignó ${state.box} a ${patientId}.`
-        : `El sistema de camas asignó ${state.box} a ${patientId}, pero no figura su paso. Si pasó antes del fin, regístralo con su hora. Si no, extiende el turno: su box se conserva.`;
+        : `El sistema de camas asignó ${state.box} a ${patientId}, pero falta registrar su paso. Si pasó antes del fin, regístralo con su hora. Si no, extiende el turno: su box se conserva.`;
     case 'needs_review':
       return endedAt === null
         ? `El sistema de camas rechazó la solicitud de ${patientId}. Sigue en la cola: elige el box a mano.`

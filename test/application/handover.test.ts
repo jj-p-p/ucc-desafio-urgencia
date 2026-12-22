@@ -73,6 +73,7 @@ describe('la cuenta del relevo', () => {
       triages: 1,
       pasos_a_box: 1,
       salidas: 1,
+      salidas_por_confirmar: { total: 0, atrasadas: 0 },
       anulaciones: 0,
       llegadas_anuladas: [],
       correcciones: { total: 0, bajaron: 0 },

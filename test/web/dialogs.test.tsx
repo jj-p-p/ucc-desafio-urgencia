@@ -90,30 +90,62 @@ test.each(sending)('$tipo: without connection nothing can be sent', (request) =>
 });
 
 describe('moving somebody', () => {
-  test('to the box the bed system gave, saying what ends', () => {
+  test('to the box the bed system gave, already chosen', () => {
     const markup = show({ tipo: 'pasar', paciente: 'PAC-1' });
-    expect(text(markup)).toContain('¿PAC-1 pasa a BOX-3?');
-    expect(text(markup)).toContain('Sale de la cola y su espera termina a esta hora.');
+    expect(text(markup)).toContain('¿A qué box pasa PAC-1?');
     expect(filled(markup).map(text)).toEqual(['Pasar a BOX-3']);
   });
 
-  test('without one, the box has to be chosen: none is proposed', () => {
+  test('without one, the first empty box that waits for nobody is already chosen', () => {
     const markup = show({ tipo: 'pasar', paciente: 'PAC-2' });
     expect(text(markup)).toContain('¿A qué box pasa PAC-2?');
-    expect(filled(markup)).toEqual([]);
-    expect(names(markup)).toContain('Elige un box');
+    // BOX-1 is in use and BOX-3 is kept for PAC-1.
+    expect(filled(markup).map(text)).toEqual(['Pasar a BOX-2']);
   });
 
-  test('says who is in the box, and still lets them in', () => {
+  test('a box in use says who is there, and the only way in is that they left', () => {
+    const full = boxes(
+      Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`BOX-${n}`, { en_atencion: ['x'] }])),
+    );
+    const en_atencion = full.map(({ box }, index) =>
+      careRow({ paciente_id: `PAC-5${index}`, box }),
+    );
     const cola = [
       queueRow({
         paciente_id: 'PAC-1',
+        categoria_triage: 3,
         asignacion: assignment({ estado: 'asignado', box: 'BOX-1' }),
       }),
     ];
-    const shown = text(show({ tipo: 'pasar', paciente: 'PAC-1' }, { ...TURN, cola }));
-    expect(shown).toContain('En BOX-1 figura PAC-4 en atención desde las 06:30.');
-    expect(shown).not.toMatch(/\blibre/i);
+    const busy = { ...TURN, cola, en_atencion, boxes: full };
+    const markup = show({ tipo: 'pasar', paciente: 'PAC-1' }, busy);
+    expect(text(markup)).toContain('En BOX-1 está PAC-50 desde las 06:30.');
+    expect(filled(markup).map(text)).toEqual(['PAC-50 ya salió: pasar a PAC-1']);
+    // Two people in the same box is only for a C1 that finds none empty.
+    expect(names(markup).join()).not.toContain('Compartir');
+    const c1 = cola.map((row) => ({ ...row, categoria_triage: 1 as const }));
+    const shared = show({ tipo: 'pasar', paciente: 'PAC-1' }, { ...busy, cola: c1 });
+    expect(names(shared)).toContain('Compartir BOX-1 con PAC-50');
+    const one = { ...TURN, cola: c1 };
+    expect(names(show({ tipo: 'pasar', paciente: 'PAC-1' }, one)).join()).not.toContain(
+      'Compartir',
+    );
+  });
+
+  test('a box kept for somebody else is said before going in anyway', () => {
+    const kept = {
+      ...TURN,
+      cola: [
+        queueRow({
+          paciente_id: 'PAC-1',
+          asignacion: assignment({ estado: 'asignado', box: 'BOX-3' }),
+        }),
+      ],
+      boxes: boxes({ 'BOX-3': { asignado_a: ['PAC-1', 'PAC-7'] } }),
+    };
+    const markup = show({ tipo: 'pasar', paciente: 'PAC-1' }, kept);
+    expect(text(markup)).toContain('BOX-3 está reservado para PAC-7.');
+    expect(filled(markup).map(text)).toEqual(['Pasar igual']);
   });
 
   test('if another screen moved the person first, there is nothing left to confirm', () => {

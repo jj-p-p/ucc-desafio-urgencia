@@ -100,6 +100,8 @@ test('en atención: primero quien más lleva, con su box, su triage y sus minuto
       categoria_triage: 2,
       desde: time('06:10'),
       minutos: 40,
+      salida: 'en_plazo',
+      confirmada_a_las: null,
     },
     {
       paciente_id: 'A',
@@ -109,6 +111,8 @@ test('en atención: primero quien más lleva, con su box, su triage y sus minuto
       categoria_triage: 4,
       desde: time('06:20'),
       minutos: 30,
+      salida: 'en_plazo',
+      confirmada_a_las: null,
     },
   ]);
 });

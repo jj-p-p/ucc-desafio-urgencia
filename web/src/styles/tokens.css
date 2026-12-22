@@ -29,6 +29,12 @@
   --action: light-dark(#0a6be4, #0a6be4);
   --action-hover: light-dark(#0856b8, #1a73e8);
   --on-action: light-dark(#ffffff, #ffffff);
+  --action-soft: light-dark(#dcebff, #17345c); /* pedir para quien no sigue; texto en `link` */
+  /* Tres acciones con color: pedir es `action`, pasar a un box y dar salida. */
+  --admit: light-dark(#147a3d, #1a8446);
+  --admit-hover: light-dark(#0e6230, #147a3d);
+  --discharge: light-dark(#c42b4a, #c9304f);
+  --discharge-hover: light-dark(#a11f3a, #b32643);
   --link: light-dark(#0859c0, #8abcff);
   --focus: light-dark(#0859c0, #8abcff);
   --focus-on-header: light-dark(#ffffff, #ffffff);
@@ -82,14 +88,12 @@
 
   /* Altos fijos. En rem: con la letra del navegador más grande crecen todos a la vez. */
   --header-height: 3.5rem;
-  --strip-height: 4.5rem;
   --nav-height: 3.5rem;
   --demo-height: 0rem;
   --panel-head: 2.75rem;
   --panel-foot: 2rem;
   --row: 4.375rem;
   --row-group: 1.75rem;
-  --now-height: 3.625rem;
   --gutter: var(--space-2);
 
   /* Forma */
@@ -106,7 +110,7 @@
   --shadow-bar: 0 -8px 24px rgb(0 0 0 / 0.18);
 
   /* Ancho */
-  --side-column: 22.5rem; /* 24.5rem desde 90em */
+  --side-column: 25rem; /* 28rem desde 90em */
   --side-panel: 26rem;
   --dialog: 30rem;
 
@@ -131,8 +135,6 @@
 /* Escritorio: pestañas arriba, franja de una línea y barra de demostración. */
 @media (min-width: 80em) {
   :root {
-    --strip-height: 3rem;
-    --now-height: 13rem;
     --nav-height: 0rem;
     --panel-head: 3rem;
     --panel-foot: 2.25rem;
@@ -148,7 +150,7 @@
 
 @media (min-width: 90em) {
   :root {
-    --side-column: 24.5rem;
+    --side-column: 28rem;
   }
 }
 

@@ -6,7 +6,8 @@ import { Sentence } from './pieces.tsx';
 export function ReceiptLine() {
   const { receipt, open, stale } = useTurn();
   if (!receipt) return null;
-  const { text, short, action } = receipt;
+  const { text, short, action, quiet } = receipt;
+  if (quiet) return <span className="visually-hidden">{text}</span>;
   return (
     <span className="done">
       <span className={short ? 'long' : undefined}>

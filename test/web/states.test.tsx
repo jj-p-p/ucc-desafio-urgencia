@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Board, UnresolvedRow } from '../../src/contract.ts';
 import { DemoBar } from '../../web/src/components/Demo.tsx';
 import { Header } from '../../web/src/components/Header.tsx';
-import { Strip } from '../../web/src/components/Strip.tsx';
 import { AnyDialog } from '../../web/src/dialogs/Dialogs.tsx';
 import type { Health } from '../../web/src/lib/health.ts';
 import { spokenNews } from '../../web/src/lib/news.ts';
@@ -175,13 +174,7 @@ const BOARDS: [string, Partial<Board>, Partial<Turn>?][] = [
 ];
 
 const SCREENS: [string, ReactElement][] = [
-  [
-    'frame',
-    <>
-      <Header key="h" current="cola" />
-      <Strip key="s" />
-    </>,
-  ],
+  ['frame', <Header key="h" current="cola" />],
   ['demo', <DemoBar key="demo" />],
   ['cola', <QueueView key="cola" />],
   ['triage', <TriageView key="triage" />],
@@ -216,9 +209,10 @@ describe.each(BOARDS)('%s', (_, shown, part) => {
     // Nothing half written, and nobody is told that a box is free.
     expect(read).not.toMatch(/undefined|null|NaN|\[object|\{n\}|\{h\}/);
     expect(read).not.toMatch(/\b(libres?|disponibles?|lib[eé]ral[oa])\b/i);
-    // One thing to do at a time.
     const buttons = elements(markup, 'button');
-    expect(buttons.filter((button) => button.includes('button-primary')).length).toBeLessThan(2);
+    // Only one person is next: nobody else asks with the full colour.
+    const asks = buttons.filter((button) => /class="button button-primary"/.test(button));
+    expect(asks.length).toBeLessThan(2);
     // Every button has a name, and every row of a table its header.
     for (const button of buttons) {
       expect(text(button) + (button.match(/aria-label="[^"]+"/)?.[0] ?? '')).not.toBe('');

@@ -36,11 +36,11 @@ export function factText(event: ClinicalEvent): string {
 
 /** Dónde está la persona ahora. Depende del momento, así que no se guarda. */
 export function whereText(patientId: string, visit: Episode | null, now: Minute): string {
-  if (!visit) return `No figura una llegada de ${patientId}.`;
+  if (!visit) return `No hay una llegada de ${patientId}.`;
   const { stage, careStart, closedAt } = visit;
   if (closedAt !== null) return `${patientId} ya salió a las ${timeText(closedAt, now)}.`;
   if (careStart) {
-    return `${patientId} figura en atención en ${careStart.box} desde las ${timeText(careStart.at, now)}.`;
+    return `${patientId} está en ${careStart.box} desde las ${timeText(careStart.at, now)}.`;
   }
   return stage === 'arrived' ? `${patientId} espera triage.` : `${patientId} está en la cola.`;
 }

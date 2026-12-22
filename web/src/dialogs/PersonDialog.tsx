@@ -16,7 +16,7 @@ import { UnclearContent } from '../components/Unclear.tsx';
 import { useDetail } from '../hooks.ts';
 import { durationLabel, hourLabel } from '../lib/format.ts';
 import { ATTEMPT_LABEL, LOG_LABEL, STAGE_LABEL } from '../lib/labels.ts';
-import { actionsOf, boxOf, hasCalls, marksOf } from '../lib/queue.ts';
+import { actionOf, boxOf, hasCalls, marksOf } from '../lib/queue.ts';
 import { noticeText, requestText, visitOfRequest } from '../lib/requests.ts';
 import * as T from '../lib/texts-views.ts';
 import { useOrder, useTurn } from '../turn.ts';
@@ -41,8 +41,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 function PlaceInQueue({ row }: { row: QueueRow }) {
   const { board, ended, refused } = useTurn();
   const { espera_min, objetivo_min, excedido_min, categoria_triage } = row;
-  const own: readonly string[] = [T.ET4];
-  const marks = marksOf(row, { board, ended, refused }).filter(({ text }) => !own.includes(text));
+  const marks = marksOf(row, { board, ended, refused }).filter(({ raised }) => !raised);
   return (
     <section>
       <h3>{T.UI19(row.posicion)}</h3>
@@ -73,7 +72,7 @@ function PlaceInQueue({ row }: { row: QueueRow }) {
 
 /** Everything that can be done with this person now, besides the filled button. */
 function Actions({ patient, isIn }: { patient: string; isIn: 'cola' | 'triage' | 'box' }) {
-  const { board, open, ended, refused, stale } = useTurn();
+  const { board, open, close, leaveNow, ended, refused, stale } = useTurn();
   const act = useRowAction();
   const { row, untriaged, care } = usePerson(patient);
   const button = (text: string, run: () => void) => (
@@ -83,22 +82,26 @@ function Actions({ patient, isIn }: { patient: string; isIn: 'cola' | 'triage' |
   );
   const buttons: ReactNode[] = [];
   if (isIn === 'cola' && row) {
-    const { main, second } = actionsOf(row, { board, ended, refused });
+    const step = actionOf(row, { board, ended, refused });
+    const { llamado, visita, asignacion } = row;
     if (!ended) {
-      if (second?.tipo === 'intento') buttons.push(<span key="attempt">{second.text}</span>);
-      else if (second && second.tipo !== 'llamado' && second.tipo !== 'pasar') {
-        buttons.push(button(second.text, () => act(row, second.tipo)));
+      const choosing = step.tipo === 'pasar';
+      if (!choosing)
+        buttons.push(button(T.BF.choose, () => act(row, { tipo: 'pasar', box: null })));
+      if (choosing && !asignacion) {
+        buttons.push(button(T.BF.ask, () => act(row, { tipo: 'pedir', box: null })));
       }
-      if (main.tipo === 'pedir') buttons.push(button(main.text, () => act(row, 'pedir')));
-      const { llamado, visita } = row;
+      if (asignacion?.estado === 'pendiente_de_box') {
+        buttons.push(button(T.BS.retry, () => act(row, { tipo: 'reintentar', box: null })));
+      }
       if (llamado) {
         buttons.push(
           button(T.BS.called(llamado.vez, llamado.minutos), () =>
             open({ tipo: 'llamado', paciente: patient, visita, llamado }),
           ),
         );
-      } else if (hasCalls(board) && boxOf(row) && second?.tipo !== 'llamar') {
-        buttons.push(button(T.BS.call, () => act(row, 'llamar')));
+      } else if (hasCalls(board) && boxOf(row)) {
+        buttons.push(button(T.BS.call, () => act(row, { tipo: 'llamar', box: null })));
       }
     }
     if (!ended || row.evento_anulable) {
@@ -108,6 +111,14 @@ function Actions({ patient, isIn }: { patient: string; isIn: 'cola' | 'triage' |
     }
   }
   if (isIn === 'box' && care) {
+    if (!ended) {
+      buttons.push(
+        button(T.OUT.hospitalizacion, () => {
+          leaveNow(care, 'hospitalizacion');
+          close(true);
+        }),
+      );
+    }
     if (care.evento_anulable) {
       buttons.push(button(T.BD.correct, () => open({ tipo: 'corregir', paciente: patient })));
     }
@@ -242,7 +253,7 @@ const PANEL_TITLE = 'panel-persona';
 
 /** The one thing to do with this person, in the fixed foot. */
 function MainAction({ patient }: { patient: string }) {
-  const { board, open, ended, refused, stale } = useTurn();
+  const { board, open, close, leaveNow, ended, refused, stale } = useTurn();
   const act = useRowAction();
   const { row, untriaged, care } = usePerson(patient);
   const primary = (text: string, run: () => void) => (
@@ -252,7 +263,7 @@ function MainAction({ patient }: { patient: string }) {
   );
   if (ended) {
     return primary(T.BD.pastFact, () => {
-      if (row) return act(row, 'con_hora');
+      if (row) return act(row, { tipo: 'con_hora', box: null });
       open({
         tipo: 'hecho',
         draft: {
@@ -264,11 +275,34 @@ function MainAction({ patient }: { patient: string }) {
     });
   }
   if (row) {
-    const { main, second } = actionsOf(row, { board, ended, refused });
-    const text = second?.tipo === 'pasar' ? second.text : main.text;
-    return primary(text, () => act(row, 'pasar'));
+    const step = actionOf(row, { board, ended, refused });
+    return (
+      <Button
+        kind={step.tipo === 'mover' ? 'admit' : 'primary'}
+        off={stale || step.tipo === 'buscando'}
+        onClick={() => {
+          act(row, step);
+          if (step.tipo === 'mover') close(true);
+        }}
+      >
+        {step.text}
+      </Button>
+    );
   }
-  if (care) return primary(T.BD.discharge, () => open({ tipo: 'salida', paciente: patient }));
+  if (care) {
+    return (
+      <Button
+        kind="discharge"
+        off={stale}
+        onClick={() => {
+          leaveNow(care, 'alta');
+          close(true);
+        }}
+      >
+        {T.OUT.alta}
+      </Button>
+    );
+  }
   if (untriaged) return primary(T.BD.triage, () => open({ tipo: 'triage', paciente: patient }));
   return null;
 }

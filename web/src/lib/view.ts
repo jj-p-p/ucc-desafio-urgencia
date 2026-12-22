@@ -22,7 +22,7 @@ export interface Place {
 export const VIEW_NAME: Readonly<Record<View, string>> = {
   cola: 'Cola',
   triage: 'Triage',
-  boxes: 'Boxes',
+  boxes: 'En atención',
   historial: 'Historial',
   personal: 'Pantalla del personal',
   espera: 'Pantalla de la sala de espera',
