@@ -1,10 +1,11 @@
 import type { AnnulmentReason, QueueRow } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
-import type { ClinicalEvent } from '../domain/types.ts';
+import type { ClinicalEvent, Episode, Projection } from '../domain/types.ts';
 import {
   alreadyAnnulledText,
   annulledText,
+  annulledWorseningText,
   correctedText,
   foreignCorrectionText,
   laterRecordText,
@@ -17,13 +18,14 @@ import { assignmentFor, isOpen, reopenRequests, settleCareStarts } from './assig
 import type { TurnDraft } from './draft.ts';
 import { ApplicationError } from './errors.ts';
 import { recordFacts } from './journal.ts';
-import { answer, notAllowed, type OrderRequest, register } from './orders.ts';
+import { answer, notAllowed, type OrderRequest, receive } from './orders.ts';
 import { originOf } from './origin.ts';
 import type { OrderResult } from './ports.ts';
 import { fieldsOf, invalid } from './requests.ts';
 import type { TurnSession } from './turn-session.ts';
 import type { TurnState } from './turn-state.ts';
 import { undoableEvents } from './undoable.ts';
+import { worseningsOf } from './worsening.ts';
 
 const REASONS: readonly unknown[] = [
   'persona_equivocada',
@@ -50,22 +52,32 @@ export function annul(turn: TurnSession, eventId: string, command: unknown): Ord
   if (origin !== 'tablero') {
     throw notAllowed(notFromBoardText(patientId, turn.isScripted(eventId) ? 'simulacion' : origin));
   }
-  if (undoableEvents(projection).get(patientId) !== eventId) {
+  const isWorsening = visit !== null && isWorseningOf(projection, visit, eventId);
+  if (undoableEvents(projection).get(patientId) !== eventId && !isWorsening) {
     throw notAllowed(laterRecordText(patientId, visit, record.clock));
   }
   const request = visit && assignmentFor(turn.state, visit);
-  if (target.kind === 'triage' && request && isOpen(request)) {
+  if (target.kind === 'triage' && !isWorsening && request && isOpen(request)) {
     throw notAllowed(requestedBoxText(patientId));
   }
   turn.commit((draft) => {
     withdraw(draft, target, motivo, null);
     const now = engine.currentEpisode(draft.state.projection, patientId);
-    const detail = annulledText(target, now?.stage === 'waiting', draft.clock);
+    const detail = isWorsening
+      ? annulledWorseningText(target, draft.clock)
+      : annulledText(target, now?.stage === 'waiting', draft.clock);
     draft.log({ type: 'anulacion', patientId, detail });
     recordFacts(draft);
     settleCareStarts(draft);
   });
   return answer({ turn, patientId }, visit?.arrivalId, true);
+}
+
+/** Mientras espera se puede anular cualquier «Empeoró», aunque no sea el último. */
+function isWorseningOf(projection: Projection, visit: Episode, eventId: string): boolean {
+  return (
+    visit.stage === 'waiting' && worseningsOf(projection, visit).some(({ id }) => id === eventId)
+  );
 }
 
 function isReason(value: unknown): value is AnnulmentReason {
@@ -93,7 +105,9 @@ export function correct(request: OrderRequest, corrected: unknown, wanted: Clini
     withdraw(draft, target, null, event.id);
     const detail = correctedText(target, event, draft.clock);
     draft.log({ type: 'anulacion', patientId, detail });
-    register(draft, event);
+    // Sin el paso equivocado puede empezar a contar uno posterior, como «Empeoró». Al ponerse el
+    // correcto en ese mismo lugar, vuelve a quedar como estaba.
+    receive(draft, event, { mayDisplace: (id) => projection.rejections.has(id) });
   });
 }
 
@@ -130,6 +144,9 @@ export function categoryCorrections({ orders, projection }: TurnState) {
 
 /** Después de anular ese paso, nadie volvió a registrarlo: repetir la orden pide lo que ya hay. */
 function isStillUndone({ orders, receipts, projection }: TurnState, target: ClinicalEvent) {
+  const visit = engine.currentEpisode(projection, target.patientId);
+  const counts = (id: string) =>
+    !projection.rejections.has(id) || (visit !== null && isWorseningOf(projection, visit, id));
   const annulledIn = orders.findLast(({ order }) => order.eventId === target.id)?.sequence ?? 0;
   return !receipts.some(
     ({ sequence, event }) =>
@@ -137,7 +154,7 @@ function isStillUndone({ orders, receipts, projection }: TurnState, target: Clin
       event.patientId === target.patientId &&
       stepOf(event.kind) === stepOf(target.kind) &&
       !projection.annulled.has(event.id) &&
-      !projection.rejections.has(event.id),
+      counts(event.id),
   );
 }
 

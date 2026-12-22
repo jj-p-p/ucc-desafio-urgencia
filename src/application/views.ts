@@ -23,7 +23,7 @@ import { pendingSince, STATUS_NAME } from './assignments.ts';
 import { STAGE_NAME } from './journal.ts';
 import { originOf } from './origin.ts';
 import type { AssignmentRecord, LogRecord, ReceiptRecord } from './ports.ts';
-import { conflictReason, contextOf, rejectionText } from './refusals.ts';
+import { conflictReason, contextOf, rejectionText, storedRejectionText } from './refusals.ts';
 import type { TurnState } from './turn-state.ts';
 import { visitToken } from './visits.ts';
 
@@ -91,7 +91,9 @@ export function recentEventView(
     evento: incomingEventOf(event),
     vigente: {
       aceptado: reason === null && !isAnnulled,
-      ...rejectionView(reason, event, projection, turn.clock),
+      codigo_rechazo: reason && REJECTION_CODE[reason],
+      motivo:
+        reason && storedRejectionText(reason, event, contextOf(projection, event, turn.clock)),
       anulado: isAnnulled,
     },
     origen: originOf(event.id),

@@ -5,7 +5,9 @@ import type {
   Projection,
   RejectionReason,
 } from '../domain/types.ts';
+import { originOf } from './origin.ts';
 import { factText, timeText } from './texts.ts';
+import { worsenedText } from './worsening-texts.ts';
 
 /** Por qué un evento no quedó registrado, y qué hacer. */
 
@@ -41,6 +43,20 @@ export function rejectionText(
     case 'outside_window':
       return outsideText(event, context);
   }
+}
+
+/**
+ * Lo mismo, para un evento que sí quedó guardado. Del tablero solo se guarda rechazado un triage de
+ * quien empeoró mientras esperaba: ahí el rechazo no es una falla.
+ */
+export function storedRejectionText(
+  reason: RejectionReason,
+  event: ClinicalEvent,
+  context: RejectionContext,
+): string {
+  return event.kind === 'triage' && originOf(event.id) === 'tablero'
+    ? worsenedText(event, context.now)
+    : rejectionText(reason, event, context);
 }
 
 function alreadyRecorded(

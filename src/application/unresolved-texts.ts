@@ -1,4 +1,5 @@
 import type { ClinicalEvent, Episode, Minute, Unresolved } from '../domain/types.ts';
+import { originOf } from './origin.ts';
 import { outsideText } from './refusals.ts';
 import { factText, timeText, whereText } from './texts.ts';
 
@@ -37,8 +38,20 @@ export function unresolvedText(
       const place = care ? ` en ${care.box} desde las ${time(care.at)}` : '';
       return `${patientId} volvió a llegar a las ${time(since)}${triage}, pero figura en atención${place}. Falta registrar su salida anterior.`;
     }
-    case 'more_urgent_triage':
-      return `${patientId} sigue como C${visit?.triage?.category}: el triage C${category} de las ${triagedAt} no cambió nada. Ve a verla: si empeoró, elige un box; si es otra persona, registra su llegada con otro código.`;
+    case 'more_urgent_triage': {
+      const current = `C${visit?.triage?.category}`;
+      const hasEnded = now >= end;
+      if (decisive && originOf(decisive.id) === 'tablero') {
+        const fact = `${patientId} empeoró a las ${triagedAt}: ahora sería C${category}.`;
+        return hasEnded
+          ? `${fact} El turno terminó: avisa ahora al equipo y extiende el turno para elegir un box.`
+          : `${fact} Su lugar en la cola no cambió: sigue como ${current}. Avisa al equipo y elige un box.`;
+      }
+      const fact = `${patientId} sigue como ${current}: el triage C${category} de las ${triagedAt} no cambió nada. Ve a verla: si empeoró,`;
+      return hasEnded
+        ? `${fact} avisa ahora al equipo y extiende el turno para elegir un box.`
+        : `${fact} elige un box; si es otra persona, registra su llegada con otro código.`;
+    }
     case 'outside_window': {
       const [first] = events;
       return first ? outsideText(first, { end, now }) : '';

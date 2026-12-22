@@ -23,6 +23,7 @@ import type { OrderResult } from './ports.ts';
 import { fieldsOf, invalid } from './requests.ts';
 import type { TurnState } from './turn-state.ts';
 import { undoableEvents } from './undoable.ts';
+import { registerWorsening } from './worsening.ts';
 
 /** Los pasos de una visita, registrados por una persona desde el tablero. */
 
@@ -60,9 +61,15 @@ function knownCode({ projection }: TurnState, typed: string): string {
 export function registerTriage(request: OrderRequest): OrderResult {
   const { turn, patientId, command } = request;
   const { visita, categoria, hora, corrige, empeoro } = fieldsOf(command);
-  if (empeoro !== undefined) throw invalid('empeoro todavía no se admite');
+  if (empeoro !== undefined && typeof empeoro !== 'boolean') {
+    throw invalid('empeoro: debe ser verdadero o falso');
+  }
+  if (empeoro && corrige !== undefined) {
+    throw invalid('empeoro y corrige: son dos cosas distintas, envía solo una');
+  }
   refuseCorrectedTime(corrige, hora);
   const event = eventFor(request, { tipo: 'triage', categoria }, hora);
+  if (empeoro) return registerWorsening(request, event, visita, hora);
   const visit = visitSeen(request, visita);
   const { triage, careStart, closedAt } = visit;
   if (triage?.category === categoria && isSameTime(hora, event.at, triage?.at)) {
@@ -162,15 +169,13 @@ function leaveEarlier(
       .map(({ id }) => id),
   );
   turn.commit((draft) =>
-    receive(
-      draft,
-      event,
-      () => {
+    receive(draft, event, {
+      check() {
         if (event.at < startedAt) {
           throw notAllowed(earlierText(event, startedAt, visit, draft.clock));
         }
       },
-      (eventId) => exits.has(eventId),
-    ),
+      mayDisplace: (eventId) => exits.has(eventId),
+    }),
   );
 }

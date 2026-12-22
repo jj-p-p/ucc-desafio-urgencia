@@ -235,6 +235,13 @@ export function shortcuts({ app }: Pick<Service, 'app'>, turnId: string) {
         categoria,
         ...order,
       }),
+    worsen: (categoria: CategoryNumber, order: object = {}, patientId = 'P') =>
+      app.registerTriage(turnId, patientId, {
+        visita: visitOf(patientId),
+        categoria,
+        empeoro: true,
+        ...order,
+      }),
     passTo: (box: string, order: object = {}, patientId = 'P') =>
       app.startCare(turnId, patientId, { visita: visitOf(patientId), box, ...order }),
     undo: (eventId: string | null | undefined, motivo = 'persona_equivocada') =>

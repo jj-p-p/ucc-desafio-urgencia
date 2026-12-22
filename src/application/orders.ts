@@ -104,27 +104,34 @@ export function register(draft: TurnDraft, event: ClinicalEvent): void {
   const { patientId, at } = event;
   const visit = engine.currentEpisode(draft.state.projection, patientId);
   const latest = visit && latestStepAt(visit);
-  receive(draft, event, () => {
-    if (latest !== null && at < latest) {
-      throw notAllowed(earlierText(event, latest, visit, draft.clock));
-    }
+  receive(draft, event, {
+    check() {
+      if (latest !== null && at < latest) {
+        throw notAllowed(earlierText(event, latest, visit, draft.clock));
+      }
+    },
   });
 }
 
-/** `mayDisplace` dice qué registros puede dejar sin efecto. Por defecto, ninguno. */
 export function receive(
   draft: TurnDraft,
   event: ClinicalEvent,
-  check: () => void,
-  mayDisplace: (eventId: string) => boolean = () => false,
+  options: {
+    readonly expects?: 'aceptado' | 'rechazado';
+    /** Va después de saber que cabe y que el turno sigue: esos motivos importan más. */
+    readonly check?: () => void;
+    /** Qué registros puede dejar sin efecto. Si falta, ninguno. */
+    readonly mayDisplace?: (eventId: string) => boolean;
+  } = {},
 ): void {
+  const { expects = 'aceptado', check, mayDisplace = () => false } = options;
   const { projection, turn } = draft.state;
   const end = endedAt(turn);
   if (end !== null && event.at >= endOf(turn)) throw notAllowed(endedText(event, end));
   if (!hasRoomFor(draft, event)) throw new ApplicationError('limite_del_turno', FULL_TURN_TEXT);
-  check();
+  check?.();
   const { resultado, motivo, invalidados } = receiveEvent(draft, event);
-  if (resultado !== 'aceptado') throw notAllowed(motivo ?? '');
+  if (resultado !== expects) throw notAllowed(motivo ?? '');
   if (!invalidados.every(mayDisplace)) {
     const visit = engine.currentEpisode(projection, event.patientId);
     throw notAllowed(displacesText(event, visit, turn.clock));

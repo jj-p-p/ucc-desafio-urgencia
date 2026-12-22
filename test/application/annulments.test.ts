@@ -336,6 +336,15 @@ describe('corregir', () => {
     });
   });
 
+  test('con un inicio posterior de otro sistema, sigue valiendo el corregido', () => {
+    const { visita, corrige, ...turn } = inWrongBox();
+    turn.send(careStart('EXTERNO', '08:05', 'P', 'BOX-3'));
+    expect(turn.passTo('BOX-2', { visita, corrige }).response.episodio).toMatchObject({
+      box: 'BOX-2',
+      hora_atencion: time('08:00'),
+    });
+  });
+
   test('si otra pantalla ya cambió ese registro no registra nada', () => {
     const { visita, corrige, ...turn } = inWrongBox();
     turn.undo(corrige);

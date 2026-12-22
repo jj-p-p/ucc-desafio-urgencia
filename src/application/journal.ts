@@ -3,7 +3,7 @@ import { engine } from '../domain/engine.ts';
 import { RULES } from '../domain/rules.ts';
 import type { ClinicalEvent, Fact, Stage } from '../domain/types.ts';
 import type { NewEntry, TurnDraft } from './draft.ts';
-import { contextOf, rejectionText } from './refusals.ts';
+import { contextOf, storedRejectionText } from './refusals.ts';
 import { overdueText, transitionText } from './texts.ts';
 
 export const STAGE_NAME: Readonly<Record<Stage, PatientStage>> = {
@@ -60,7 +60,7 @@ function describe(draft: TurnDraft, fact: Fact): NewEntry {
       return {
         type: 'evento_rechazado',
         patientId: fact.patientId,
-        detail: `${event.id}: ${rejectionText(fact.reason, event, contextOf(projection, event, draft.clock))}`,
+        detail: `${event.id}: ${storedRejectionText(fact.reason, event, contextOf(projection, event, draft.clock))}`,
       };
     }
     case 'overdue':

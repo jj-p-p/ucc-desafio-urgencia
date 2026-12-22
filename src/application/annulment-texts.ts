@@ -11,6 +11,10 @@ export function annulledText(event: ClinicalEvent, isWaitingAgain: boolean, now:
     : `Se anuló ${factText(event)} de ${patientId}, de las ${timeText(at, now)}.`;
 }
 
+export function annulledWorseningText({ patientId, at }: ClinicalEvent, now: Minute): string {
+  return `Se anuló que ${patientId} empeoró a las ${timeText(at, now)}.`;
+}
+
 /** Los dos son del mismo paso, a la misma hora. */
 export function correctedText(before: ClinicalEvent, after: ClinicalEvent, now: Minute): string {
   const when = `de ${before.patientId}, de las ${timeText(before.at, now)}`;

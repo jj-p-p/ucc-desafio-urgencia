@@ -90,6 +90,8 @@ const step = fc.oneof(
         box: fc.constantFrom('BOX-1', 'BOX-2'),
         /** Minutos antes de la hora del turno, o sin hora. */
         ago: fc.option(fc.nat(90), { nil: undefined }),
+        /** Corrige lo último que se registró, o dice que empeoró. */
+        changes: fc.constantFrom('nada', 'nada', 'corrige', 'empeoro'),
       })
       .map((value) => ({ type: 'order' as const, ...value })),
   },
@@ -220,7 +222,7 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
  * casos nada cambia. Repetirla enseguida nunca registra otra vez.
  */
 function runOrder(
-  { kind, patient, category, box, ago }: Extract<Step, { type: 'order' }>,
+  { kind, patient, category, box, ago, changes: change }: Extract<Step, { type: 'order' }>,
   app: Service['app'],
   turnId: string,
 ): void {
@@ -229,8 +231,12 @@ function runOrder(
     ago === undefined ? undefined : timeAt(Date.parse(`${before.reloj.hora}Z`) - ago * MINUTE);
   const time = hora === undefined ? {} : { hora };
   const isKnown = errorCode(() => app.patient(turnId, patient)) === null;
-  const visita = isKnown ? app.patient(turnId, patient).episodios.at(-1)?.visita : undefined;
-  const seen = { visita: visita ?? 'ninguna:0', ...time };
+  const person = isKnown ? app.patient(turnId, patient) : null;
+  const seen = {
+    visita: person?.episodios.at(-1)?.visita ?? 'ninguna:0',
+    ...(change === 'corrige' ? { corrige: person?.evento_anulable ?? 'ninguno' } : time),
+    ...(change === 'empeoro' && kind === 'triage' && { empeoro: true }),
+  };
   const send = () => {
     if (kind === 'llegada') return app.registerArrival(turnId, patient, time);
     if (kind === 'triage')
