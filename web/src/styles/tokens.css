@@ -103,6 +103,7 @@
   --control-min: 2.75rem;
   --icon: 1.25em;
   --shadow-raised: 0 8px 32px light-dark(rgb(65 16 74 / 0.24), rgb(0 0 0 / 0.6));
+  --shadow-bar: 0 -8px 24px rgb(0 0 0 / 0.18);
 
   /* Ancho */
   --side-column: 22.5rem; /* 24.5rem desde 90em */
