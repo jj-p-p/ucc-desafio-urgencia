@@ -1,13 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App.tsx';
 import { createApi, openStream } from './lib/api.ts';
-import { safeStorage, turnFromHash, turnMemory } from './lib/preferences.ts';
-import { createSession } from './lib/session.ts';
+import { App } from './previous/App.tsx';
+import { safeStorage, turnFromHash, turnMemory } from './previous/lib/preferences.ts';
+import { createSession } from './previous/lib/session.ts';
 import './styles/fonts.css';
 import './styles/tokens.css';
-import './styles/base.css';
-import './styles/board.css';
+import './previous/styles/base.css';
+import './previous/styles/board.css';
 
 const storage = safeStorage(() => localStorage);
 const memory = turnMemory(
