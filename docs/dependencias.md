@@ -25,12 +25,20 @@ Política: el servidor no usa bibliotecas externas. Toda dependencia nueva se re
 
 Solo React y React DOM, con `scheduler` (MIT), que este último arrastra, llegan al navegador. El resto es de desarrollo.
 
+## Archivos incluidos
+
+| Archivo | Origen | Licencia | SHA-256 |
+|---|---|---|---|
+| `montserrat-latin-wght-normal.woff2`, 37.956 bytes | `@fontsource-variable/montserrat` 5.3.1; se copió el archivo, no se instala el paquete | SIL OFL 1.1, en `web/src/styles/fonts/OFL.txt` | `06b16db7a969135d48d38c49183be7fb88d4452e2a3011957c7851941f4e4879` |
+
+Una prueba compara ese resumen con el archivo.
+
 ## Resultado de la revisión (22-12-2026)
 
 - `pnpm audit`: sin avisos después de los ajustes.
 - Ninguno de los 234 paquetes instalados en Windows declara scripts de instalación. En otros sistemas pueden bajar paquetes opcionales distintos; ahí rige el bloqueo.
 - Licencias del árbol: MIT, Apache-2.0, ISC, BSD-3-Clause, BlueOak-1.0.0, 0BSD, CC-BY-4.0 y MPL-2.0. MPL-2.0 solo aparece en herramientas de desarrollo.
-- `pnpm build` deja los avisos de licencia de React, React DOM y Scheduler en `licencias.md`, junto a la web construida.
+- `pnpm build` deja los avisos de licencia de React, React DOM, Scheduler y la letra en `licencias.md`, junto a la web construida.
 
 ## Ajustes
 

@@ -1,0 +1,15 @@
+/* Un solo archivo variable, servido por el propio servicio. Origen y resumen en docs/dependencias.md. */
+@font-face {
+  font-family: Montserrat;
+  src: url("./fonts/montserrat-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Mientras carga: casi el mismo ancho, para que ningún texto cambie de línea. */
+@font-face {
+  font-family: "Montserrat respaldo";
+  src: local("Segoe UI"), local("Roboto"), local("Arial");
+  size-adjust: 115%;
+}

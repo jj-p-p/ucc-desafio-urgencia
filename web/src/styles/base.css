@@ -50,7 +50,7 @@ h3 {
 }
 
 a {
-  color: var(--action);
+  color: var(--link);
 }
 
 :focus-visible {
@@ -77,7 +77,7 @@ a {
   z-index: var(--z-skip-link);
   inset: var(--space-2) auto auto var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-field);
   background: var(--surface);
   transform: translateY(-200%);
 }
@@ -99,7 +99,7 @@ a {
 
 .secondary {
   color: var(--text-muted);
-  font-size: var(--text-secondary);
+  font-size: var(--text-sm);
 }
 
 .error-text {
@@ -117,9 +117,9 @@ a {
   min-height: var(--control-min);
   padding: var(--space-1) var(--space-4);
   border: var(--border-width) solid var(--border-strong);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-button);
   background: var(--surface);
-  color: var(--action);
+  color: var(--link);
   font: inherit;
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
@@ -131,7 +131,7 @@ a {
 }
 
 .button:hover {
-  border-color: var(--action);
+  border-color: var(--link);
   background: var(--surface-raised);
 }
 
@@ -182,7 +182,7 @@ button.patient {
 }
 
 button.patient:hover {
-  color: var(--action);
+  color: var(--link);
   text-decoration-color: currentColor;
 }
 
@@ -251,7 +251,7 @@ button.patient:hover {
   min-height: var(--control-min);
   padding: var(--space-1) var(--space-3);
   border: var(--border-width) solid var(--border-strong);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-field);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -267,7 +267,7 @@ button.patient:hover {
 summary {
   min-height: var(--control-min);
   align-content: center;
-  color: var(--action);
+  color: var(--link);
   font-weight: var(--weight-medium);
   cursor: pointer;
 }
@@ -313,7 +313,7 @@ summary h2 {
   z-index: var(--z-sticky);
   inset-block-end: 0;
   padding-inline: var(--space-4);
-  border-block-start: var(--mark-width) solid var(--warning);
+  border-block-start: var(--space-1) solid var(--warning);
   border-radius: 0;
 }
 

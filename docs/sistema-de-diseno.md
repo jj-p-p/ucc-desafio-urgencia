@@ -11,28 +11,29 @@ Para un tablero que se mira muchas veces y pocos segundos cada vez. Los valores 
 5. Lo que falla se ve: pendiente de box, sistema de camas caído, datos desactualizados.
 6. Nada se mueve bajo el cursor ni parpadea.
 7. Solo se muestran códigos `PAC-###`.
-8. La identidad es propia: sin logotipos y con el aviso «Prototipo con datos ficticios».
+8. Los colores y la letra se inspiran en una identidad existente del sector. Es un prototipo no oficial, sin logotipo, y lo dice en todas sus pantallas.
 
-La paleta, petróleo para la identidad e índigo para las acciones, es propia del prototipo y no representa a ninguna institución.
+Morado dice dónde estoy; azul dice qué puedo hacer. El morado nunca va en un botón ni en el estado de una persona.
 
 ## Color
 
 | Grupo | Tokens | Uso |
 |---|---|---|
-| Superficie | `bg`, `surface`, `surface-raised` | Fondo, tarjeta, elemento elegido |
+| Superficie | `bg`, `surface`, `surface-raised` | Fondo; tarjeta; pie, título de grupo y opción elegida |
 | Texto | `text`, `text-muted` | Principal y secundario |
 | Línea | `border`, `border-strong`, `header-border` | Decorativa; borde de controles; borde de controles en el encabezado |
-| Marca | `brand`, `header-*` | Encabezado y etiqueta «Escalada» |
-| Acción | `action`, `on-action`, `focus` | Botones, enlaces y foco |
-| Estado | `danger`, `warning`, `success`, `info` y sus `-bg` | Avisos |
-| Categoría | `c1` a `c5` y sus `on-` | Solo la insignia de categoría |
+| Marca | `brand`, `header-*` | Encabezado, pestaña elegida y títulos |
+| Acción | `action`, `on-action` | Relleno del botón principal, uno por vista |
+| Texto de acción | `link`, `focus` | Botones con borde, enlaces y foco |
+| Estado | `danger`, `warning`, `success` y sus `-bg` | Avisos |
+| Categoría | `c1` a `c5`, sus `on-` y sus `-border` | Solo la insignia de categoría |
 
 - Rojo, naranja, amarillo, verde y azul para C1 a C5 es una convención extendida, no un dato del enunciado ([supuestos](supuestos.md)).
 - C1 y «excedido» comparten rojo. No se confunden porque la categoría es un cuadrado sólido con «C1», y el exceso es un icono de reloj con texto y una barra lateral.
-- C3 lleva siempre `c3-border`: el amarillo solo no contrasta con el fondo claro.
+- C1 y C2 van sólidas; C4 y C5, en tono claro: lo urgente pesa más. C3, C4 y C5 llevan siempre borde: su fondo solo no contrasta con el de la tarjeta.
 - `border` no puede ser lo único que delimite un control.
 
-Una prueba revisa 68 pares de color en ambos temas: 4,5 para texto y 3 para formas. El más justo de texto es 5,35 y el de formas 3,60.
+Una prueba revisa 78 pares de color en ambos temas: 4,5 para texto y 3 para formas. Otra impide usar un nombre sin definir o un color escrito fuera de `tokens.css`.
 
 ## Temas y vistas
 
@@ -41,8 +42,8 @@ Una prueba revisa 68 pares de color en ambos temas: 4,5 para texto y 3 para form
 
 ## Letra, espacio y forma
 
-- Letra del sistema: sin descargas y con números de ancho fijo. Horas, esperas y códigos usan `font-variant-numeric: tabular-nums`.
-- Espacio en múltiplos de 4 px. Radio de 4 px en controles y 8 px en tarjetas; en esquinas anidadas, el interior es el exterior menos la separación.
+- Montserrat, en un solo archivo variable de 38 kB que entrega el propio servicio ([dependencias](dependencias.md)). Mientras carga, una letra del equipo ajustada al mismo ancho evita que el texto cambie de línea. Horas, esperas y códigos usan `font-variant-numeric: tabular-nums`.
+- Espacio en múltiplos de 4 px. Radio de 4 px en insignias, 8 en campos y 12 en tarjetas; los botones son redondos en sus extremos.
 - Todo control mide al menos 44 px de alto.
 - La tarjeta de quien sigue tiene como máximo un botón principal: pedir el próximo box que falta. La misma acción, repetida en cada fila de la cola, va sin borde ni fondo y siempre en el mismo margen. La columna Box reserva el ancho de su estado más largo: pedir box no cambia el alto de las filas.
 - Sombras solo en el panel lateral.

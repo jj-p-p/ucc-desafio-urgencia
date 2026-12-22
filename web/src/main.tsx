@@ -4,6 +4,7 @@ import { App } from './App.tsx';
 import { createApi, openStream } from './lib/api.ts';
 import { safeStorage, turnFromHash, turnMemory } from './lib/preferences.ts';
 import { createSession } from './lib/session.ts';
+import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/board.css';
