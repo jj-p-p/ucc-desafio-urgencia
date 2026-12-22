@@ -70,12 +70,39 @@ test('no sigue redirecciones', async () => {
   ]);
 });
 
+test.each([408, 421, 429, 503])(
+  'un %d llega tal cual: el transporte no repite nada',
+  async (status) => {
+    const { transport, received } = await serve((response) => {
+      response.writeHead(status).end();
+    });
+    expect(await transport.assign(REQUEST, never)).toEqual({ status, body: null });
+    expect(await transport.list(never)).toEqual({ status, body: null });
+    expect(received).toHaveLength(2);
+  },
+);
+
+test('pide cerrar la conexión: no deja ninguna abierta a la espera de otro intento', async () => {
+  const { transport } = await serve((response, request) => {
+    response.end(JSON.stringify(request.headers.connection));
+  });
+  expect(await transport.assign(REQUEST, never)).toEqual({ status: 200, body: 'close' });
+  expect(await transport.list(never)).toEqual({ status: 200, body: 'close' });
+});
+
 test('una respuesta cortada a la mitad es una falla, no un cuerpo inválido', async () => {
   const { transport } = await serve((response) => {
     response.writeHead(200, { 'content-length': '100' });
     response.write('{"box"', () => response.destroy());
   });
   await expect(transport.assign(REQUEST, never)).rejects.toThrow();
+});
+
+test('un cambio de protocolo es una falla, no una espera sin fin', async () => {
+  const { transport } = await serve((response) => {
+    response.writeHead(101, { connection: 'upgrade', upgrade: 'otro' }).end();
+  });
+  await expect(transport.assign(REQUEST, never)).rejects.toThrow('protocolo');
 });
 
 test.each(['assign', 'list'] as const)('al abortar corta la conexión: %s', async (operation) => {
