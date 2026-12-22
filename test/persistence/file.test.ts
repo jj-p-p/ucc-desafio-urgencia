@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -107,9 +107,29 @@ describe('archivo', () => {
     const exec = vi.spyOn(DatabaseSync.prototype, 'exec');
     open();
     // Es un ajuste de cada conexión: no se puede leer desde otra.
-    const connection = exec.mock.contexts[0] as DatabaseSync;
+    const call = exec.mock.calls.findIndex(([sql]) => sql.includes('synchronous'));
+    const connection = exec.mock.contexts[call] as DatabaseSync;
     const full = 2;
     expect(connection.prepare('PRAGMA synchronous').get()?.synchronous).toBe(full);
+  });
+
+  test('dos servicios no pueden abrir el mismo diario a la vez', () => {
+    const first = open();
+    expect(() => openStore(path)).toThrow('otro servicio ya lo está usando');
+    fillTurn(first, 'a');
+    close(first);
+    expect(open().turns()).toHaveLength(1);
+  });
+
+  test('uno sin permiso de escritura se rechaza al abrirlo, no al primer cambio', () => {
+    close(open());
+    chmodSync(path, 0o444);
+    try {
+      expect(() => open()).toThrow('readonly');
+    } finally {
+      // Windows no borra un archivo de solo lectura.
+      chmodSync(path, 0o666);
+    }
   });
 
   test('otra conexión puede leer mientras el servicio escribe', () => {

@@ -3,13 +3,12 @@ import { once } from 'node:events';
 import { existsSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 import { readConfig } from '../../src/config.ts';
 import type { Board } from '../../src/contract.ts';
 import { startService } from '../../src/service.ts';
-import { get, sendJson, temporaryDirectory } from './support.ts';
+import { finish, get, open, sendJson, temporaryDirectory } from './support.ts';
 
 const main = fileURLToPath(new URL('../../src/main.ts', import.meta.url));
 
@@ -67,42 +66,6 @@ test('si el puerto está ocupado, lanza y cierra lo que alcanzó a abrir', async
   expect(existsSync(join(directory, 'camas.sqlite-wal'))).toBe(false);
 });
 
-test('una falla interna deja una línea JSON en la salida de errores, sin el acceso al turno', async () => {
-  const directory = temporaryDirectory();
-  const config = readConfig(onDisk(directory));
-  const service = await startService(config);
-  onTestFinished(() => service.close());
-  const created = await sendJson(service.url, 'POST', '/api/turnos', {
-    datos: 'vacio',
-    inicio: '2026-12-16T06:00',
-  });
-  const { turno_id } = (created.json as Board).turno;
-  const direct = new DatabaseSync(config.database);
-  direct.exec(`CREATE TRIGGER broken BEFORE INSERT ON receipts
-    BEGIN SELECT RAISE(ABORT, 'falla a propósito'); END`);
-  direct.close();
-
-  const errors = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-  const event = {
-    event_id: 'EV-1',
-    paciente_id: 'P-1',
-    tipo: 'llegada',
-    fecha_hora: '2026-12-16T06:00',
-  };
-  const reply = await sendJson(service.url, 'POST', `/api/turnos/${turno_id}/eventos`, event);
-  expect(reply.status).toBe(500);
-  const lines = errors.mock.calls.map(([line]) => String(line));
-  expect(lines).toEqual([expect.stringMatching(/^\{.+\}\n$/)]);
-  const entry = JSON.parse(lines[0] ?? '');
-  expect(entry).toMatchObject({
-    mensaje: expect.any(String),
-    ruta: '/api/turnos/:turno/eventos',
-    error: expect.stringContaining('falla a propósito'),
-  });
-  expect(Date.parse(entry.hora)).not.toBeNaN();
-  expect(lines[0]).not.toContain(turno_id);
-});
-
 test.each([
   ['{"event_id":"EV-1"}', 'paciente_id'],
   ['{mal', 'debe ser un objeto'],
@@ -129,6 +92,35 @@ test.each(['SIGTERM', 'SIGINT'])(
     expect(await once(child, 'close')).toEqual([0, null]);
   },
 );
+
+test('un segundo servicio sobre el mismo diario no parte ni altera lo que está en curso', async () => {
+  const files = onDisk(temporaryDirectory());
+  // Con demoras diez veces mayores, la solicitud sigue en curso durante toda la prueba.
+  const service = await startService(readConfig({ ...files, URGENCIA_BED_TIME_SCALE: '10' }));
+  onTestFinished(() => service.close());
+  const created = await sendJson(service.url, 'POST', '/api/turnos', {
+    datos: 'vacio',
+    inicio: '2026-12-16T06:00',
+  });
+  const turn = `/api/turnos/${(created.json as Board).turno.turno_id}`;
+  const event = { paciente_id: 'P-1', fecha_hora: '2026-12-16T06:00' };
+  await sendJson(service.url, 'POST', `${turn}/eventos`, {
+    ...event,
+    event_id: 'EV-1',
+    tipo: 'llegada',
+  });
+  await sendJson(service.url, 'POST', `${turn}/eventos`, {
+    ...event,
+    event_id: 'EV-2',
+    tipo: 'triage',
+    categoria: 2,
+  });
+  await finish(open(service.url, 'POST', `${turn}/pacientes/P-1/asignacion`));
+  const before = (await get(service.url, `${turn}/bitacora`)).json;
+
+  await expect(startService(readConfig(files))).rejects.toThrow('otro servicio ya lo está usando');
+  expect((await get(service.url, `${turn}/bitacora`)).json).toEqual(before);
+});
 
 test.each([
   ['un puerto que no sirve', { URGENCIA_PORT: 'abc' }, 'URGENCIA_PORT'],

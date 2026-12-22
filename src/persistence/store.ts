@@ -11,15 +11,42 @@ import type {
 } from '../application/ports.ts';
 import { SCHEMA, SCHEMA_VERSION } from './schema.ts';
 
+const IN_MEMORY = ':memory:';
+const SQLITE_BUSY = 5;
+
 /** Abre o crea el diario. Con `:memory:` no toca el disco. */
 export function openStore(path: string): Store {
   mkdirSync(dirname(path), { recursive: true });
+  const lock = path === IN_MEMORY ? null : lockJournal(path);
   const database = new DatabaseSync(path);
+  const close = () => {
+    database.close();
+    lock?.close();
+  };
   try {
     prepareDatabase(database);
-    return createStore(database);
+    return { ...createStore(database), close };
   } catch (error) {
-    database.close();
+    close();
+    throw error;
+  }
+}
+
+/**
+ * Impide que dos servicios usen el mismo diario: al partir, el segundo daría por interrumpidas las
+ * solicitudes de box que el primero tiene en curso. Bloquea un archivo aparte para que otras
+ * herramientas puedan leer el diario. Si el proceso muere, el sistema operativo lo suelta.
+ */
+function lockJournal(path: string): DatabaseSync {
+  const lock = new DatabaseSync(`${path}-lock`);
+  try {
+    lock.exec('BEGIN EXCLUSIVE');
+    return lock;
+  } catch (error) {
+    lock.close();
+    if ((error as { errcode?: number }).errcode === SQLITE_BUSY) {
+      throw new Error('otro servicio ya lo está usando.', { cause: error });
+    }
     throw error;
   }
 }
@@ -33,9 +60,12 @@ function prepareDatabase(database: DatabaseSync): void {
     );
   }
   database.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
-  if (version === 0) {
-    runTransaction(database, () => database.exec(SCHEMA));
-  }
+  runTransaction(database, () => {
+    if (version === 0) database.exec(SCHEMA);
+    // También si no cambia: SQLite abre sin quejarse un archivo sin permiso de escritura, y cada
+    // cambio fallaría después. Así se sabe al partir.
+    database.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  });
 }
 
 function runTransaction<T>(database: DatabaseSync, work: () => T): T {
@@ -54,7 +84,7 @@ function runTransaction<T>(database: DatabaseSync, work: () => T): T {
   }
 }
 
-function createStore(database: DatabaseSync): Store {
+function createStore(database: DatabaseSync): Omit<Store, 'close'> {
   const insertTurn = database.prepare(`
     INSERT INTO turns VALUES (
       $id, $source, $createdAt, $lastUsedAt, $startsAt, $clock, $speed, $realTime,
@@ -191,8 +221,6 @@ function createStore(database: DatabaseSync): Store {
       saveAttempt.run({ turnId, ...attempt });
     },
     attempts: (turnId) => selectAttempts.all(turnId).map(readPlain<AttemptRecord>),
-
-    close: () => database.close(),
   };
 }
 

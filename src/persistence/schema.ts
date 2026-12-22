@@ -108,6 +108,4 @@ export const SCHEMA = `
     PRIMARY KEY (turn_id, key, round, attempt),
     FOREIGN KEY (turn_id, key) REFERENCES assignments (turn_id, key) ON DELETE CASCADE
   ) STRICT, WITHOUT ROWID;
-
-  PRAGMA user_version = ${SCHEMA_VERSION};
 `;
