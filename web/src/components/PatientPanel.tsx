@@ -165,7 +165,7 @@ export function PatientDetail({ patient, board, onRequest, onRelease }: PatientD
           <AssignAction
             patientId={row.paciente_id}
             assignment={row.asignacion}
-            primary
+            emphasis="primary"
             onRequest={onRequest}
           />
         </section>

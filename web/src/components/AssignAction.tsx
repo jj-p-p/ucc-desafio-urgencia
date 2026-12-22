@@ -14,11 +14,12 @@ export function requestLabel(assignment: AssignmentView | null): string | null {
 interface AssignActionProps {
   patientId: string;
   assignment: AssignmentView | null;
-  primary?: boolean;
+  /** Principal, para la próxima acción; discreto, donde se repite en cada fila. */
+  emphasis?: 'primary' | 'quiet' | undefined;
   onRequest: (patientId: string) => Promise<unknown>;
 }
 
-export function AssignAction({ patientId, assignment, primary, onRequest }: AssignActionProps) {
+export function AssignAction({ patientId, assignment, emphasis, onRequest }: AssignActionProps) {
   const { busy, error, run } = useAction();
   /** El servicio aceptó, pero el tablero que lo muestra todavía no llega. */
   const [accepted, setAccepted] = useState(false);
@@ -55,7 +56,7 @@ export function AssignAction({ patientId, assignment, primary, onRequest }: Assi
       {label && (
         <button
           type="button"
-          className={primary ? 'button button-primary' : 'button'}
+          className={emphasis ? `button button-${emphasis}` : 'button'}
           aria-disabled={waiting}
           onClick={request}
           onFocus={() => {

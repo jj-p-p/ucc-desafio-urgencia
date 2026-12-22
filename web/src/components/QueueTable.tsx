@@ -56,6 +56,7 @@ export function QueueTable({ queue, alerts, readOnly, onOpen, onRequest }: Queue
                 <AssignAction
                   patientId={row.paciente_id}
                   assignment={row.asignacion}
+                  emphasis="quiet"
                   onRequest={onRequest}
                 />
               )}

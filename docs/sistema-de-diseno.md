@@ -32,7 +32,7 @@ La paleta, petróleo para la identidad e índigo para las acciones, es propia de
 - C3 lleva siempre `c3-border`: el amarillo solo no contrasta con el fondo claro.
 - `border` no puede ser lo único que delimite un control.
 
-Una prueba revisa 67 pares de color en ambos temas: 4,5 para texto y 3 para formas. El más justo de texto es 5,35 y el de formas 3,60.
+Una prueba revisa 68 pares de color en ambos temas: 4,5 para texto y 3 para formas. El más justo de texto es 5,35 y el de formas 3,60.
 
 ## Temas y vistas
 
@@ -44,6 +44,7 @@ Una prueba revisa 67 pares de color en ambos temas: 4,5 para texto y 3 para form
 - Letra del sistema: sin descargas y con números de ancho fijo. Horas, esperas y códigos usan `font-variant-numeric: tabular-nums`.
 - Espacio en múltiplos de 4 px. Radio de 4 px en controles y 8 px en tarjetas; en esquinas anidadas, el interior es el exterior menos la separación.
 - Todo control mide al menos 44 px de alto.
+- La tarjeta de quien sigue tiene como máximo un botón principal: pedir el próximo box que falta. La misma acción, repetida en cada fila de la cola, va sin borde ni fondo y siempre en el mismo margen.
 - Sombras solo en el panel lateral.
 - Movimiento de 160 ms, solo en cambios que la persona provoca. Con movimiento reducido, ninguno.
 

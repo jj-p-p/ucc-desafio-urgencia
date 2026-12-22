@@ -99,6 +99,22 @@ describe('quien sigue', () => {
     expect(content).toContain('Falta pedir box para PAC-221, C3.');
   });
 
+  test('el único botón principal es el del próximo box por pedir', () => {
+    const primary = (queue: QueueRow[], nextWithoutBox: string | null) =>
+      elements(
+        html(<NextPatientCard queue={queue} nextWithoutBox={nextWithoutBox} {...actions} />),
+        'button',
+      )
+        .filter((button) => button.includes('button-primary'))
+        .map(text);
+    expect(primary([queueRow(), second], 'PAC-204')).toEqual(['Pedir box para PAC-204']);
+    const pending = queueRow({
+      asignacion: assignment({ estado: 'pendiente_de_box', pendiente_desde: '2026-12-16T11:02' }),
+    });
+    expect(primary([pending, second], 'PAC-221')).toEqual(['Pedir box para PAC-221']);
+    expect(primary([pending], null)).toEqual([]);
+  });
+
   test('pendiente de box: explica que mantiene su lugar', () => {
     const asignacion = assignment({
       estado: 'pendiente_de_box',
@@ -175,6 +191,14 @@ describe('cola', () => {
       'PAC-204',
       'Pedir box para PAC-204',
     ]);
+  });
+
+  test('la acción que se repite en cada fila no compite con la principal', () => {
+    const buttons = elements(render([second, queueRow()]), 'button').filter((button) =>
+      button.includes('Pedir box'),
+    );
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) expect(button).toContain('class="button button-quiet"');
   });
 
   test('destaca la fila con el nivel del aviso vigente que manda el servidor', () => {

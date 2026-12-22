@@ -1,6 +1,6 @@
 import type { QueueRow } from '../../../src/contract.ts';
 import { AssignAction } from './AssignAction.tsx';
-import { BoxStatus, CategoryBadge, PatientButton, WaitStatus } from './pieces.tsx';
+import { BoxStatus, boxStatus, CategoryBadge, PatientButton, WaitStatus } from './pieces.tsx';
 
 interface NextPatientCardProps {
   queue: readonly QueueRow[];
@@ -45,7 +45,8 @@ export function NextPatientCard(props: NextPatientCardProps) {
             key={first.paciente_id}
             patientId={first.paciente_id}
             assignment={assignment}
-            primary
+            // Con el box ya pedido se reintenta solo: lo próximo es pedir el que falta.
+            emphasis={boxStatus(assignment) === null ? 'primary' : undefined}
             onRequest={onRequest}
           />
         )}
@@ -67,6 +68,7 @@ export function NextPatientCard(props: NextPatientCardProps) {
               key={pending.paciente_id}
               patientId={pending.paciente_id}
               assignment={pending.asignacion}
+              emphasis="primary"
               onRequest={onRequest}
             />
           )}

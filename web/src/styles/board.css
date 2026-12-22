@@ -421,6 +421,14 @@
   text-align: start;
 }
 
+/* La misma acción en cada fila: siempre en el mismo borde y en una línea. */
+.cell-box .button {
+  margin-inline-start: auto;
+  padding-inline: var(--space-2);
+  font-size: var(--text-md);
+  white-space: nowrap;
+}
+
 /* La barra lateral marca lo que pide atención; el fondo, solo lo de nivel 1. */
 .queue tr {
   --mark: transparent;

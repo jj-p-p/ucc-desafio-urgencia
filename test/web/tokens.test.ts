@@ -35,6 +35,7 @@ const textPairs: Array<[string, string]> = [
     surfaces.map((on): [string, string] => [name, on]),
   ),
   ['danger', 'danger-bg'],
+  ['action', 'danger-bg'],
   ['warning', 'warning-bg'],
   ['success', 'success-bg'],
   ['info', 'info-bg'],
