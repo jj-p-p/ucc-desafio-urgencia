@@ -132,13 +132,14 @@
 
 .wait {
   font-variant-numeric: tabular-nums;
+  line-height: var(--leading-tight);
 }
 
 .tag {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: var(--text-secondary);
+  font-size: var(--text-status);
   font-weight: var(--weight-medium);
   white-space: nowrap;
 }
@@ -262,6 +263,13 @@
   min-width: 0;
 }
 
+/* Acompañan a la cola: no crecen con ella. */
+.side,
+.panel {
+  --text-status: var(--text-sm);
+  --text-secondary: var(--text-sm);
+}
+
 /* Quien sigue */
 
 .next {
@@ -310,7 +318,7 @@
 }
 
 .next-facts > p {
-  font-size: var(--text-lg);
+  font-size: max(var(--text-lg), var(--text-key));
   font-variant-numeric: tabular-nums;
   line-height: var(--leading-tight);
 }
@@ -463,7 +471,9 @@
   white-space: nowrap;
 }
 
+/* Se queda con el ancho libre: las demás columnas no se corren cuando aparece un estado. */
 .queue .cell-status {
+  width: 100%;
   font-size: var(--text-secondary);
 }
 
@@ -471,6 +481,10 @@
   margin-inline-end: var(--space-4);
   line-height: var(--leading-tight);
   vertical-align: middle;
+}
+
+.cell-status > :last-child {
+  margin-inline-end: 0;
 }
 
 .escalation {
@@ -841,6 +855,7 @@
 
   .cell-box .assign {
     flex-wrap: nowrap;
+    column-gap: 0;
   }
 }
 

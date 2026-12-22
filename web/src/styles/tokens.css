@@ -69,6 +69,8 @@
 
   /* Dato principal de la fila: código, categoría y espera */
   --text-key: var(--text-md);
+  /* Estado: excedido, escalada y box */
+  --text-status: var(--text-sm);
   /* Dato secundario de la fila */
   --text-secondary: var(--text-sm);
 
@@ -92,7 +94,7 @@
   --shadow-raised: 0 2px 8px light-dark(rgb(29 42 45 / 0.12), rgb(0 0 0 / 0.5));
 
   /* Ancho */
-  --content-max: 90rem;
+  --content-max: 110rem;
   --side-panel: 24rem;
 
   /* Capas */
@@ -113,9 +115,26 @@
   color-scheme: dark;
 }
 
+/* Escritorio: se lee a un metro. Los cortes van en em, como en board.css. */
+@media (min-width: 80em) {
+  :root {
+    --text-key: 1.25rem;
+    --text-status: var(--text-md);
+  }
+}
+
+@media (min-width: 110em) {
+  :root {
+    --text-key: 1.5rem;
+    --text-status: 1.25rem;
+    --text-secondary: var(--text-md);
+  }
+}
+
 /* Pantalla de sala: se lee a unos 3 metros en una pantalla de 50 pulgadas o más. */
 :root[data-view="room"] {
   --text-key: 2.5rem;
+  --text-status: 1.5rem;
   --text-secondary: 1.5rem;
 }
 

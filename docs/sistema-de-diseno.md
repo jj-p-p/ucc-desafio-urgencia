@@ -48,6 +48,17 @@ Una prueba revisa 68 pares de color en ambos temas: 4,5 para texto y 3 para form
 - Sombras solo en el panel lateral.
 - Movimiento de 160 ms, solo en cambios que la persona provoca. Con movimiento reducido, ninguno.
 
+### Tamaño según la distancia
+
+| Vista | Código, categoría y espera de la fila | Estado y lista de excedidos |
+|---|---|---|
+| Teléfono y tableta | 16 px | 14 px; en teléfono, la lista a 16 |
+| Escritorio, desde 80em | 20 px | 16 px |
+| Escritorio ancho, desde 110em | 24 px | 20 px |
+| Sala | 40 px | 24 px; la lista, a 32 |
+
+A un metro, en un monitor de 24 pulgadas a 1920 x 1080, una mayúscula de 16 px mide unos 11 minutos de arco y una de 24 px, unos 16. Es un cálculo; falta probarlo con personas y en un monitor real.
+
 ## Niveles de aviso
 
 | Nivel | Casos | Presentación |
