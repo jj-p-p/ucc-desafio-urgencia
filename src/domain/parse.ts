@@ -1,6 +1,7 @@
 import type { Category, ClinicalEvent, Minute, Parsed, Parser } from './types.ts';
 
-const IDENTIFIER = /^[A-Za-z0-9._-]{1,64}$/;
+/** Con al menos una letra o número: `.` y `..` cambiarían de ruta dentro de una URL. */
+const IDENTIFIER = /^(?=.*[A-Za-z0-9])[A-Za-z0-9._-]{1,64}$/;
 const MS_PER_MINUTE = 60_000;
 
 /** La parte de un evento que depende de su tipo. */
@@ -82,7 +83,7 @@ function parseIdentifier(field: string, value: unknown): Parsed<string> {
   return {
     ok: false,
     issues: [
-      `${field}: debe tener de 1 a 64 letras sin tilde, números, puntos, guiones o guiones bajos`,
+      `${field}: debe tener de 1 a 64 letras sin tilde, números, puntos, guiones o guiones bajos, con al menos una letra o número`,
     ],
   };
 }

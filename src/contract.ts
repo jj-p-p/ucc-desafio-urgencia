@@ -22,7 +22,10 @@ export const API_PREFIX = '/api';
 
 // ---------------------------------------------------------------- Eventos de entrada
 
-/** Los identificadores tienen de 1 a 64 letras sin tilde, números, puntos, guiones o guiones bajos. */
+/**
+ * Los identificadores y el box tienen de 1 a 64 letras sin tilde, números, puntos, guiones o
+ * guiones bajos, con al menos una letra o número.
+ */
 interface IncomingEventBase {
   event_id: string;
   paciente_id: string;

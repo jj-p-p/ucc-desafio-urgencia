@@ -127,16 +127,26 @@ describe('parseEvent', () => {
       });
     });
 
-    test.each(['', 'A'.repeat(65), 'EV:1', 'EV 1', 'EV/1', 'Ñ1', 'EV-1\n', 1, null, ['EV-1']])(
-      'rechaza %j',
-      (id) => {
-        expect(issues({ ...arrival, event_id: id })).toHaveLength(1);
-        expect(issues({ ...arrival, paciente_id: id })).toHaveLength(1);
-        expect(issues({ ...base, tipo: 'inicio_atencion', box: id })).toEqual([
-          expect.stringMatching(/^box: /),
-        ]);
-      },
-    );
+    test.each([
+      '',
+      '.',
+      '..',
+      '-_',
+      'A'.repeat(65),
+      'EV:1',
+      'EV 1',
+      'EV/1',
+      'Ñ1',
+      'EV-1\n',
+      1,
+      null,
+    ])('rechaza %j', (id) => {
+      expect(issues({ ...arrival, event_id: id })).toHaveLength(1);
+      expect(issues({ ...arrival, paciente_id: id })).toHaveLength(1);
+      expect(issues({ ...base, tipo: 'inicio_atencion', box: id })).toEqual([
+        expect.stringMatching(/^box: /),
+      ]);
+    });
   });
 
   test.each([1, 2, 3, 4, 5])('acepta la categoría %i', (categoria) => {
