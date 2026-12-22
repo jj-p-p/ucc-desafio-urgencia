@@ -162,6 +162,127 @@ describe('evento que no se registró', () => {
   });
 });
 
+describe('paso a un box de la persona equivocada', () => {
+  /** P se registró en BOX-4 a las 08:00, pero era otra persona. */
+  function wrongPerson() {
+    const turn = pausedTurn();
+    turn.send(...waiting('Q', '07:10'), ...waiting('R', '07:20'));
+    return { ...turn, wrong: passByMistake(turn) };
+  }
+
+  function passByMistake(turn: Turn, patientId = 'P', box = 'BOX-4'): string {
+    turn.passTo(box, {}, patientId);
+    const eventId = turn.app.patient(turn.turnId, patientId).evento_anulable ?? '';
+    turn.undo(eventId);
+    return eventId;
+  }
+
+  const missing = (turn: Pick<Turn, 'board'>, name = 'BOX-4') =>
+    turn.board().boxes.find(({ box }) => box === name)?.paso_por_registrar;
+  const rowOf = (turn: Pick<Turn, 'board'>, patientId = 'P') =>
+    turn.board().cola.find(({ paciente_id }) => paciente_id === patientId);
+
+  test('el box recuerda que falta quién entró, y la fila de P también', () => {
+    const { wrong, ...turn } = wrongPerson();
+    expect(missing(turn)).toEqual({ paciente_id: 'P', hora: time('08:00'), evento: wrong });
+    expect(rowOf(turn)?.paso_por_registrar).toEqual({
+      box: 'BOX-4',
+      hora: time('08:00'),
+      evento: wrong,
+    });
+    expect(rowOf(turn, 'Q')?.paso_por_registrar).toBeNull();
+  });
+
+  test('con otro motivo no falta nadie', () => {
+    const turn = pausedTurn();
+    turn.passTo('BOX-4');
+    turn.undo(turn.app.patient(turn.turnId, 'P').evento_anulable, 'no_entro');
+    expect(missing(turn)).toBeNull();
+    expect(rowOf(turn)?.paso_por_registrar).toBeNull();
+  });
+
+  test('termina al registrar a quien entró, aunque después salga', () => {
+    const { wrong, ...turn } = wrongPerson();
+    turn.advanceTo('08:10');
+    // A una hora anterior al error, no es quien falta.
+    turn.passTo('BOX-4', { hora: time('07:59') }, 'R');
+    expect(missing(turn)?.evento).toBe(wrong);
+    turn.passTo('box-4', { hora: time('08:00') }, 'Q');
+    expect(missing(turn)).toBeNull();
+    expect(rowOf(turn)?.paso_por_registrar).toBeNull();
+    turn.leave('alta', {}, 'Q');
+    expect(missing(turn)).toBeNull();
+  });
+
+  test('en el box sigue aunque P pase a otro; su fila deja de decirlo', () => {
+    const { wrong, ...turn } = wrongPerson();
+    turn.passTo('BOX-2');
+    expect(missing(turn)?.evento).toBe(wrong);
+    turn.undo(turn.app.patient(turn.turnId, 'P').evento_anulable, 'no_entro');
+    expect(rowOf(turn)?.paso_por_registrar).toBeNull();
+    expect(missing(turn)?.evento).toBe(wrong);
+  });
+
+  test('en el box sigue aunque P pida uno', async () => {
+    const { wrong, ...turn } = wrongPerson();
+    await turn.timers.advance(1);
+    turn.app.requestBox(turn.turnId, 'P');
+    expect(rowOf(turn)?.paso_por_registrar).toBeNull();
+    expect(missing(turn)?.evento).toBe(wrong);
+  });
+
+  test('el box que ya tenía pedido no apaga la duda; uno que camas confirma después, sí', async () => {
+    const turn = pausedTurn();
+    turn.app.requestBox(turn.turnId, 'P');
+    await turn.timers.advance(1);
+    const wrong = passByMistake(turn);
+    expect(rowOf(turn)).toMatchObject({
+      asignacion: { estado: 'asignado' },
+      paso_por_registrar: { evento: wrong },
+    });
+
+    const later = pausedTurn();
+    later.app.controlSimulator(later.turnId, { caido: true });
+    later.app.requestBox(later.turnId, 'P');
+    await later.timers.advance(60_000);
+    passByMistake(later);
+    expect(rowOf(later)?.paso_por_registrar).not.toBeNull();
+    later.app.controlSimulator(later.turnId, { caido: false });
+    await later.timers.advance(60_000);
+    expect(rowOf(later)?.paso_por_registrar).toBeNull();
+  });
+
+  test('«No pasó nadie» cierra también el error anterior en ese box', () => {
+    const { wrong: first, ...turn } = wrongPerson();
+    const second = passByMistake(turn, 'Q', 'box-4');
+    const other = passByMistake(turn, 'R', 'BOX-12');
+    expect(missing(turn)?.paciente_id).toBe('Q');
+    expect(missing(turn, 'BOX-12')?.evento).toBe(other);
+    expect(turn.clarify([second], 'Q').isNew).toBe(true);
+    expect(lastEntry(turn)?.detalle).toBe(
+      'Se aclaró que nadie pasó a BOX-4 a las 08:00, tras anular el paso de Q.',
+    );
+    expect(missing(turn)).toBeNull();
+    expect(rowOf(turn)?.paso_por_registrar).toBeNull();
+    expect(turn.clarify([second], 'Q').isNew).toBe(false);
+    expect(refusal(turn, [first])).toContain('el aviso de P cambió');
+    // El box fuera de la lista se ve solo mientras falte alguien.
+    turn.clarify([other], 'R');
+    expect(turn.board().boxes.map(({ box }) => box)).not.toContain('BOX-12');
+  });
+
+  test('una visita posterior de P empieza sin esa duda', () => {
+    const { wrong, ...turn } = wrongPerson();
+    turn.passTo('BOX-2');
+    turn.leave();
+    turn.advanceTo('08:20');
+    turn.arrive();
+    turn.classify(3);
+    expect(rowOf(turn)?.paso_por_registrar).toBeNull();
+    expect(missing(turn)?.evento).toBe(wrong);
+  });
+});
+
 describe('lo que no se aclara a mano', () => {
   test('un caso que termina solo cuando llega lo que falta', () => {
     const turn = pausedTurn();

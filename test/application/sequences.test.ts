@@ -101,7 +101,16 @@ const step = fc.oneof(
       .constantFrom<BedReply>('ok', 'lost', 'silent', 503, 409, { body: null })
       .map((reply) => ({ type: 'beds' as const, reply })),
   },
-  { weight: 5, arbitrary: who.patient.map((patient) => ({ type: 'undo' as const, patient })) },
+  {
+    weight: 5,
+    arbitrary: fc
+      .record({
+        patient: who.patient,
+        reason: fc.constantFrom('persona_equivocada', 'no_entro'),
+      })
+      .map((value) => ({ type: 'undo' as const, ...value })),
+  },
+  { weight: 2, arbitrary: fc.constant({ type: 'clarify' as const }) },
   { weight: 3, arbitrary: fc.nat(40_000).map((ms) => ({ type: 'wait' as const, ms })) },
   { weight: 1, arbitrary: fc.boolean().map((caido) => ({ type: 'down' as const, caido })) },
   {
@@ -193,7 +202,9 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
     case 'order':
       return runOrder(action, app, turnId);
     case 'undo':
-      return undoLast(action.patient, app, turnId);
+      return undoLast(action, app, turnId);
+    case 'clarify':
+      return clarifyAll(app, turnId);
     case 'wait':
       return timers.advance(action.ms);
     case 'play':
@@ -251,17 +262,38 @@ function runOrder(
 }
 
 /** Quien se anula vuelve a verse donde estaba, y repetirlo ya no cambia nada. */
-function undoLast(patientId: string, app: Service['app'], turnId: string): void {
+function undoLast(
+  { patient: patientId, reason: motivo }: Extract<Step, { type: 'undo' }>,
+  app: Service['app'],
+  turnId: string,
+): void {
   if (errorCode(() => app.patient(turnId, patientId)) !== null) return;
   const { evento_anulable: target } = app.patient(turnId, patientId);
   if (target === null) return;
-  const send = () => app.annul(turnId, target, { motivo: 'no_entro' });
+  const send = () => app.annul(turnId, target, { motivo });
   const isNew = changes(send);
   const { hora_triage: before } = app.patient(turnId, patientId).episodios.at(-1) ?? {};
   if (!isNew) return;
   expect(changes(send), 'anulada enseguida').toBe(false);
   const row = app.board(turnId).cola.find(({ paciente_id }) => paciente_id === patientId);
   if (row) expect(row.hora_triage, 'conserva su espera').toBe(before);
+}
+
+/** Lo que se puede aclarar sale de la vista de una vez. */
+function clarifyAll(app: Service['app'], turnId: string): void {
+  const clearable = ['codigo_repetido', 'salida_tras_anular', 'evento_no_registrado'];
+  const shown = ({ por_aclarar, boxes }: Board) => [
+    ...por_aclarar
+      .filter(({ causa }) => clearable.includes(causa))
+      .map(({ paciente_id, eventos }) => ({ paciente_id, eventos })),
+    ...boxes.flatMap(({ paso_por_registrar: step }) =>
+      step ? [{ paciente_id: step.paciente_id, eventos: [step.evento] }] : [],
+    ),
+  ];
+  for (const { paciente_id, eventos } of shown(app.board(turnId))) {
+    app.clarify(turnId, paciente_id, { eventos });
+    expect(shown(app.board(turnId))).not.toContainEqual({ paciente_id, eventos });
+  }
 }
 
 function changes(send: () => OrderResult): boolean {

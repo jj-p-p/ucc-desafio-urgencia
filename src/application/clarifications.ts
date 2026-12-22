@@ -1,6 +1,12 @@
 import type { UnresolvedRow } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
-import { type ClearableCause, changedNoticeText, clarifiedText } from './clarification-texts.ts';
+import {
+  type ClearableCause,
+  changedNoticeText,
+  clarifiedText,
+  nobodyEnteredText,
+} from './clarification-texts.ts';
+import { openWrongSteps } from './missing-steps.ts';
 import { answer, notAllowed, type OrderRequest } from './orders.ts';
 import type { OrderResult } from './ports.ts';
 import { fieldsOf, invalid } from './requests.ts';
@@ -45,8 +51,12 @@ function shownNotice(
   eventIds: readonly string[],
 ): string | null {
   const row = unresolvedRows(state).find(({ paciente_id }) => paciente_id === patientId);
-  return row && isClearable(row.causa) && row.eventos.join() === eventIds.join()
-    ? clarifiedText(row.causa, patientId)
+  if (row && isClearable(row.causa) && row.eventos.join() === eventIds.join()) {
+    return clarifiedText(row.causa, patientId);
+  }
+  const step = openWrongSteps(state).find(({ id }) => id === eventIds[0]);
+  return step && step.patientId === patientId && eventIds.length === 1
+    ? nobodyEnteredText(step, state.turn.clock)
     : null;
 }
 

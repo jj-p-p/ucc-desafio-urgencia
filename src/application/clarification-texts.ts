@@ -1,6 +1,6 @@
 import type { UnresolvedRow } from '../contract.ts';
 import type { Episode, Minute } from '../domain/types.ts';
-import { whereText } from './texts.ts';
+import { timeText, whereText } from './texts.ts';
 
 export type ClearableCause = Extract<
   UnresolvedRow['causa'],
@@ -18,6 +18,13 @@ export function clarifiedText(cause: ClearableCause, patientId: string): string 
     case 'evento_no_registrado':
       return `${cleared} por un evento que no se registró.`;
   }
+}
+
+export function nobodyEnteredText(
+  { box, patientId, at }: { box: string; patientId: string; at: Minute },
+  now: Minute,
+): string {
+  return `Se aclaró que nadie pasó a ${box} a las ${timeText(at, now)}, tras anular el paso de ${patientId}.`;
 }
 
 export function changedNoticeText(patientId: string, visit: Episode | null, now: Minute): string {

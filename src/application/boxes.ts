@@ -1,4 +1,5 @@
 import type { BoxView } from '../contract.ts';
+import { missingStepsByBox } from './missing-steps.ts';
 import type { TurnState } from './turn-state.ts';
 import { currentlyIn } from './visits.ts';
 
@@ -29,6 +30,9 @@ export function boxViews(state: TurnState): BoxView[] {
     if (request.status === 'orphaned') {
       viewOf(request.box).sin_uso.push({ paciente_id: patientId, clave: key });
     }
+  }
+  for (const { box, paso } of missingStepsByBox(state).values()) {
+    viewOf(box).paso_por_registrar = paso;
   }
   return [...views.values()].sort((a, b) => byName.compare(a.box, b.box));
 }

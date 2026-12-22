@@ -70,6 +70,7 @@ describe('anular el paso a un box', () => {
       escalada: true,
       categoria_efectiva: 2,
       motivo: expect.any(String),
+      paso_por_registrar: { box: 'BOX-1', hora: time('08:00'), evento: eventId },
       visita: 'P-llegada:1',
     });
     expect(noticed('tiempo_excedido')).toBe(overdue);
