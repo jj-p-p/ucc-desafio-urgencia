@@ -31,6 +31,7 @@ describe('solicitudes', () => {
     await api.metrics('t');
     await api.controlClock('t', { accion: 'pausar' });
     await api.controlSimulator('t', { caido: true });
+    await api.handover('t', '2026-12-16T09:00');
     const calls = fetcher.mock.calls.map(([url, init]) => [
       init?.method,
       url,
@@ -47,6 +48,7 @@ describe('solicitudes', () => {
       ['GET', '/api/turnos/t/metricas', null, null],
       ['PUT', '/api/turnos/t/reloj', '{"accion":"pausar"}', type],
       ['PUT', '/api/turnos/t/simulador', '{"caido":true}', type],
+      ['GET', '/api/turnos/t/relevo?desde=2026-12-16T09:00', null, null],
     ]);
   });
 

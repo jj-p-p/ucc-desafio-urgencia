@@ -3,7 +3,9 @@ import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Board, CareRow } from '../../src/contract.ts';
 import { App } from '../../web/src/App.tsx';
+import { ErrorBoundary } from '../../web/src/components/ErrorBoundary.tsx';
 import { Header, Tabs } from '../../web/src/components/Header.tsx';
+import { categoryDetail } from '../../web/src/components/WaitTimes.tsx';
 import { MoveDialog } from '../../web/src/dialogs/MoveDialog.tsx';
 import { PersonDetail } from '../../web/src/dialogs/PersonDialog.tsx';
 import { createApi } from '../../web/src/lib/api.ts';
@@ -407,6 +409,36 @@ describe('history', () => {
   });
 });
 
+test('if another screen moved them first, there is nothing to confirm', () => {
+  const dialog = (shown: Partial<Board>) =>
+    inTurn(<MoveDialog patient="PAC-1" />, { reloj: RUNNING, ...shown });
+  const moved = [careRow({ paciente_id: 'PAC-1', box: 'BOX-4', desde: '2026-12-16T10:15' })];
+  expect(text(dialog({ en_atencion: moved }))).toContain('PAC-1 ya pasó a BOX-4 a las 10:15.');
+  expect(text(dialog({}))).toContain('los datos de PAC-1 cambiaron');
+  for (const shown of [dialog({ en_atencion: moved }), dialog({})]) {
+    expect(elements(shown, 'button').map(text)).toEqual(['Cerrar']);
+  }
+});
+
+test('a screen that breaks says so and offers to load again', () => {
+  const broken = new ErrorBoundary({ children: 'Cola' });
+  expect(broken.render()).toBe('Cola');
+  broken.state = ErrorBoundary.getDerivedStateFromError();
+  const shown = html(<>{broken.render()}</>);
+  expect(text(shown)).toContain('Lo que registraste está guardado');
+  expect(elements(shown, 'button')).toHaveLength(1);
+});
+
+test('a category says what it asks for and who is about to be late', () => {
+  const group = board().resumen.por_triage[2];
+  if (!group) throw new Error('No C3');
+  const shown = board({ cola: [queueRow({ espera_min: 48, objetivo_min: 60 })] });
+  expect(categoryDetail(shown, group)).toBe('Objetivo: 60 min.');
+  expect(categoryDetail(shown, { ...group, proxima_a_exceder: 'PAC-204' })).toMatch(
+    /^Objetivo: 60 min\. La próxima: PAC-204, .*12 min\.$/,
+  );
+});
+
 describe('panel of a person', () => {
   const panel = (part = {}, shown: Partial<Board> = {}) =>
     inTurn(<PersonDetail data={patient(part)} />, { reloj: RUNNING, ...shown });
@@ -417,6 +449,58 @@ describe('panel of a person', () => {
     // «Pedir box» is the button of the foot.
     expect(names(shown)).toContain('Elegir box');
     expect(names(shown)).toContain('Cambiar categoría');
+  });
+
+  test('in the queue: how long is left, or how late and why the place changed', () => {
+    const left = text(
+      panel({}, { cola: [queueRow({ espera_min: 4, objetivo_min: 10, excedido_min: 0 })] }),
+    );
+    expect(left).toContain('Le quedan 6 min');
+    const raised = queueRow({
+      categoria_triage: 4,
+      categoria_efectiva: 3,
+      escalada: true,
+      motivo: 'espera 245 min > 2 x 120 min',
+      espera_min: 245,
+      objetivo_min: 120,
+      excedido_min: 125,
+    });
+    const late = text(panel({}, { cola: [raised] }));
+    expect(late).toContain('Atrasada 2 h 5 min');
+    expect(late).toContain('Sube a C3');
+    expect(late).toContain('Espera 245 min > 2 x 120 min.');
+    const now = text(panel({}, { cola: [queueRow({ categoria_triage: 1, objetivo_min: 0 })] }));
+    expect(now).toContain('atención inmediata');
+    expect(now).not.toContain('Le quedan');
+  });
+
+  test('a request without an answer can be repeated, and an ended shift only corrects', () => {
+    const asignacion = assignment({ estado: 'pendiente_de_box', box: null });
+    const cola = [queueRow({ asignacion, evento_anulable: 'E-1' })];
+    expect(names(panel({ asignaciones: [asignacion] }, { cola }))).toContain('Reintentar');
+    const ended = names(panel({}, { cola, reloj: { ...RUNNING, hora: RUNNING.fin } }));
+    expect(ended).toEqual(['Cambiar categoría']);
+  });
+
+  test('without triage: the arrival can be taken back only if it was registered here', () => {
+    const of = (evento_anulable: string | null) =>
+      names(
+        panel(
+          {},
+          { esperando_triage: [untriagedRow({ paciente_id: 'PAC-204', evento_anulable })] },
+        ),
+      );
+    expect(of('E-1')).toContain('Anular la llegada');
+    expect(of(null)).not.toContain('Anular la llegada');
+  });
+
+  test('after leaving a box, only the exit can be taken back', () => {
+    const [visit] = patient().episodios;
+    const episodios = [
+      { ...visit, etapa: 'alta', box: 'BOX-2', hora_cierre: '2026-12-16T09:00' } as const,
+    ];
+    expect(names(panel({ episodios, evento_anulable: 'E-9' }))).toEqual(['Anular la salida']);
+    expect(names(panel({ episodios }))).toEqual([]);
   });
 
   test('if the person is unclear, that goes first', () => {

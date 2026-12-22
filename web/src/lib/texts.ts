@@ -280,8 +280,7 @@ export const SB = {
   stillToMove: 'Por pasar.',
   refused: (patient: string) =>
     `Camas rechazó la solicitud de ${patient}. Sigue en la cola: elige el box a mano.`,
-  replaced: (patient: string, box: string) =>
-    `${patient} pasó a ${box} sin box confirmado. Si camas asignó otro a su nombre, aparecerá un aviso.`,
+  replaced: (patient: string, box: string) => `${patient} pasó a ${box} sin box confirmado.`,
   used: (patient: string, box: string) => `Solicitud de ${patient} cerrada: pasó a ${box}.`,
   elsewhere: (patient: string, box: string) => `${patient} pasó a ${box}.`,
   none: (patient: string) => `Solicitud de ${patient} cerrada: no quedó un box a su nombre.`,

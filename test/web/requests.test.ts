@@ -30,6 +30,34 @@ test.each<[string, Partial<AssignmentView>, EpisodeView, boolean, string]>([
     'PAC-204 pasó a BOX-2.',
   ],
   ['in an ended turn', {}, visit, true, 'PAC-204 quedó sin box.'],
+  [
+    'refused',
+    { estado: 'requiere_revision' },
+    visit,
+    false,
+    'Camas rechazó la solicitud de PAC-204. Sigue en la cola: elige el box a mano.',
+  ],
+  [
+    'refused, in an ended turn',
+    { estado: 'requiere_revision' },
+    visit,
+    true,
+    'PAC-204 quedó sin box.',
+  ],
+  [
+    'moved without an answer',
+    { estado: 'reemplazada' },
+    moved,
+    false,
+    'PAC-204 pasó a BOX-2 sin box confirmado.',
+  ],
+  [
+    'closed without a box',
+    { estado: 'cerrada', box: null },
+    visit,
+    false,
+    'Solicitud de PAC-204 cerrada: no quedó un box a su nombre.',
+  ],
 ])('%s', (_, part, episode, ended, expected) => {
   expect(requestText(assignment(part), episode, ended)).toBe(expected);
 });
