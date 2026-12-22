@@ -133,6 +133,9 @@ function createStore(database: DatabaseSync): Omit<Store, 'close'> {
     )`);
   const selectLog = database.prepare(`
     SELECT ${logColumns} FROM log WHERE turn_id = ? AND sequence > ? ORDER BY sequence LIMIT ?`);
+  const selectNewestLog = database.prepare(`
+    SELECT ${logColumns} FROM log WHERE turn_id = ? AND sequence < ?
+    ORDER BY sequence DESC LIMIT ?`);
   const selectPatientLog = database.prepare(`
     SELECT ${logColumns} FROM log WHERE turn_id = ? AND patient_id = ? ORDER BY sequence`);
   // Una corrección no es un hecho, aunque lleve la clave del que corrige.
@@ -219,6 +222,8 @@ function createStore(database: DatabaseSync): Omit<Store, 'close'> {
       return database.isTransaction ? append() : runTransaction(database, append);
     },
     log: (turnId, after, limit) => selectLog.all(turnId, after, limit).map(readPlain<LogRecord>),
+    newestLog: (turnId, before, limit) =>
+      selectNewestLog.all(turnId, before, limit).map(readPlain<LogRecord>),
     patientLog: (turnId, patientId) =>
       selectPatientLog.all(turnId, patientId).map(readPlain<LogRecord>),
     activeFacts: (turnId) =>

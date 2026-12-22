@@ -1,4 +1,4 @@
-import type { BatchReceipt, Board, EventReceipt } from '../contract.ts';
+import type { BatchReceipt, Board, EventReceipt, LogResponse } from '../contract.ts';
 import { parser } from '../domain/parse.ts';
 import type { Minute } from '../domain/types.ts';
 import { advanceClock } from './advance.ts';
@@ -22,7 +22,13 @@ import { isLive, requireFreeClock } from './live-turn.ts';
 import { metricsOf } from './metrics.ts';
 import { unknownPersonText } from './order-texts.ts';
 import type { OrderRequest } from './orders.ts';
-import type { Application, ApplicationDependencies, OrderResult, TurnRecord } from './ports.ts';
+import type {
+  Application,
+  ApplicationDependencies,
+  LogRecord,
+  OrderResult,
+  TurnRecord,
+} from './ports.ts';
 import {
   invalid,
   readClockCommand,
@@ -149,6 +155,29 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
   function order(run: (request: OrderRequest) => OrderResult) {
     return (turnId: string, patientId: string, command: unknown) =>
       use(turnId, (turn) => run({ turn, patientId, command, newEventId: dependencies.newEventId }));
+  }
+
+  function logPage(
+    turnId: string,
+    from: number,
+    limit: number,
+    read: (count: number) => LogRecord[],
+  ): LogResponse {
+    return use(turnId, () => {
+      if (!Number.isSafeInteger(from) || from < 0) {
+        throw invalid('desde: debe ser un número entero desde 0');
+      }
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > LIMITS.maxLogPage) {
+        throw invalid(`limite: debe ser un número entero de 1 a ${LIMITS.maxLogPage}`);
+      }
+      // Una de más, solo para saber si queda otra página.
+      const entries = read(limit + 1);
+      const page = entries.slice(0, limit);
+      return {
+        entradas: page.map(logEntryView),
+        siguiente: entries.length > limit ? (page.at(-1)?.sequence ?? null) : null,
+      };
+    });
   }
 
   // -------------------------------------------------------------- Casos de uso
@@ -284,21 +313,12 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
       }),
 
     log: (turnId, after, limit) =>
-      use(turnId, () => {
-        if (!Number.isSafeInteger(after) || after < 0) {
-          throw invalid('desde: debe ser un número entero desde 0');
-        }
-        if (!Number.isSafeInteger(limit) || limit < 1 || limit > LIMITS.maxLogPage) {
-          throw invalid(`limite: debe ser un número entero de 1 a ${LIMITS.maxLogPage}`);
-        }
-        // Una de más, solo para saber si queda otra página.
-        const entries = store.log(turnId, after, limit + 1);
-        const page = entries.slice(0, limit);
-        return {
-          entradas: page.map(logEntryView),
-          siguiente: entries.length > limit ? (page.at(-1)?.sequence ?? null) : null,
-        };
-      }),
+      logPage(turnId, after, limit, (count) => store.log(turnId, after, count)),
+
+    newestLog: (turnId, before, limit) =>
+      logPage(turnId, before ?? 0, limit, (count) =>
+        store.newestLog(turnId, before ?? Number.MAX_SAFE_INTEGER, count),
+      ),
 
     metrics: (turnId) => use(turnId, ({ state }) => metricsOf(state)),
 

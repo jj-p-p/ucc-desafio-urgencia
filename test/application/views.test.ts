@@ -450,6 +450,23 @@ describe('bitácora', () => {
     expect(app.log(turnId, 4, 200)).toEqual({ entradas: [], siguiente: null });
   });
 
+  test('desde la más nueva, tampoco, aunque lleguen otras entre una página y la siguiente', () => {
+    const { send, app, turnId, log } = emptyTurn();
+    send(...waiting('P', '07:00'), ...waiting('Q', '07:00'), ...waiting('R', '07:00'));
+    const all = log();
+    const seen = [];
+    let next: number | null = null;
+    do {
+      const page = app.newestLog(turnId, next, 4);
+      seen.push(...page.entradas);
+      next = page.siguiente;
+      send(arrival(`OTRA-${next}`, '07:00', `X-${next}`));
+    } while (next !== null);
+    expect(all).toHaveLength(6);
+    expect(seen).toEqual(all.toReversed());
+    expect(app.newestLog(turnId, 1, 4)).toEqual({ entradas: [], siguiente: null });
+  });
+
   test.each([
     [-1, 10],
     [0.5, 10],
@@ -460,6 +477,7 @@ describe('bitácora', () => {
   ])('rechaza desde=%d y limite=%d', (after, limit) => {
     const { app, turnId } = emptyTurn();
     expect(errorCode(() => app.log(turnId, after, limit))).toBe('solicitud_invalida');
+    expect(errorCode(() => app.newestLog(turnId, after, limit))).toBe('solicitud_invalida');
   });
 
   test('distingue cuándo ocurrió algo de cuándo se registró', () => {

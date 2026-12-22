@@ -56,6 +56,8 @@ export interface Application {
   requestBox(turnId: string, patientId: string): AssignmentView;
   confirmRelease(turnId: string, key: string): AssignmentView;
   log(turnId: string, after: number, limit: number): LogResponse;
+  /** De la más nueva a la más antigua, todas anteriores a `before`. Sin él, las últimas. */
+  newestLog(turnId: string, before: number | null, limit: number): LogResponse;
   metrics(turnId: string): MetricsResponse;
   /** Lo ocurrido después de `since`. Sin ella, en las últimas tres horas. */
   handover(turnId: string, since?: string): HandoverResponse;
@@ -243,6 +245,8 @@ export interface Store {
 
   appendLog(turnId: string, entries: ReadonlyArray<Omit<LogRecord, 'sequence'>>): LogRecord[];
   log(turnId: string, after: number, limit: number): LogRecord[];
+  /** Las anteriores a `before`, de la más nueva a la más antigua. */
+  newestLog(turnId: string, before: number, limit: number): LogRecord[];
   patientLog(turnId: string, patientId: string): LogRecord[];
   /** Hechos registrados que ninguna corrección ha dejado sin efecto: clave -> secuencia. */
   activeFacts(turnId: string): Map<string, number>;

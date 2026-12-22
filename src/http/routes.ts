@@ -167,9 +167,17 @@ export function createRoutes(
       method: 'GET',
       path: `${TURN}/bitacora`,
       run({ turnId, query }) {
-        const after = readInteger(query, 'desde', 0, 0, Number.MAX_SAFE_INTEGER);
-        const limit = readInteger(query, 'limite', LIMITS.maxLogPage, 1, LIMITS.maxLogPage);
-        return ok(application.log(turnId, after, limit));
+        const order = query.get('orden');
+        if (order !== null && order !== 'desc') {
+          throw new ApplicationError('solicitud_invalida', 'orden solo puede ser desc.');
+        }
+        const from = readInteger(query, 'desde', 0, Number.MAX_SAFE_INTEGER);
+        const limit = readInteger(query, 'limite', 1, LIMITS.maxLogPage) ?? LIMITS.maxLogPage;
+        return ok(
+          order === 'desc'
+            ? application.newestLog(turnId, from, limit)
+            : application.log(turnId, from ?? 0, limit),
+        );
       },
     },
     {
@@ -238,12 +246,11 @@ function tooManyTurnsText(seconds: number): string {
 function readInteger(
   query: URLSearchParams,
   name: string,
-  fallback: number,
   min: number,
   max: number,
-): number {
+): number | null {
   const text = query.get(name);
-  if (text === null) return fallback;
+  if (text === null) return null;
   const value = Number(text);
   if (!/^\d+$/.test(text) || value < min || value > max) {
     const range = max === Number.MAX_SAFE_INTEGER ? `desde ${min}` : `de ${min} a ${max}`;

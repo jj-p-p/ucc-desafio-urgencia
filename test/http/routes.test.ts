@@ -36,6 +36,14 @@ test.each([
   ['GET', `${base}/bitacora`, undefined, 200, ['log', TURN, 0, 200]],
   ['GET', `${base}/bitacora?desde=40&limite=10`, undefined, 200, ['log', TURN, 40, 10]],
   ['GET', `${base}/bitacora?desde=0&limite=200`, undefined, 200, ['log', TURN, 0, 200]],
+  ['GET', `${base}/bitacora?orden=desc`, undefined, 200, ['newestLog', TURN, null, 200]],
+  [
+    'GET',
+    `${base}/bitacora?orden=desc&desde=40&limite=10`,
+    undefined,
+    200,
+    ['newestLog', TURN, 40, 10],
+  ],
   ['GET', `${base}/metricas`, undefined, 200, ['metrics', TURN]],
   ['GET', `${base}/relevo`, undefined, 200, ['handover', TURN, undefined]],
   ['GET', `${base}/relevo?desde=x`, undefined, 200, ['handover', TURN, 'x']],
@@ -303,6 +311,8 @@ test.each([
   ['limite=0', 'limite debe ser un número entero de 1 a 200'],
   ['limite=201', 'limite'],
   ['limite=todas', 'limite'],
+  ['orden=asc', 'orden solo puede ser desc.'],
+  ['orden=desc&desde=-1', 'desde'],
 ])('la bitácora no acepta %s', async (query, message) => {
   const { url, application } = await runHttp();
   const reply = await get(url, `${base}/bitacora?${query}`);

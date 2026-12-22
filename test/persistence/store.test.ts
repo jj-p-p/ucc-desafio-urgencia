@@ -158,6 +158,20 @@ describe('bitácora', () => {
     expect(page(12, 3)).toEqual([]);
   });
 
+  test('también desde la más nueva, con las anteriores a la indicada', () => {
+    store.appendLog(
+      'a',
+      Array.from({ length: 5 }, () => logEntry()),
+    );
+    store.appendLog('b', [logEntry()]);
+    const page = (before: number, limit: number) =>
+      store.newestLog('a', before, limit).map((entry) => entry.sequence);
+    expect(page(Number.MAX_SAFE_INTEGER, 2)).toEqual([5, 4]);
+    expect(page(4, 2)).toEqual([3, 2]);
+    expect(page(2, 2)).toEqual([1]);
+    expect(page(1, 2)).toEqual([]);
+  });
+
   test('la de una persona trae solo lo suyo y en orden', () => {
     store.appendLog('a', [
       logEntry({ patientId: 'PAC-1' }),

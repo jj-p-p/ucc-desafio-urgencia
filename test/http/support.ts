@@ -103,6 +103,9 @@ export class FakeApplication implements Application {
   log(turnId: string, after: number, limit: number) {
     return this.#record(this.page, 'log', turnId, after, limit);
   }
+  newestLog(turnId: string, before: number | null, limit: number) {
+    return this.#record(this.page, 'newestLog', turnId, before, limit);
+  }
   metrics(turnId: string) {
     return this.#record(this.report, 'metrics', turnId);
   }
