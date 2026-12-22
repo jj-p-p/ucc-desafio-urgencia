@@ -255,18 +255,32 @@ describe('eliminar un turno', () => {
 });
 
 describe('versión del esquema', () => {
-  test('un archivo nuevo queda en la versión 1', () => {
+  test('un archivo nuevo queda en la versión 2', () => {
     open();
-    expect(openDirectly().prepare('PRAGMA user_version').get()?.user_version).toBe(1);
+    expect(openDirectly().prepare('PRAGMA user_version').get()?.user_version).toBe(2);
+  });
+
+  test('uno de la versión 1 se abre con todo lo suyo y queda en la 2', () => {
+    const old = open();
+    fillTurn(old, 'a');
+    const saved = contents(old, 'a');
+    close(old);
+    const marked = openDirectly();
+    marked.exec('PRAGMA user_version = 1');
+    close(marked);
+
+    const store = open();
+    expect(contents(store, 'a')).toEqual(saved);
+    expect(openDirectly().prepare('PRAGMA user_version').get()?.user_version).toBe(2);
   });
 
   test('un archivo de otra versión se rechaza sin tocarlo', () => {
     const newer = openDirectly();
-    newer.exec('CREATE TABLE future (id TEXT); PRAGMA user_version = 2;');
+    newer.exec('CREATE TABLE future (id TEXT); PRAGMA user_version = 3;');
     close(newer);
     const before = readFileSync(path);
 
-    expect(() => openStore(path)).toThrow('versión de esquema 2');
+    expect(() => openStore(path)).toThrow('versión de esquema 3');
     expect(readFileSync(path).equals(before)).toBe(true);
   });
 

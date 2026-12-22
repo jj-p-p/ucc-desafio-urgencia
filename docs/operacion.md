@@ -68,6 +68,8 @@ docker rm urgencia-sol1
 
 Después repite el `docker run` de arriba con `-v urgencia-sol1-restaurado:/data`.
 
+**Cambio de versión del diario.** La versión 2 agrega las órdenes hechas en el tablero. Un diario de la versión 1 se abre con todo lo suyo y queda marcado como 2 en ese momento. Un servicio anterior ya no lo abre: volver atrás exige el respaldo hecho antes de actualizar.
+
 ## Reinicio
 
 `docker restart urgencia-sol1`, o `stop`, `rm` y `run` con el mismo volumen para cambiar de versión. Los turnos, la bitácora y las solicitudes de box se conservan, también si el proceso muere sin aviso.

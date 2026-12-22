@@ -9,7 +9,7 @@ import type {
   Store,
   TurnRecord,
 } from '../application/ports.ts';
-import { SCHEMA, SCHEMA_VERSION } from './schema.ts';
+import { SCHEMA, SCHEMA_VERSION, UPGRADABLE_VERSIONS } from './schema.ts';
 
 const IN_MEMORY = ':memory:';
 const SQLITE_BUSY = 5;
@@ -54,7 +54,7 @@ function lockJournal(path: string): DatabaseSync {
 function prepareDatabase(database: DatabaseSync): void {
   // Antes que nada: un archivo de otra versión se rechaza sin haberle escrito.
   const version = database.prepare('PRAGMA user_version').get()?.user_version;
-  if (version !== 0 && version !== SCHEMA_VERSION) {
+  if (version !== 0 && version !== SCHEMA_VERSION && !UPGRADABLE_VERSIONS.has(version)) {
     throw new Error(
       `El diario tiene la versión de esquema ${version} y este servicio usa la ${SCHEMA_VERSION}.`,
     );

@@ -163,7 +163,8 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
       return;
     case 'request': {
       const row = app.board(turnId).cola[action.place];
-      if (!row) return;
+      const { hora, fin } = app.board(turnId).reloj;
+      if (!row || hora === fin) return;
       const { clave } = app.requestBox(turnId, row.paciente_id);
       const { cola } = app.board(turnId);
       expect(
@@ -303,9 +304,13 @@ test('con cualquier secuencia de eventos, fallas, cortes y reinicios nadie se pi
       service.app.controlSimulator(turnId, { caido: false });
       await service.timers.advance(30 * MINUTE);
       check();
+      const { hora, fin } = service.app.board(turnId).reloj;
+      const settled = ['assigned', 'closed', 'orphaned', 'needs_review'];
+      // Con el turno terminado no se repite nada: lo pendiente espera a que lo extiendan.
+      if (hora === fin) settled.push('pending');
       const assignments = new Map(saved.assignments(turnId).map(({ key, state }) => [key, state]));
       for (const [key, state] of assignments) {
-        expect(['assigned', 'closed', 'orphaned', 'needs_review']).toContain(state.status);
+        expect(settled).toContain(state.status);
         if ('box' in state) expect(state.box).toBe(service.beds.boxes.get(key) ?? null);
       }
       expect([...service.beds.boxes.keys()].filter((key) => !assignments.has(key))).toEqual([]);

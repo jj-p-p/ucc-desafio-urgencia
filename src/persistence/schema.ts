@@ -1,5 +1,14 @@
-/** Se guarda en `PRAGMA user_version`. Hay que subirla con cualquier cambio de `SCHEMA`. */
-export const SCHEMA_VERSION = 1;
+/**
+ * Se guarda en `PRAGMA user_version`. Hay que subirla con cualquier cambio de `SCHEMA` o de lo que
+ * va dentro de sus columnas JSON, para que un servicio anterior no abra lo que no sabe leer.
+ */
+export const SCHEMA_VERSION = 2;
+
+/**
+ * Versiones que se abren tal cual y quedan marcadas con la actual. La 1 tiene las mismas tablas: solo
+ * le faltan las órdenes del tablero, que antes no existían.
+ */
+export const UPGRADABLE_VERSIONS: ReadonlySet<unknown> = new Set([1]);
 
 /**
  * Disparadores de una tabla de solo agregar.
