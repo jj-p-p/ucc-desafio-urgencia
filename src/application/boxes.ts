@@ -1,5 +1,7 @@
 import type { BoxView } from '../contract.ts';
+import type { AssignmentState } from '../domain/types.ts';
 import { missingStepsByBox } from './missing-steps.ts';
+import type { BoxUse } from './ports.ts';
 import type { TurnState } from './turn-state.ts';
 import { currentlyIn } from './visits.ts';
 
@@ -10,6 +12,25 @@ export const LISTED_BOXES: readonly string[] = Array.from(
 );
 
 const byName = new Intl.Collator('es', { numeric: true });
+
+/** Lo que el sistema de camas tiene que saber para no dar un box en uso habiendo otro. */
+export function boxUseOf(state: TurnState): BoxUse {
+  const requests = [...state.assignments.values()];
+  return {
+    occupied: currentlyIn(state, 'in_care').flatMap(({ careStart }) => careStart?.box ?? []),
+    // La persona pasó, a ese box o a otro, o alguien informó que quedó libre. Si se anula su paso, la
+    // solicitud vuelve a estar abierta y su box cuenta otra vez.
+    released: requests
+      .filter(({ state: { status } }) => RELEASED.has(status))
+      .map(({ key }) => key),
+  };
+}
+
+const RELEASED: ReadonlySet<string> = new Set([
+  'superseded',
+  'orphaned',
+  'closed',
+] satisfies AssignmentState['status'][]);
 
 /** Qué figura en cada box, según los eventos y las respuestas del sistema de camas. */
 export function boxViews(state: TurnState): BoxView[] {

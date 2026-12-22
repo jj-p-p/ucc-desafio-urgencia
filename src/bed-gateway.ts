@@ -40,5 +40,9 @@ export function createBedGateway({ simulator, ...options }: BedGatewayOptions): 
     },
     setDown: (turnId, down) => simulator.setDown(turnId, down),
     isDown: (turnId) => simulator.isDown(turnId),
+    setBoxUse(turnId, use) {
+      // Un turno que se acaba de eliminar todavía puede avisar.
+      if (turns.has(turnId)) simulator.setBoxUse(turnId, use);
+    },
   };
 }

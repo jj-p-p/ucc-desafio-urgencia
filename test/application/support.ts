@@ -1,7 +1,7 @@
 import { onTestFinished } from 'vitest';
 import { createApplication } from '../../src/application/application.ts';
 import { ApplicationError } from '../../src/application/errors.ts';
-import type { Application, BedGateway, Store } from '../../src/application/ports.ts';
+import type { Application, BedGateway, BoxUse, Store } from '../../src/application/ports.ts';
 import { createBedConnector } from '../../src/beds/connector.ts';
 import type { BedConnector, BedTransport, TransportReply } from '../../src/beds/types.ts';
 import type {
@@ -20,7 +20,10 @@ import { FakeTimers } from '../support/fake-timers.ts';
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
-/** Como el simulador real: 8 boxes que se reparten en rueda, estén o no ocupados. */
+/**
+ * 8 boxes que se reparten en rueda, estén o no ocupados. El simulador real mira lo que pasa en ellos,
+ * pero otro sistema podría repetir un box y el tablero tiene que avisarlo.
+ */
 const BOX_COUNT = 8;
 const STARTED_AT = Date.parse('2026-12-22T14:00:00.000Z');
 
@@ -49,6 +52,8 @@ export class FakeBeds implements BedGateway {
   readonly calls: BedCall[] = [];
   readonly opened: Array<{ turnId: string; seed: number }> = [];
   readonly closed: string[] = [];
+  /** Lo último que contó cada turno. Aquí no cambia qué box se da. */
+  readonly boxUse = new Map<string, BoxUse>();
   /** Sobrevive a un reinicio del servicio, como un sistema externo. */
   readonly boxes = new Map<string, string>();
   reply: (call: BedCall) => BedReply = () => 'ok';
@@ -87,6 +92,10 @@ export class FakeBeds implements BedGateway {
   setDown(turnId: string, down: boolean): void {
     if (!this.#connectors.has(turnId)) throw new Error('El turno no está abierto.');
     this.#down.set(turnId, down);
+  }
+
+  setBoxUse(turnId: string, use: BoxUse): void {
+    this.boxUse.set(turnId, use);
   }
 
   isDown(turnId: string): boolean {

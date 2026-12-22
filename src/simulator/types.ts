@@ -31,6 +31,14 @@ export interface Draw {
   readonly fails: boolean;
 }
 
+/** Lo que pasa en los boxes. En un hospital, el sistema de camas ya lo sabría. */
+export interface BoxUse {
+  /** Box de cada persona en atención. Un nombre se repite si lo comparten. */
+  readonly occupied: readonly string[];
+  /** Claves cuyo box ya no espera a nadie. */
+  readonly released: readonly string[];
+}
+
 /** `startSimulator(options): Promise<RunningSimulator>` en src/simulator/server.ts. */
 export interface RunningSimulator {
   /** Por ejemplo `http://127.0.0.1:53124`, sin barra final. */
@@ -45,5 +53,10 @@ export interface RunningSimulator {
    */
   setDown(id: string, down: boolean): void;
   isDown(id: string): boolean;
+  /**
+   * Vale para las claves que reserven desde ahora: las demás conservan su box. No sobrevive a un
+   * reinicio.
+   */
+  setBoxUse(id: string, use: BoxUse): void;
   close(): Promise<void>;
 }

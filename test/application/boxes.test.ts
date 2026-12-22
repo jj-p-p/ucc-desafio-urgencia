@@ -30,6 +30,36 @@ test('muestra a todos los que figuran en un box, también con otras mayúsculas'
   expect(boxOf(board(), 'BOX-2')?.en_atencion).toEqual([]);
 });
 
+test('el sistema de camas sabe quién está en cada box y qué solicitudes ya no esperan', async () => {
+  const turn = emptyTurn();
+  const { send, app, turnId, timers, beds } = turn;
+  const use = () => beds.boxUse.get(turnId);
+  expect(use()).toEqual({ occupied: [], released: [] });
+  send(...waiting('P', '06:00'), ...waiting('Q', '06:00'), ...waiting('R', '06:00'));
+  send(careStart('IR', '06:01', 'R', 'BOX-7'));
+  for (const name of ['P', 'Q']) app.requestBox(turnId, name);
+  // Todavía sin respuesta: su box puede estar reservado.
+  expect(use()).toEqual({ occupied: ['BOX-7'], released: [] });
+  await timers.advance(0);
+  expect(use()?.released).toEqual([]);
+
+  const passTo = (box: string, name: string) => {
+    const visita = turn.board().cola.find((row) => row.paciente_id === name)?.visita;
+    return app.startCare(turnId, name, { visita, box }).response.evento_anulable ?? '';
+  };
+  passTo('BOX-1', 'P');
+  const elsewhere = passTo('BOX-5', 'Q');
+  expect(use()?.occupied.toSorted()).toEqual(['BOX-1', 'BOX-5', 'BOX-7']);
+  expect(use()?.released).toEqual([keyFor('P'), keyFor('Q')]);
+
+  // Anulado su paso, Q vuelve a la cola y su box la espera otra vez.
+  app.annul(turnId, elsewhere, { motivo: 'no_entro' });
+  expect(use()?.occupied.toSorted()).toEqual(['BOX-1', 'BOX-7']);
+  expect(use()?.released).toEqual([keyFor('P')]);
+  send(discharge('A', turn.board().reloj.hora.slice(11, 16), 'R'));
+  expect(use()?.occupied).toEqual(['BOX-1']);
+});
+
 test('uno fuera de la lista aparece mientras alguien figure ahí, en orden natural', () => {
   const { send, board } = emptyTurn();
   send(...waiting('P', '06:00'), ...waiting('Q', '06:00'));

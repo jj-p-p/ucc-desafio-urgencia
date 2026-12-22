@@ -33,8 +33,8 @@ export function readyBoxes(state: TurnState): string[] {
 }
 
 /**
- * En el orden de la cola. Dos personas pueden tener el mismo box: el sistema de camas los reparte en
- * rueda. Un nombre que no es de los ocho no espera a nadie, porque nunca quedaría vacío.
+ * En el orden de la cola. Dos personas pueden tener el mismo box: el sistema de camas repite cuando
+ * todos están en uso. Un nombre que no es de los ocho no espera a nadie, porque nunca quedaría vacío.
  */
 export function reservationsIn(state: TurnState, queue: readonly QueueEntry[]): Reservation[] {
   return queue.flatMap((row) => {

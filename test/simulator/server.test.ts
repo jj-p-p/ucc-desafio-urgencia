@@ -145,6 +145,28 @@ test('una clave usada con otro paciente responde 409 y no cambia nada', async ()
   expect(await assignments(url)).toEqual([{ paciente_id: 'PAC-201', clave: key, box: 'BOX-1' }]);
 });
 
+test('dos solicitudes a la vez reciben boxes distintos, sin nadie adentro', async () => {
+  const simulator = await runSimulator();
+  simulator.createSpace('a', SEED);
+  simulator.createSpace('b', SEED);
+  simulator.setBoxUse('a', { occupied: ['BOX-1', 'BOX-3'], released: [] });
+  const [one, two] = [`${simulator.url}/espacios/a`, `${simulator.url}/espacios/b`];
+  const key = keyWith(SEED, succeeds);
+  const other = keyWith(SEED, (draw) => succeeds(draw) && draw.latencyMs > 5_000);
+  expect(other).not.toBe(key);
+
+  const replies = [assign(one, key, 'PAC-201'), assign(one, other, 'PAC-202')];
+  await skipLatency(2);
+  const boxes = (await Promise.all(replies)).map(({ body }) => (body as { box: string }).box);
+  expect(boxes.sort()).toEqual(['BOX-2', 'BOX-4']);
+
+  // Lo que pasa en un espacio no cuenta en otro, ni en uno nuevo con el mismo nombre.
+  expect((await assignNow(two, key)).body).toMatchObject({ box: 'BOX-1' });
+  simulator.removeSpace('a');
+  simulator.createSpace('a', SEED);
+  expect((await assignNow(one, key)).body).toMatchObject({ box: 'BOX-1' });
+});
+
 test('cada espacio es independiente y desaparece al eliminarlo', async () => {
   const simulator = await runSimulator();
   simulator.createSpace('turno uno', SEED);

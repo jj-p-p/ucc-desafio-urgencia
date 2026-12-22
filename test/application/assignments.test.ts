@@ -120,7 +120,7 @@ describe('pedir box', () => {
     expect(errorCode(() => request('Q'))).toBe('estado_no_permite');
   });
 
-  test('el sistema de camas reparte 8 boxes en rueda: la novena persona recibe uno ya asignado', async () => {
+  test('si el sistema de camas repite un box, el tablero muestra el que dio', async () => {
     const { send, request, timers, board } = pausedTurn();
     for (let index = 1; index <= 9; index++) {
       send(...waiting(`P${index}`, '07:00'));

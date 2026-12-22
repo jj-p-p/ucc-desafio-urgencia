@@ -35,6 +35,56 @@ test('reservar otra vez la misma clave devuelve el mismo box y no gasta un turno
   ]);
 });
 
+test('una clave conserva su box aunque después cambie lo que pasa en ellos, también al reabrir', () => {
+  const path = join(temporaryDirectory(), 'camas.sqlite');
+  const first = openSimulatorStore(path);
+  first.createSpace('a', 1);
+  first.registerAttempt('a', 'x', 'PAC-1');
+  const use = { occupied: ['BOX-1'], released: [] };
+  expect(first.reserve('a', 'x', use)).toBe('BOX-2');
+  const nowBusy = { occupied: ['BOX-2', 'BOX-2'], released: ['x'] };
+  expect(first.reserve('a', 'x', nowBusy)).toBe('BOX-2');
+  first.close();
+
+  const second = openSimulatorStore(path);
+  onTestFinished(() => second.close());
+  expect(second.reserve('a', 'x', nowBusy)).toBe('BOX-2');
+  expect(second.assignments('a')).toEqual([{ paciente_id: 'PAC-1', clave: 'x', box: 'BOX-2' }]);
+});
+
+test('un archivo anterior, sin la columna del box, abre con las mismas asignaciones', () => {
+  const path = join(temporaryDirectory(), 'camas.sqlite');
+  const old = new DatabaseSync(path);
+  old.exec(`
+    CREATE TABLE spaces (id TEXT PRIMARY KEY, seed REAL NOT NULL) STRICT;
+    CREATE TABLE keys (
+      space_id TEXT NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
+      key TEXT NOT NULL,
+      patient_id TEXT NOT NULL,
+      attempts INTEGER NOT NULL,
+      position INTEGER,
+      PRIMARY KEY (space_id, key),
+      UNIQUE (space_id, position)
+    ) STRICT;
+    INSERT INTO spaces VALUES ('a', 1);
+    INSERT INTO keys VALUES ('a', 'x', 'PAC-1', 1, 1), ('a', 'y', 'PAC-2', 3, 8),
+      ('a', 'z', 'PAC-3', 1, 9), ('a', 'w', 'PAC-4', 2, NULL);
+  `);
+  old.close();
+
+  // Abrirlo dos veces: la segunda ya tiene la columna.
+  openSimulatorStore(path).close();
+  const store = openSimulatorStore(path);
+  onTestFinished(() => store.close());
+  expect(store.assignments('a').map(({ clave, box }) => [clave, box])).toEqual([
+    ['x', 'BOX-1'],
+    ['y', 'BOX-8'],
+    ['z', 'BOX-1'],
+  ]);
+  expect(store.registerAttempt('a', 'w', 'PAC-4')).toBe(3);
+  expect(store.reserve('a', 'w')).toBe('BOX-2');
+});
+
 test('lista en el orden en que se asignó y omite las claves sin box', () => {
   const store = memoryStore();
   for (const key of ['a1', 'b2', 'c3']) store.registerAttempt('a', key, `PAC-${key}`);

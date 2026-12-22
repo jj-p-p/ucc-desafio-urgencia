@@ -101,6 +101,13 @@ export interface ApplicationDependencies {
   readonly log: (message: string, data?: Record<string, string | number | boolean>) => void;
 }
 
+export interface BoxUse {
+  /** Box de cada persona en atención. Un nombre se repite si lo comparten. */
+  readonly occupied: readonly string[];
+  /** Claves de solicitudes cuyo box ya no espera a nadie. */
+  readonly released: readonly string[];
+}
+
 /**
  * Lo que la aplicación necesita del sistema de camas de cada turno.
  * `createBedGateway(options): BedGateway` en src/bed-gateway.ts une conector y simulador.
@@ -113,6 +120,11 @@ export interface BedGateway {
   /** Lanza si el turno no está abierto. */
   setDown(turnId: string, down: boolean): void;
   isDown(turnId: string): boolean;
+  /**
+   * Cuenta lo que pasa en los boxes. No es parte del contrato del sistema de camas: en un hospital lo
+   * sabría por su cuenta.
+   */
+  setBoxUse(turnId: string, use: BoxUse): void;
   readonly timeScale: number;
 }
 

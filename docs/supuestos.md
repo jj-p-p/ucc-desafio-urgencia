@@ -54,6 +54,8 @@ Lo que el enunciado deja abierto, qué se decidió y con qué evidencia. «Datos
 | ¿Una clave por paciente? | Una por espera: fecha, paciente y `event_id` de la llegada, `2026-12-16:PAC-204:EV-0004` | Quien vuelve otro día o tras el alta recibiría el box antiguo. El número de episodio no sirve: cambia si llega atrasada una visita anterior |
 | ¿Cómo se reparten las demoras entre 0 y 6 segundos? | Uniformes | El contrato no lo dice |
 | ¿Un reintento puede volver a demorar o fallar? | Sí, con la misma probabilidad | Es la lectura literal y la más exigente |
+| ¿Qué box da el simulador? | El que tiene menos reservas vigentes; a igualdad, menos personas en atención; a igualdad, el siguiente en la rueda. Si todos están en uso, igual da uno | Mientras quede un box vacío y sin reserva, da ese. El contrato no tiene una respuesta «no hay box», y un 503 parecería una falla | Con los ocho en uso repite box: el tablero avisa quién está ahí. En un hospital lo decide el sistema de camas real |
+| ¿Cómo sabe el simulador qué pasa en los boxes? | El servicio se lo cuenta por el control interno de la demostración, el mismo de «Simular una caída» | `POST /asignar` y `GET /estado` quedan como el contrato los describe | Un sistema real tendría que saberlo por su cuenta |
 | ¿Cuándo se reserva el box? | Al recibir la solicitud, antes de responder. Un 503 no reserva | Permite probar la respuesta perdida |
 | ¿Una caída afecta a `GET /estado`? | Sí, también responde 503 | Es la lectura más exigente |
 | ¿Qué pasa con una solicitud en curso cuando empieza la caída? | Responde su box: la caída se decide al recibirla | Ese box ya está reservado y un 503 diría lo contrario. El conector solo lo alcanza a ver si llega dentro de sus 3 segundos |
