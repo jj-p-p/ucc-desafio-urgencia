@@ -222,6 +222,17 @@ export function officialTurn(options: ServiceOptions = {}) {
   return { ...service, turnId, ...shortcuts(service, turnId) };
 }
 
+/** Servicio con un turno simulado, en pausa a las 10:00. */
+export function simulatedTurn(
+  decide: 'persona' | 'simulacion',
+  { semilla = 1, ...options }: ServiceOptions & { readonly semilla?: number } = {},
+) {
+  const service = startService(options);
+  const { turno } = service.app.createTurn({ datos: 'simulada', decide, semilla });
+  const { turno_id: turnId } = turno;
+  return { ...service, turnId, ...shortcuts(service, turnId) };
+}
+
 export function shortcuts({ app }: Pick<Service, 'app'>, turnId: string) {
   /** La marca que muestra el tablero para la visita actual de esa persona. */
   const visitOf = (patientId = 'P') =>

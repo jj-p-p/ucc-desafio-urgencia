@@ -113,9 +113,14 @@ export interface BedGateway {
 
 // ---------------------------------------------------------------- Persistencia
 
+/** Un turno simulado guarda también quién decide: no se puede cambiar después. */
+export type TurnSource =
+  | Exclude<CreateTurnRequest['datos'], 'simulada'>
+  | `simulada:${NonNullable<CreateTurnRequest['decide']>}`;
+
 export interface TurnRecord {
   readonly id: string;
-  readonly source: CreateTurnRequest['datos'];
+  readonly source: TurnSource;
   readonly createdAt: Instant;
   readonly lastUsedAt: Instant;
   readonly startsAt: Minute;

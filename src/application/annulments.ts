@@ -1,4 +1,4 @@
-import type { AnnulmentReason, QueueRow } from '../contract.ts';
+import type { AnnulmentReason, Origin, QueueRow } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
 import type { ClinicalEvent, Episode, Projection } from '../domain/types.ts';
@@ -49,10 +49,9 @@ export function annul(turn: TurnSession, eventId: string, command: unknown): Ord
     }
     throw notAllowed(alreadyAnnulledText(patientId, visit, record.clock));
   }
-  const origin = originOf(eventId);
-  if (origin !== 'tablero') {
-    const isScripted = turn.script.some(({ id }) => id === eventId);
-    throw notAllowed(notFromBoardText(patientId, isScripted ? 'simulacion' : origin));
+  const origin = foreignOriginOf(turn, eventId);
+  if (origin !== null) {
+    throw notAllowed(notFromBoardText(patientId, origin));
   }
   const isWorsening = visit !== null && isWorseningOf(projection, visit, eventId);
   if (undoableEvents(projection).get(patientId) !== eventId && !isWorsening) {
@@ -76,6 +75,13 @@ export function annul(turn: TurnSession, eventId: string, command: unknown): Ord
   return answer({ turn, patientId }, visit?.arrivalId, true);
 }
 
+/** Quién lo informó, o null si se registró en este tablero. */
+function foreignOriginOf(turn: TurnSession, eventId: string): Exclude<Origin, 'tablero'> | null {
+  if (turn.script.some(({ id }) => id === eventId)) return 'simulacion';
+  const origin = originOf(eventId);
+  return origin === 'tablero' ? null : origin;
+}
+
 /** Mientras espera se puede anular cualquier «Empeoró», aunque no sea el último. */
 function isWorseningOf(projection: Projection, visit: Episode, eventId: string): boolean {
   return (
@@ -95,8 +101,9 @@ export function correct(request: OrderRequest, corrected: unknown, wanted: Clini
   const { turn, patientId } = request;
   const { projection, turn: record } = turn.state;
   const target = projection.events.find(({ id }) => id === corrected);
-  if (target?.patientId === patientId && originOf(target.id) !== 'tablero') {
-    throw notAllowed(foreignCorrectionText(target));
+  const origin = foreignOriginOf(turn, String(corrected));
+  if (target?.patientId === patientId && origin !== null) {
+    throw notAllowed(foreignCorrectionText(target, origin));
   }
   const last = undoableEvents(projection).get(patientId);
   if (!target || target.id !== last || target.kind !== wanted.kind) {

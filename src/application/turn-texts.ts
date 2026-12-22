@@ -23,6 +23,13 @@ export function scriptEndedText(endedAt: string): string {
   return `Reloj en pausa: la jornada de ejemplo terminó a las ${endedAt}.`;
 }
 
+/** Para el historial. */
+export const IDLE_TEXT = 'Reloj en pausa: hace 1 h que nadie pasa a un box.';
+
+/** Para el historial. */
+export const NO_ROOM_TEXT =
+  'Reloj en pausa: el turno llegó a su tope de registros y la simulación no puede seguir.';
+
 export function endedClockText(endedAt: string): string {
   return `El turno terminó a las ${endedAt}. Extiéndelo para reproducir.`;
 }

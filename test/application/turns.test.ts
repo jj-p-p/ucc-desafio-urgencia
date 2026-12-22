@@ -116,9 +116,9 @@ describe('crear un turno', () => {
       details(() => app.log(turno_id, 0, 0)),
     ]).toEqual([
       ['el cuerpo debe ser un objeto'],
-      ['datos: debe ser oficial, vacio o en_vivo'],
+      ['datos: debe ser oficial, vacio, en_vivo o simulada'],
       ['inicio: fuera de rango'],
-      ['inicio: no se indica con la jornada de ejemplo'],
+      ['inicio: no se indica con la jornada de ejemplo ni en un turno simulado'],
       ['semilla: debe ser un número'],
       ['accion: debe ser reproducir, pausar o avanzar'],
       ['velocidad: debe ser "real", 1, 5 o 15'],

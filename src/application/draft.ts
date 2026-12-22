@@ -8,7 +8,7 @@ import type {
   Store,
   TurnRecord,
 } from './ports.ts';
-import { isNotice, type TurnState } from './turn-state.ts';
+import { type TurnState, withEntry } from './turn-state.ts';
 
 /** Lo que hay que decir de una entrada; el resto lo completa el borrador. */
 export type NewEntry = Pick<LogRecord, 'type' | 'detail'> &
@@ -17,7 +17,7 @@ export type NewEntry = Pick<LogRecord, 'type' | 'detail'> &
 export interface DraftOptions {
   readonly store: Store;
   readonly state: TurnState;
-  /** Jornada de ejemplo del turno, o vacía. */
+  /** Eventos que entrega el reloj, o vacía. */
   readonly script: readonly ClinicalEvent[];
   readonly now: Instant;
   /** Milisegundos del proceso, para el ritmo de la reproducción. */
@@ -96,7 +96,7 @@ export class TurnDraft {
       },
     ]);
     if (!record) throw new Error('El diario no devolvió la entrada agregada.');
-    if (isNotice(record)) this.update({ notices: [...this.#state.notices, record] });
+    this.#state = withEntry(this.#state, record);
     return record.sequence;
   }
 

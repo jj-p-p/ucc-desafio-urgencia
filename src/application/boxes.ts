@@ -4,7 +4,10 @@ import type { TurnState } from './turn-state.ts';
 import { currentlyIn } from './visits.ts';
 
 /** Los que se muestran siempre. Es una lista de nombres, no de cupos: nadie sabe si están libres. */
-const LISTED_BOXES = Array.from({ length: 8 }, (_, index) => `BOX-${index + 1}`);
+export const LISTED_BOXES: readonly string[] = Array.from(
+  { length: 8 },
+  (_, index) => `BOX-${index + 1}`,
+);
 
 const byName = new Intl.Collator('es', { numeric: true });
 

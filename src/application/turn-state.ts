@@ -28,6 +28,10 @@ export interface TurnState {
   readonly activeFacts: ReadonlyMap<string, number>;
   /** Entradas de la bitácora que dieron un aviso. */
   readonly notices: readonly LogRecord[];
+  /** Hora del turno en que se reprodujo por última vez. */
+  readonly playedAt: Minute | null;
+  /** Por persona, la hora del turno en que se supo de su último box asignado. */
+  readonly assignedAt: ReadonlyMap<string, Minute>;
   readonly assignments: ReadonlyMap<string, AssignmentRecord>;
   /** Por clave de asignación, en orden. */
   readonly attempts: ReadonlyMap<string, readonly AttemptRecord[]>;
@@ -98,6 +102,18 @@ export function isRunning({ turn, playback }: TurnState): boolean {
   return playback !== null || turn.realTime !== null;
 }
 
+/** Lo que se deduce de la bitácora: así vale lo mismo antes y después de un reinicio. */
+export function withEntry(state: TurnState, entry: LogRecord): TurnState {
+  const { type, patientId, to, turnClock } = entry;
+  const notices = isNotice(entry) ? [...state.notices, entry] : state.notices;
+  const assignedAt =
+    type === 'asignacion' && patientId !== null && to === 'asignado'
+      ? new Map(state.assignedAt).set(patientId, turnClock)
+      : state.assignedAt;
+  const playedAt = type === 'reloj' && to === 'en_marcha' ? turnClock : state.playedAt;
+  return { ...state, notices, assignedAt, playedAt };
+}
+
 export function newTurnState(turn: TurnRecord): TurnState {
   return {
     turn,
@@ -106,6 +122,8 @@ export function newTurnState(turn: TurnRecord): TurnState {
     orders: [],
     activeFacts: new Map(),
     notices: [],
+    playedAt: null,
+    assignedAt: new Map(),
     assignments: new Map(),
     attempts: new Map(),
     bedSystem: { failures: 0, lastSuccessAt: null },
@@ -117,20 +135,19 @@ export function newTurnState(turn: TurnRecord): TurnState {
 export function loadTurnState(store: Store, turn: TurnRecord): TurnState {
   const receipts = store.receipts(turn.id);
   const orders = store.orders(turn.id);
-  const notices: LogRecord[] = [];
+  let state = newTurnState(turn);
   let lastBedSystemEntry: LogRecord | null = null;
   for (const entry of store.log(turn.id, 0, Number.MAX_SAFE_INTEGER)) {
-    if (isNotice(entry)) notices.push(entry);
+    state = withEntry(state, entry);
     if (entry.type === 'asignacion' && entry.patientId === null) lastBedSystemEntry = entry;
   }
   const attempts = store.attempts(turn.id);
   return {
-    ...newTurnState(turn),
+    ...state,
     projection: loadProjection(turn, receipts, orders),
     receipts,
     orders,
     activeFacts: store.activeFacts(turn.id),
-    notices,
     assignments: new Map(store.assignments(turn.id).map((record) => [record.key, record])),
     attempts: Map.groupBy(attempts, ({ key }) => key),
     bedSystem: loadBedSystem(attempts, lastBedSystemEntry),

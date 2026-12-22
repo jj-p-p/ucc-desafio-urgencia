@@ -1,6 +1,7 @@
-import type { BatchReceipt, Board } from '../contract.ts';
+import type { BatchReceipt, Board, EventReceipt } from '../contract.ts';
 import { parser } from '../domain/parse.ts';
 import type { Minute } from '../domain/types.ts';
+import { advanceClock } from './advance.ts';
 import { UNKNOWN_RECORD_TEXT } from './annulment-texts.ts';
 import { annul } from './annulments.ts';
 import { nothingToReviewText } from './assignment-texts.ts';
@@ -14,7 +15,7 @@ import { pause, play } from './clock.ts';
 import { ApplicationError, CLOSING_TEXT, TOO_MANY_SCREENS_TEXT } from './errors.ts';
 import { extendByHand } from './extensions.ts';
 import { refuseExternal } from './external-events.ts';
-import { advanceClock, receiveEvent } from './intake.ts';
+import { receiveEvent } from './intake.ts';
 import { LIMITS } from './limits.ts';
 import { isLive, requireFreeClock } from './live-turn.ts';
 import { metricsOf } from './metrics.ts';
@@ -30,6 +31,7 @@ import {
   readTime,
 } from './requests.ts';
 import { refuseWithoutRoom } from './room.ts';
+import { HANDOVER_MINUTES, isSimulated } from './simulated-turn.ts';
 import { endCare, registerArrival, registerTriage, startCare } from './steps.ts';
 import { timeText } from './texts.ts';
 import { openTurnSession, type TurnSession } from './turn-session.ts';
@@ -49,6 +51,8 @@ import { assignmentView, episodeView, logEntryView } from './views.ts';
 const SWEEP_MS = 60_000;
 /** Ritmo que se propone al abrir la jornada de ejemplo: las 12 horas pasan en unos 2 minutos. */
 const OFFICIAL_SPEED = 5;
+/** En un turno simulado alguien decide mientras avanza: necesita tiempo para mirar. */
+const SIMULATED_SPEED = 1;
 
 /** Abre los turnos guardados y retoma lo que quedó a medias. */
 export function createApplication(dependencies: ApplicationDependencies): Application {
@@ -160,7 +164,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
         );
       }
       const now = wallClock().toISOString();
-      const isReal = source !== 'oficial';
+      const isReal = source === 'vacio' || source === 'en_vivo';
       const record: TurnRecord = {
         id: dependencies.newTurnId(),
         source,
@@ -168,7 +172,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
         lastUsedAt: now,
         startsAt,
         clock: startsAt,
-        speed: isReal ? 'real' : OFFICIAL_SPEED,
+        speed: isReal ? 'real' : source === 'oficial' ? OFFICIAL_SPEED : SIMULATED_SPEED,
         realTime: isReal ? { since: now, clock: startsAt } : null,
         scriptPosition: 0,
         seed: seed ?? dependencies.newSeed(),
@@ -181,7 +185,16 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
         beds.close(record.id);
         throw error;
       }
-      return openSession(newTurnState(record)).board();
+      const turn = openSession(newTurnState(record));
+      if (isSimulated(record)) {
+        try {
+          turn.commit((draft) => advanceClock(draft, startsAt + HANDOVER_MINUTES));
+        } catch (error) {
+          discard(record.id, turn);
+          throw error;
+        }
+      }
+      return turn.board();
     },
 
     removeTurn(turnId) {
@@ -207,11 +220,12 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
           return receiveEvent(draft, parsed);
         });
         if (typeof receipt === 'string') throw new ApplicationError('solicitud_invalida', receipt);
-        return receipt;
+        return markSimulated(turn, receipt);
       }),
 
     async receiveBatch(turnId, text) {
-      const batch = receiveLines(find(turnId), text, {
+      const turn = find(turnId);
+      const batch = receiveLines(turn, text, {
         now: () => timers.now(),
         async yieldControl() {
           await new Promise<void>((resolve) => timers.after(0, resolve));
@@ -225,7 +239,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
       try {
         const receipt = await batch;
         turns.get(turnId)?.touch();
-        return receipt;
+        return markSimulated(turn, receipt);
       } finally {
         batches.delete(batch);
       }
@@ -355,6 +369,11 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
       await Promise.allSettled(batches);
     },
   };
+}
+
+/** Quien envía desde otro sistema debe saber que ese turno no es real. No se guarda. */
+function markSimulated<T extends EventReceipt | BatchReceipt>({ state }: TurnSession, reply: T): T {
+  return isSimulated(state.turn) ? { ...reply, turno_simulado: true as const } : reply;
 }
 
 function viewOf({ state }: TurnSession, key: string) {

@@ -1,18 +1,15 @@
-import {
-  CLOCK_SPEEDS,
-  type ClockSpeed,
-  type CreateTurnRequest,
-  type SimulatorCommand,
-} from '../contract.ts';
+import { CLOCK_SPEEDS, type ClockSpeed, type SimulatorCommand } from '../contract.ts';
 import { parser } from '../domain/parse.ts';
 import { eventWindow } from '../domain/rules.ts';
 import type { ClinicalEvent, Minute, Parsed } from '../domain/types.ts';
 import { ApplicationError } from './errors.ts';
+import type { TurnSource } from './ports.ts';
+import { sourceOf } from './simulated-turn.ts';
 
 /** Lectura de las entradas externas. Todo lo que no calza se rechaza con lo que hay que corregir. */
 
 export interface NewTurn {
-  readonly source: CreateTurnRequest['datos'];
+  readonly source: TurnSource;
   readonly startsAt: Minute;
   /** Null si la elige el servidor. */
   readonly seed: number | null;
@@ -48,20 +45,29 @@ export function readTime(value: unknown, field: string): Minute {
 }
 
 export function readNewTurn(value: unknown, script: readonly ClinicalEvent[]): NewTurn {
-  const { datos, inicio, semilla } = fieldsOf(value);
+  const { datos, decide, inicio, semilla } = fieldsOf(value);
   if (semilla !== undefined && !Number.isFinite(semilla)) {
     throw invalid('semilla: debe ser un número');
   }
   const seed = semilla === undefined ? null : Number(semilla);
 
-  if (datos === 'oficial') {
-    if (inicio !== undefined) throw invalid('inicio: no se indica con la jornada de ejemplo');
+  if (datos !== 'simulada' && decide !== undefined) {
+    throw invalid('decide: solo se indica en un turno simulado');
+  }
+  if (datos === 'oficial' || datos === 'simulada') {
+    if (inicio !== undefined) {
+      throw invalid('inicio: no se indica con la jornada de ejemplo ni en un turno simulado');
+    }
     const first = script[0];
     if (!first) throw invalid('datos: no hay una jornada de ejemplo cargada');
-    return { source: datos, startsAt: first.at, seed };
+    if (datos === 'oficial') return { source: datos, startsAt: first.at, seed };
+    if (decide !== 'persona' && decide !== 'simulacion') {
+      throw invalid('decide: debe ser persona o simulacion');
+    }
+    return { source: sourceOf(decide), startsAt: first.at, seed };
   }
   if (datos !== 'vacio' && datos !== 'en_vivo') {
-    throw invalid('datos: debe ser oficial, vacio o en_vivo');
+    throw invalid('datos: debe ser oficial, vacio, en_vivo o simulada');
   }
   const startsAt = readTime(inicio, 'inicio');
   const { from, to } = eventWindow(startsAt);

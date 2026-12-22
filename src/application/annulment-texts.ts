@@ -47,8 +47,15 @@ export function outdatedCorrectionText(
   return `No se corrigió nada: los datos de ${patientId} cambiaron. ${whereText(patientId, visit, now)} Abre ${patientId} antes de seguir.`;
 }
 
-export function foreignCorrectionText({ kind, patientId }: ClinicalEvent): string {
+/** `origin` es quien lo informó; la jornada de ejemplo va con la simulación. */
+export function foreignCorrectionText(
+  { kind, patientId }: ClinicalEvent,
+  origin: Exclude<Origin, 'tablero'>,
+): string {
   const advice = kind === 'triage' ? '; si empeoró, usa Cambiar categoría' : '';
+  if (origin === 'simulacion') {
+    return `No se corrigió nada: ese registro de ${patientId} es de la jornada o de la simulación. Aquí se corrige solo lo que registraste en este tablero${advice}.`;
+  }
   return `No se corrigió nada: ese registro de ${patientId} no se hizo en este tablero. Corrígelo donde se registró${advice}.`;
 }
 

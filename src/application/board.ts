@@ -18,6 +18,7 @@ import { boxViews } from './boxes.ts';
 import { BACKGROUND } from './limits.ts';
 import { wrongStepsInQueue } from './missing-steps.ts';
 import type { AssignmentRecord } from './ports.ts';
+import { stopNotice } from './stops.ts';
 import { summaryOf } from './summary.ts';
 import { endOf, isRunning, type TurnState } from './turn-state.ts';
 import { undoableEvents } from './undoable.ts';
@@ -138,7 +139,6 @@ function clockView(state: TurnState, script: readonly ClinicalEvent[]): ClockVie
   const { turn, jump } = state;
   const pending = script.length - turn.scriptPosition;
   const lastEvent = script.at(-1);
-  const isPausedAtEnd = pending === 0 && turn.clock === lastEvent?.at && !isRunning(state);
   return {
     hora: parser.formatTime(turn.clock),
     estado: isRunning(state) ? 'en_marcha' : 'en_pausa',
@@ -147,7 +147,7 @@ function clockView(state: TurnState, script: readonly ClinicalEvent[]): ClockVie
     fin: parser.formatTime(endOf(state)),
     eventos_por_reproducir: pending,
     ultimo_evento_guion: lastEvent ? parser.formatTime(lastEvent.at) : null,
-    aviso: isPausedAtEnd ? 'fin_de_jornada' : null,
+    aviso: stopNotice(state, script),
     salto: jump && { desde: parser.formatTime(jump.from), hasta: parser.formatTime(jump.to) },
   };
 }

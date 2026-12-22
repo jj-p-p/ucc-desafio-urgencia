@@ -10,6 +10,7 @@ import { isLive } from './live-turn.ts';
 import { createPacer, type Pacer } from './pacer.ts';
 import type { ApplicationDependencies, BoardListener } from './ports.ts';
 import { recordsView } from './room.ts';
+import { scriptFor, sourceView } from './simulated-turn.ts';
 import type { TurnState } from './turn-state.ts';
 import { hasPeople } from './visits.ts';
 
@@ -25,7 +26,7 @@ export interface TurnSession {
    */
   commit<T>(work: (draft: TurnDraft) => T): T;
   board(): Board;
-  /** Eventos de la jornada de ejemplo, en orden; vacía en los demás turnos. */
+  /** Eventos de la jornada de ejemplo o de la simulación, en orden; vacía en los demás turnos. */
   readonly script: readonly ClinicalEvent[];
   subscribe(listener: BoardListener): () => void;
   readonly screens: number;
@@ -59,8 +60,7 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
   /** Desde cuándo no hay pantallas, en tiempo del proceso. */
   let unwatchedSince = timers.now();
   const listeners = new Set<BoardListener>();
-  const script: readonly ClinicalEvent[] =
-    state.turn.source === 'oficial' ? options.officialEvents : [];
+  const script = scriptFor(state.turn, options.officialEvents);
 
   const session: TurnSession = {
     get state() {
@@ -103,16 +103,15 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
     board() {
       content ??= boardOf(state, { script, timeScale: beds.timeScale });
       records ??= recordsView(state, script);
-      const { id, source, createdAt } = state.turn;
+      const { id, createdAt } = state.turn;
       return {
         arranque: bootId,
         version,
         turno: {
           turno_id: id,
-          datos: source,
+          ...sourceView(state.turn),
           creado_en: createdAt,
           expira_en: expiresAt(),
-          decide: null,
           codigo_llamados: '',
           registros: records,
         },
