@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import {
   BOX_TIMEOUT,
   type BoardPage,
@@ -271,6 +272,17 @@ test('al 200 % en un portátil se alcanza y se pulsa la primera fila', async ({
   await expect(board.dialog).toHaveAccessibleName(first);
 });
 
+/** Lo escrito que se sale de su propio lugar, y por eso queda encima de otra cosa. */
+function spilled(page: Page, selector: string) {
+  return page
+    .locator(selector)
+    .evaluateAll((all) =>
+      all
+        .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+        .map((e) => e.textContent),
+    );
+}
+
 for (const width of [360, 768, 1280]) {
   test(`a ${width} px, en «En atención» nadie queda encima de otra persona ni de otro box`, async ({
     page,
@@ -295,15 +307,43 @@ for (const width of [360, 768, 1280]) {
         if (below) expect(below.top, selector).toBeGreaterThanOrEqual(bottom - 1);
       }
     }
-    // Lo escrito en el título del box y en cada persona queda dentro de su propio lugar.
-    const spilled = await page
-      .locator('[data-card] > header, [data-card] [data-row], [data-card] [data-row] > .who')
-      .evaluateAll((all) =>
-        all
-          .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
-          .map((e) => e.textContent),
-      );
-    expect(spilled).toEqual([]);
+    const parts = '[data-card] > header, [data-card] [data-row], [data-card] [data-row] > .who';
+    expect(await spilled(page, parts)).toEqual([]);
+  });
+}
+
+for (const { width, height } of [
+  { width: 360, height: 740 },
+  { width: 1024, height: 768 },
+  { width: 1280, height: 720 },
+  { width: 1366, height: 768 },
+  { width: 1440, height: 900 },
+]) {
+  test(`a ${width} px, con camas caído o el turno terminado, cada texto queda en su lugar`, async ({
+    page,
+    board,
+    newTurn,
+  }) => {
+    test.slow();
+    await page.setViewportSize({ width, height });
+    const turn = await newTurn('12:00');
+    await turn.setBedSystemDown(true);
+    // Quien sigue: subió por espera y además queda pendiente, lo más largo que lleva una fila.
+    for (const patient of ['PAC-204', 'PAC-221', 'PAC-223']) await turn.requestBox(patient);
+    await board.open(turn);
+    await expect(board.header).toContainText('Camas no responde', { timeout: BOX_TIMEOUT });
+    await expect(board.row('PAC-204')).toContainText('pendiente de box');
+    expect(await spilled(page, '.queue .row, .queue .row > *, .tile, .tile > *')).toEqual([]);
+    // El motivo de la subida tiene su lugar: no se repite como aviso de la fila.
+    await expect(board.queue.locator('.mark', { hasText: 'sube a' })).toHaveCount(0);
+
+    await turn.put('/reloj', { accion: 'avanzar', hasta: '2026-12-17T06:00' });
+    for (const view of ['Triage', 'En atención', 'Cola'] as const) {
+      await board.goTo(view);
+      await expect(board.ended).toBeVisible();
+      const parts = '.ended, .ended > *, .queue .row > *, .tile, .tile > *';
+      expect(await spilled(page, parts), view).toEqual([]);
+    }
   });
 }
 

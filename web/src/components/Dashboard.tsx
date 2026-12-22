@@ -107,13 +107,15 @@ export function Dashboard(props: DashboardProps) {
   const { api, session, state, tab, theme, setTheme, onLeave } = props;
   const { board, heard, seen, volvio } = state;
   const turnId = board.turno.turno_id;
-  const [place, setPlace] = usePlace();
+  const [place, go] = usePlace();
   const { view, section } = place;
   const { stack, open, close } = useDialogs();
   const health = useHealth(board, heard);
   const pending = useMemo(() => pendingOf(board), [board]);
   const notices = useMemo(() => turnNoticesOf(board), [board]);
-  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [told, setTold] = useState<{ receipt: Receipt; view: View } | null>(null);
+  // Another view has nothing to say about what was done in this one.
+  const receipt = told?.view === view ? told.receipt : null;
   const [refusal, setRefusal] = useState<string | null>(null);
   const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
   const [demoOpen, setDemoOpen] = useState(true);
@@ -124,23 +126,18 @@ export function Dashboard(props: DashboardProps) {
   const asking = useRef(new Set<string>());
 
   // An answer refers to one action: the next one takes its place.
-  const tell = useCallback((next: Receipt | null) => {
-    setReceipt(next);
-    setRefusal(null);
-  }, []);
-  useEffect(() => {
-    if (!receipt) return;
-    const timer = setTimeout(() => setReceipt(null), RECEIPT_MS);
-    return () => clearTimeout(timer);
-  }, [receipt]);
-  // Another view has nothing to say about what was done in this one.
-  const go = useCallback(
-    (...to: Parameters<typeof setPlace>) => {
-      tell(null);
-      setPlace(...to);
+  const tell = useCallback(
+    (next: Receipt | null) => {
+      setTold(next && { receipt: next, view });
+      setRefusal(null);
     },
-    [setPlace, tell],
+    [view],
   );
+  useEffect(() => {
+    if (!told) return;
+    const timer = setTimeout(() => setTold(null), RECEIPT_MS);
+    return () => clearTimeout(timer);
+  }, [told]);
   const refuse = useCallback((message: string | null) => setRefusal(message), []);
 
   const onBoard = session.accept;

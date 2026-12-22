@@ -72,7 +72,7 @@ Por defecto sigue al sistema. `data-theme="light"` o `"dark"` en `<html>` lo fij
 - Montserrat, en un solo archivo variable de 38 kB que entrega el propio servicio ([dependencias](dependencias.md)). Mientras carga, una letra del equipo ajustada al mismo ancho evita que el texto cambie de línea. Horas, esperas y códigos usan `font-variant-numeric: tabular-nums`.
 - Texto de 16 px y secundario de 14; en teléfono, 12 solo en pestañas y fichas. La hora del turno, 28. En la pantalla del personal a 1920, entre 30 y 84 px.
 - Espacio en múltiplos de 4 px. Radio de 4 px en insignias, 8 en campos y 12 en tarjetas; los botones son redondos en sus extremos.
-- En pantallas angostas los controles miden al menos 42 px de alto; en escritorio, 36. Las excepciones son los enlaces dentro de una frase y el código de cada persona, que abre su ficha y mide 22 px.
+- En pantallas angostas los controles miden al menos 42 px de alto; en escritorio, 36. Las excepciones son los enlaces dentro de una frase, el aviso de salidas que faltan en la tarjeta de un box (24 px) y el código de cada persona, que abre su ficha (22 px).
 - Sombras solo en lo que se abre encima. Movimiento de 160 ms, solo en cambios que la persona provoca; con movimiento reducido, ninguno.
 
 Falta [probar los tamaños con personas y en pantallas reales](verificacion-manual.md).

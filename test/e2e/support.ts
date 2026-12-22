@@ -130,10 +130,10 @@ export class Turn {
   }
 }
 
-/** Más de lo que la pantalla espera para decir que no sabe. */
 /** Las demoras del sistema de camas son al azar: una solicitud puede tomar varias rondas. */
 export const BOX_TIMEOUT = 25_000;
 
+/** Más de lo que la pantalla espera para decir que no sabe. */
 const STALE_MS = 21_000;
 
 export type ViewName = 'Cola' | 'Triage' | 'En atención' | 'Historial';

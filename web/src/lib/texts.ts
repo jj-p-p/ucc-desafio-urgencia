@@ -137,13 +137,10 @@ export const UI7 = {
   wait: 'Espera',
 };
 
+/** Whoever is still listed in a box only because nobody registered that they left. */
+export const OWED = (count: number) => many(count, 'Falta 1 salida', 'Faltan {n} salidas');
 export const MINI = {
   empty: 'Vacío',
-  /** They are still listed only because nobody registered that they left. */
-  owed: (before: readonly string[]) =>
-    before.length === 1
-      ? `Falta la salida de ${before[0]}`
-      : `Faltan ${before.length} salidas anteriores`,
   waits: (patient: string) => `Espera a ${patient}`,
   who: '¿Quién entró?',
   check: 'Revisar',

@@ -269,9 +269,9 @@ describe('queue', () => {
     const two = [careRow(), later('PAC-20', '2026-12-16T06:50')];
     const read = (en_atencion: Board['en_atencion'], view = <QueueView />) =>
       text(inTurn(view, { ...BUSY, en_atencion }));
-    expect(read(two)).toMatch(/BOX-1 PAC-20 .*35 min Falta la salida de PAC-203 Alta BOX-2/);
+    expect(read(two)).toMatch(/BOX-1 PAC-20 .*35 min Falta 1 salida Alta BOX-2/);
     const three = [...two, later('PAC-21', '2026-12-16T07:00')];
-    expect(read(three)).toMatch(/BOX-1 PAC-21 .*35 min Faltan 2 salidas anteriores Alta BOX-2/);
+    expect(read(three)).toMatch(/BOX-1 PAC-21 .*35 min Faltan 2 salidas Alta BOX-2/);
     const boxesView = read(two, <BoxesView />);
     expect(boxesView).toMatch(/BOX-1 Falta 1 salida PAC-20 .*35 min Alta PAC-203 .*¿Ya salió\?/);
   });

@@ -236,7 +236,6 @@ export const BOX = {
   empty: 'Vacío',
   waits: 'Espera a',
   go: 'Pasar',
-  owed: (count: number) => (count === 1 ? 'Falta 1 salida' : `Faltan ${count} salidas`),
 };
 
 // ---------------------------------------------------------------- Empty

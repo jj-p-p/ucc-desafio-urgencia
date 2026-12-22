@@ -94,6 +94,8 @@ function GoneRow({ row, done }: { row: QueueRow; done: Done }) {
 /** Who, how long, how late, and what to do. The rest is in the panel of the person. */
 function Row({ row, context, next }: { row: QueueRow; context: RowContext; next: boolean }) {
   const marks = marksOf(row, context);
+  // Having moved up has its own place, always there.
+  const reason = marks.find(({ raised }) => !raised);
   const step = actionOf(row, context);
   return (
     <tr
@@ -113,9 +115,9 @@ function Row({ row, context, next }: { row: QueueRow; context: RowContext; next:
             <span className="short">C{row.categoria_efectiva}</span>
           </span>
         )}
-        {needsReason(row, step) && marks[0] && (
+        {needsReason(row, step) && reason && (
           <span className="mark" aria-hidden="true">
-            {marks[0].text}
+            {reason.text}
           </span>
         )}
         {marks.length > 0 && (

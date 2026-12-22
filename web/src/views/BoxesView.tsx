@@ -98,7 +98,7 @@ function BoxCard({ view, board, context }: BoxCardProps) {
       <header>
         <h3 id={id}>{box}</h3>
         {vacant && <span className="empty-box">{T.BOX.empty}</span>}
-        {inside.length > 1 && <span className="pending">{T.BOX.owed(inside.length - 1)}</span>}
+        {inside.length > 1 && <span className="pending">{T.OWED(inside.length - 1)}</span>}
       </header>
       <ul className="scroll" data-rows>
         {left.map((gone) => (

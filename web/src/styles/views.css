@@ -538,10 +538,12 @@
   box-shadow: inset 3px 0 0 var(--focus);
 }
 
+/* Lo que no cabe junto al código pasa a una segunda línea de la misma fila. */
 .who-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
   min-width: 0;
 }
 
@@ -552,6 +554,7 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  line-height: 1.125rem;
 }
 
 .raised .icon {
@@ -563,6 +566,7 @@
   color: var(--warning);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  line-height: 1.125rem;
 }
 
 .row .wait {
@@ -1121,10 +1125,15 @@ footer:has(.done) .when-idle {
     gap: var(--space-1);
   }
 
-  .tile > .in > .muted {
-    flex-basis: 100%;
+  /* Dos líneas a lo más: el tiempo y las salidas que faltan comparten la segunda. */
+  .tile > .in > :is(.muted, .owed-exit) {
+    flex-basis: auto;
     font-size: var(--text-sm);
-    line-height: 1.125rem;
+    line-height: 1.5rem;
+  }
+
+  .tile .button {
+    min-width: 5.25rem;
   }
 
   .box .button {
@@ -1335,15 +1344,14 @@ footer:has(.done) .when-idle {
 
   /* Quién y cuánto a la izquierda; la acción, a la derecha y al alcance del pulgar. */
   .row {
-    grid-template: minmax(1.625rem, auto) 1.375rem / auto minmax(0, 1fr) 9.5rem;
+    grid-template: minmax(1.625rem, auto) 1.375rem / auto minmax(0, 1fr) 9.25rem;
     align-content: center;
-    gap: 0 var(--space-2);
+    gap: 0 var(--space-1);
     padding-inline: var(--space-3) var(--space-2);
   }
 
   .row .who-line {
     grid-area: 1 / 1 / 2 / 3;
-    flex-wrap: wrap;
     gap: 0 var(--space-2);
   }
 
@@ -1360,7 +1368,7 @@ footer:has(.done) .when-idle {
 
   .row :is(.wait, .left) {
     grid-area: 2 / 1;
-    font-size: var(--text-sm);
+    font-size: 0.8125rem;
   }
 
   .row .left {
@@ -1382,7 +1390,7 @@ footer:has(.done) .when-idle {
   }
 
   .row.gone {
-    grid-template: 1.625rem 1.375rem / minmax(0, 1fr) 9.5rem;
+    grid-template: 1.625rem 1.375rem / minmax(0, 1fr) 9.25rem;
   }
 
   .row.gone .went {
@@ -1405,6 +1413,10 @@ footer:has(.done) .when-idle {
 
   .v-triage {
     grid-template: 4rem minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .v-triage:has(> .ended) {
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .v-triage > .panel {

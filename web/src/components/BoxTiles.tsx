@@ -50,7 +50,7 @@ function Tile({ view, lit }: { view: BoxView; lit: boolean }) {
         <Minutes care={first} {...(before.length > 0 && { asked: false })} />
         {before.length > 0 && (
           <Button kind="bare" className="owed-exit" onClick={() => go('boxes')}>
-            {T.MINI.owed(before.map(({ paciente_id }) => paciente_id))}
+            {T.OWED(before.length)}
           </Button>
         )}
       </>

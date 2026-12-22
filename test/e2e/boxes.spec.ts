@@ -89,6 +89,29 @@ test('en «En atención», un clic registra el alta y el box queda vacío', asyn
   expect((await turn.board()).en_atencion.map((row) => row.paciente_id)).not.toContain('PAC-900');
 });
 
+test('la respuesta de una acción queda en su vista y se va sola', async ({
+  page,
+  board,
+  newTurn,
+}) => {
+  const turn = await newTurn('07:00');
+  await turn.receive('PAC-900', 3);
+  await turn.move('PAC-900', await turn.emptyBox());
+  await board.open(turn);
+  await board.goTo('En atención');
+  await page.getByRole('button', { name: 'Alta, PAC-900' }).click();
+  await page.getByRole('button', { name: 'Deshacer, PAC-900' }).click();
+  const receipt = page.getByText(/^Se anuló la salida de/);
+  await expect(receipt).toBeVisible();
+
+  await page.goBack();
+  await expect(board.title).toHaveText('Cola');
+  await expect(receipt).toHaveCount(0);
+  await page.goForward();
+  await expect(receipt).toBeVisible();
+  await expect(receipt).toHaveCount(0, { timeout: 20_000 });
+});
+
 test('con los ocho boxes en uso nadie pasa por error: se espera el suyo, y al salir se ofrece', async ({
   board,
   newTurn,
