@@ -105,7 +105,7 @@ export function refusal(
 }
 
 /** Registra un paso nuevo, posterior a todo lo que figura de esa persona. */
-export function register(draft: TurnDraft, event: ClinicalEvent): void {
+export function register(draft: TurnDraft, event: ClinicalEvent, check?: () => void): void {
   const { patientId, at } = event;
   const visit = engine.currentEpisode(draft.state.projection, patientId);
   const latest = visit && latestStepAt(visit);
@@ -114,6 +114,7 @@ export function register(draft: TurnDraft, event: ClinicalEvent): void {
       if (latest !== null && at < latest) {
         throw notAllowed(earlierText(event, latest, visit, draft.clock));
       }
+      check?.();
     },
   });
 }

@@ -292,6 +292,80 @@ describe('atención', () => {
     );
   });
 
+  /** DENTRO figura en BOX-2 desde las 07:10; P y Q esperan. */
+  function busyBox(category: 1 | 2 | 3 = 3) {
+    const turn = openTurn();
+    turn.send(...waiting('DENTRO', '07:00'), careStart('I', '07:10', 'DENTRO', 'box-2'));
+    turn.send(...waiting('P', '07:20', category), ...waiting('Q', '07:30'));
+    return turn;
+  }
+  const inUse = (advice: string) => [
+    'estado_no_permite',
+    `No se registró el paso a BOX-2 de P: ahí está DENTRO desde las 07:10. ${advice}`,
+  ];
+
+  test('a un box donde alguien sigue en atención no se pasa a otra persona, y dice quién está', () => {
+    const turn = busyBox();
+    const refused = inUse('Si ya salió, registra primero su salida. Si no, elige otro box.');
+    expect(refusalOf(turn, () => turn.passTo('BOX-2'))).toEqual(refused);
+    // Con una hora pasada también quedarían los dos ahora.
+    expect(refusalOf(turn, () => turn.passTo('BOX-2', { hora: time('07:40') }))).toEqual(refused);
+    turn.leave('alta', {}, 'DENTRO');
+    expect(turn.passTo('BOX-2').isNew).toBe(true);
+    // Dos pantallas a la vez: gana la primera.
+    expect(errorCode(() => turn.passTo('BOX-2', {}, 'Q'))).toBe('estado_no_permite');
+    expect(turn.passTo('BOX-2').isNew).toBe(false);
+  });
+
+  test('corregir hacia un box en uso tampoco cambia nada; dentro del propio sí', () => {
+    const turn = busyBox();
+    const corrige = turn.passTo('BOX-4').response.evento_anulable;
+    turn.passTo('BOX-5', {}, 'Q');
+    expect(refusalOf(turn, () => turn.passTo('BOX-2', { corrige }))).toEqual(
+      inUse('Si ya salió, registra primero su salida. Si no, elige otro box.'),
+    );
+    expect(turn.board().cola).toEqual([]);
+    expect(turn.passTo('BOX-6', { corrige }).response.episodio?.box).toBe('BOX-6');
+  });
+
+  test('solo una C1 puede compartir, y si lo pide', () => {
+    const turn = busyBox(1);
+    turn.send(...waiting('C1', '07:30', 1));
+    expect(refusalOf(turn, () => turn.passTo('BOX-2'))).toEqual(
+      inUse('Si ya salió, registra primero su salida. Si no hay otro box, puedes compartirlo.'),
+    );
+    expect(turn.passTo('BOX-2', { compartir: true }).isNew).toBe(true);
+    expect(refusalOf(turn, () => turn.passTo('BOX-2', {}, 'C1'))).toEqual([
+      'estado_no_permite',
+      'No se registró el paso a BOX-2 de C1: ahí están DENTRO desde las 07:10 y P desde las 08:00. Si ya salieron, registra primero su salida. Si no hay otro box, puedes compartirlo.',
+    ]);
+    expect(() => turn.passTo('BOX-3', { compartir: true }, 'Q')).toThrow(
+      expect.objectContaining({
+        code: 'solicitud_invalida',
+        details: ['compartir: solo una persona con triage C1 puede compartir un box'],
+      }),
+    );
+    for (const compartir of [false, 'si', null]) {
+      expect(errorCode(() => turn.passTo('BOX-3', { compartir }, 'C1'))).toBe('solicitud_invalida');
+    }
+    // Quien se escaló a C1 por su espera sigue con triage C2.
+    turn.send(...waiting('C2', '06:00', 2));
+    expect(errorCode(() => turn.passTo('BOX-2', { compartir: true }, 'C2'))).toBe(
+      'solicitud_invalida',
+    );
+  });
+
+  test('lo que informa otro sistema y lo que se deshace pueden dejar a dos en un box', () => {
+    const turn = busyBox();
+    const [receipt] = turn.send(careStart('I2', '08:00', 'Q', 'BOX-2'));
+    expect(receipt?.resultado).toBe('aceptado');
+    turn.leave('alta', {}, 'DENTRO');
+    const exit = turn.app.patient(turn.turnId, 'DENTRO').evento_anulable;
+    expect(turn.undo(exit, 'error_de_registro').isNew).toBe(true);
+    const busy = turn.board().boxes.find(({ box }) => box.toUpperCase() === 'BOX-2');
+    expect(busy?.en_atencion).toEqual(['DENTRO', 'Q']);
+  });
+
   test('una confirmación abierta sobre una visita anterior no pasa a quien volvió', () => {
     const turn = openTurn();
     turn.send(...waiting('P', '07:00'));

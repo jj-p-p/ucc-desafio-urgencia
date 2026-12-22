@@ -2,10 +2,12 @@ import { sameBox } from '../domain/boxes.ts';
 import { engine } from '../domain/engine.ts';
 import type { ClinicalEvent, Episode } from '../domain/types.ts';
 import { correct } from './annulments.ts';
+import type { TurnDraft } from './draft.ts';
 import {
   alreadyInCareText,
   alreadyLeftText,
   alreadyTriagedText,
+  boxInUseText,
   earlierText,
 } from './order-texts.ts';
 import {
@@ -23,6 +25,7 @@ import type { OrderResult } from './ports.ts';
 import { fieldsOf, invalid } from './requests.ts';
 import type { TurnState } from './turn-state.ts';
 import { undoableEvents } from './undoable.ts';
+import { currentlyIn } from './visits.ts';
 import { registerWorsening } from './worsening.ts';
 
 /** Los pasos de una visita, registrados por una persona desde el tablero. */
@@ -89,16 +92,29 @@ export function registerTriage(request: OrderRequest): OrderResult {
 
 export function startCare(request: OrderRequest): OrderResult {
   const { turn, patientId, command } = request;
-  const { visita, box, hora, corrige } = fieldsOf(command);
+  const { visita, box, hora, corrige, compartir } = fieldsOf(command);
   refuseCorrectedTime(corrige, hora);
+  if (compartir !== undefined && compartir !== true) {
+    throw invalid('compartir: debe ser verdadero, o no ir');
+  }
   const event = eventFor(request, { tipo: 'inicio_atencion', box: boxName(box) }, hora);
   const visit = visitSeen(request, visita);
   const { careStart, closedAt } = visit;
+  const canShare = visit.triage?.category === 1;
+  if (compartir && visit.triage && !canShare) {
+    throw invalid('compartir: solo una persona con triage C1 puede compartir un box');
+  }
+  const requireEmpty = (draft: TurnDraft) => {
+    const occupants = occupantsOf(draft.state, event);
+    if (occupants.length > 0 && !compartir) {
+      throw notAllowed(boxInUseText(event, occupants, canShare, draft.clock));
+    }
+  };
   if (careStart && isSameStart(careStart, event) && isSameTime(hora, event.at, careStart.at)) {
     return answer(request, visit.arrivalId, false);
   }
   if (corrige !== undefined) {
-    correct(request, corrige, event);
+    correct(request, corrige, event, requireEmpty);
     return answer(request, visit.arrivalId, true);
   }
   if (closedAt !== null) throw refusal(request, event, 'episode_closed');
@@ -112,8 +128,18 @@ export function startCare(request: OrderRequest): OrderResult {
   }
   if (!visit.triage) throw refusal(request, event, 'no_triage');
   requireUpToDate(request, visita);
-  turn.commit((draft) => register(draft, event));
+  turn.commit((draft) => register(draft, event, () => requireEmpty(draft)));
   return answer(request, visit.arrivalId, true);
+}
+
+/** Las demás personas que siguen en atención en el box de ese paso. */
+function occupantsOf(state: TurnState, event: ClinicalEvent): Episode[] {
+  return currentlyIn(state, 'in_care').filter(
+    (visit) =>
+      visit.patientId !== event.patientId &&
+      visit.careStart !== null &&
+      isSameStart(visit.careStart, event),
+  );
 }
 
 function isSameStart(careStart: NonNullable<Episode['careStart']>, event: ClinicalEvent): boolean {

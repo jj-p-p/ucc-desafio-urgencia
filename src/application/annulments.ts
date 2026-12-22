@@ -97,7 +97,12 @@ function isReason(value: unknown): value is AnnulmentReason {
  * Anula y registra en una transacción, con la hora original: ningún tablero muestra a la persona en
  * otra etapa. Nunca registra un paso nuevo: si lo que se corrige ya no es lo último, no cambia nada.
  */
-export function correct(request: OrderRequest, corrected: unknown, wanted: ClinicalEvent): void {
+export function correct(
+  request: OrderRequest,
+  corrected: unknown,
+  wanted: ClinicalEvent,
+  check?: (draft: TurnDraft) => void,
+): void {
   const { turn, patientId } = request;
   const { projection, turn: record } = turn.state;
   const target = projection.events.find(({ id }) => id === corrected);
@@ -118,7 +123,10 @@ export function correct(request: OrderRequest, corrected: unknown, wanted: Clini
     draft.log({ type: 'anulacion', patientId, detail });
     // Sin el paso equivocado puede empezar a contar uno posterior, como «Empeoró». Al ponerse el
     // correcto en ese mismo lugar, vuelve a quedar como estaba.
-    receive(draft, event, { mayDisplace: (id) => projection.rejections.has(id) });
+    receive(draft, event, {
+      check: () => check?.(draft),
+      mayDisplace: (id) => projection.rejections.has(id),
+    });
   });
 }
 

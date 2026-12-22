@@ -207,6 +207,7 @@ describe('paso a un box de la persona equivocada', () => {
     // A una hora anterior al error, no es quien falta.
     turn.passTo('BOX-4', { hora: time('07:59') }, 'R');
     expect(missing(turn)?.evento).toBe(wrong);
+    turn.leave('alta', {}, 'R');
     turn.passTo('box-4', { hora: time('08:00') }, 'Q');
     expect(missing(turn)).toBeNull();
     expect(rowOf(turn)?.paso_por_registrar).toBeNull();

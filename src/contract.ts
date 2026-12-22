@@ -127,6 +127,11 @@ export interface CareOrder {
   hora?: LocalDateTime;
   /** `evento_anulable` del paso a un box equivocado. Conserva su hora. */
   corrige?: string;
+  /**
+   * Pasa aunque haya alguien en ese box. Solo para una persona con triage C1: con otra categoría la
+   * orden da 400. Sin esto, un box en uso da 409 y dice quién está.
+   */
+  compartir?: true;
 }
 
 export type DischargeType = 'alta' | 'hospitalizacion';

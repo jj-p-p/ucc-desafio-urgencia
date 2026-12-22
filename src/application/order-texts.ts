@@ -50,6 +50,25 @@ export function alreadyInCareText(
     : `${refused} Si la hora está mal, anula ese paso y regístralo con la correcta.`;
 }
 
+/** `occupants` nunca viene vacía. */
+export function boxInUseText(
+  event: ClinicalEvent,
+  occupants: readonly Episode[],
+  canShare: boolean,
+  now: Minute,
+): string {
+  const [verb, exit] = occupants.length === 1 ? ['está', 'salió'] : ['están', 'salieron'];
+  const who = occupants
+    .map(
+      ({ patientId, careStart }) => `${patientId} desde las ${timeText(careStart?.at ?? now, now)}`,
+    )
+    .join(' y ');
+  const advice = canShare
+    ? `Si ya ${exit}, registra primero su salida. Si no hay otro box, puedes compartirlo.`
+    : `Si ya ${exit}, registra primero su salida. Si no, elige otro box.`;
+  return `${refused(event)}: ahí ${verb} ${who}. ${advice}`;
+}
+
 export function alreadyLeftText(patientId: string, closedAt: Minute, now: Minute): string {
   return `No se registró la salida de ${patientId}: ya figura una a las ${timeText(closedAt, now)}. Si esa está mal, corrígela primero. Si volvió, registra su llegada.`;
 }

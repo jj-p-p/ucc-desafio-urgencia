@@ -20,6 +20,7 @@ Hasta ahora el tablero solo podía pedir box. Para registrar que alguien pasó, 
 10. **Las órdenes que no son eventos se guardan junto a las recepciones,** en el mismo diario de solo agregar. No hay tablas nuevas. La versión del diario pasa a 2 para que un servicio anterior no abra uno con órdenes que no entiende.
 11. **Con el turno terminado solo se completa lo que ya ocurrió** y se corrige lo ya escrito. Lo demás da 409. Extender mueve el fin 12 horas y no cambia nada más; lo rechazado por ser posterior al fin de entonces sigue rechazado.
 12. **Siempre hay lugar para quienes ya están.** Cerca del tope de registros dejan de aceptarse llegadas, no pasos ni salidas.
+13. **Un box, una persona.** Un paso a un box donde alguien sigue en atención da 409 y dice quién está y desde cuándo. Se revisa dentro de la transacción, así que dos pantallas a la vez no dejan a dos personas en el mismo box. También vale al corregir. La única excepción es una persona con triage C1 y `compartir: true`: no puede quedar esperando un box.
 
 ## Alternativas
 
@@ -34,5 +35,7 @@ Hasta ahora el tablero solo podía pedir box. Para registrar que alguien pasó, 
 - R1 decía que nadie vuelve a una etapa anterior. Sigue siendo así para los eventos; anular es la única excepción.
 - Si la salida la informó otro sistema después de anular el paso, la persona queda «Por aclarar».
 - Una solicitud cuyo box se informó como liberado no admite otra: el contrato del sistema de camas no permite liberar, y una clave nueva dejaría dos reservas de la misma espera ([ADR-0003](ADR-0003-asignacion-separada.md)). El box se elige a mano.
+- Aun así puede haber dos personas en un box: lo que informa otro sistema se acepta siempre (41 de los 56 inicios válidos de la jornada van a un box donde alguien no tiene salida registrada), y deshacer una salida o un paso devuelve a la persona a su box. El tablero lo muestra para revisarlo.
+- No se puede registrar con hora pasada que alguien estuvo en un box que hoy usa otra persona. Primero sale quien está, o lo informa el otro sistema.
 - No se sabe quién dio cada orden, porque no hay cuentas.
 - Repetir una llegada después de que otra pantalla la anuló crea una llegada nueva. Se ve y se puede anular.

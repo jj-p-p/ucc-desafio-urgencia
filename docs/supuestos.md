@@ -13,7 +13,7 @@ Lo que el enunciado deja abierto, qué se decidió y con qué evidencia. «Datos
 | ¿Qué cuenta como «esperando en C3»? | La categoría vigente, después de escalar | Con la categoría original habría una alerta a las 10:00 en vez de las 10:06 | |
 | ¿«Una por hora» es hora de reloj? | No: 60 minutos o más desde la última | Por hora de reloj, la segunda sería a las 08:08 y no a las 08:18 | |
 | ¿Cuándo se evalúa la saturación? | Solo al procesar un evento, también si se rechaza | Evaluar cada minuto cambia varias alertas, por ejemplo 08:14 en vez de 08:18 | Sin eventos, la alerta se atrasa. El tablero muestra siempre el conteo actual |
-| ¿Se rechaza iniciar atención en un box ocupado o a quien no es primero? | No | De 56 inicios válidos, 52 no son de la primera persona y 41 usan un box con alguien sin salida registrada | El servicio no detecta un box mal ingresado |
+| ¿Se rechaza un evento que inicia atención en un box ocupado o a quien no es primero? | No | De 56 inicios válidos, 52 no son de la primera persona y 41 usan un box con alguien sin salida registrada | El servicio no detecta un box mal ingresado por otro sistema. Desde el tablero, en cambio, un box en uso no se puede elegir, salvo que una C1 lo comparta |
 
 ## Decisiones que los datos no definen
 
