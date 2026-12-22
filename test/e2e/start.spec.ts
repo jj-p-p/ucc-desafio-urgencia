@@ -8,7 +8,8 @@ test('abre la jornada de ejemplo, en pausa y con el foco en la cola', async ({ p
   await expect(board.header).toContainText('Reloj en pausa');
   await expect(board.header).toContainText('Prototipo con datos ficticios');
   await expect(board.queueTitle).toBeFocused();
-  await expect(board.page.getByText('Reproduce la jornada desde «Demostración»')).toBeVisible();
+  await board.page.getByRole('link', { name: 'Demostración' }).click();
+  await expect(board.page.getByRole('button', { name: 'Reproducir' })).toBeInViewport();
 });
 
 test('abre un turno vacío a la hora indicada, que avanza a hora real', async ({ page, board }) => {
