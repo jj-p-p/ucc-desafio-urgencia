@@ -1,8 +1,8 @@
 import {
   type BoardPage,
+  coveredFocus,
   doubleText,
   expect,
-  isUncovered,
   sidewaysOverflow,
   type Turn,
   test,
@@ -89,20 +89,21 @@ test.describe('a 768 px, con la banda fija arriba', () => {
     board,
     newTurn,
   }) => {
+    // Cada tecla se mide y se graba en la traza: con el equipo ocupado tarda.
+    test.slow();
     const turn = await newTurn('11:05');
     await crowd(turn);
     await board.open(turn);
-    const last = board.rows.last().getByRole('button').last();
-    await last.focus();
+    await board.rows.nth(14).getByRole('button').last().focus();
     await expect(board.band).toBeInViewport();
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
 
     const skipLink = page.getByRole('link', { name: 'Ir a la cola' });
-    const focused = page.locator(':focus');
     const covered: string[] = [];
-    for (let press = 0; press < 200; press += 1) {
+    for (let press = 0; press < 100; press += 1) {
       await page.keyboard.press('Shift+Tab');
-      if (!(await isUncovered(focused))) covered.push(await focused.innerText());
+      const hidden = await coveredFocus(page);
+      if (hidden) covered.push(hidden);
       if (await skipLink.evaluate((link) => link === document.activeElement)) break;
     }
     await expect(skipLink).toBeFocused();

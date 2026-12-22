@@ -235,6 +235,22 @@ export function isUncovered(target: Locator): Promise<boolean> {
   });
 }
 
+/**
+ * Texto de lo que tiene el foco si algo lo tapa, o null si se ve. Mide en un solo paso: un tablero
+ * nuevo puede quitar el elemento entre ubicarlo y medirlo.
+ */
+export function coveredFocus(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const focused = document.activeElement;
+    if (!focused) return 'nada con foco';
+    const { left, right, top, bottom } = focused.getBoundingClientRect();
+    const seen = [left + 4, (left + right) / 2, right - 4].some((x) =>
+      focused.contains(document.elementFromPoint(x, (top + bottom) / 2)),
+    );
+    return seen ? null : focused.outerHTML;
+  });
+}
+
 export async function doubleText(page: Page): Promise<void> {
   const session = await page.context().newCDPSession(page);
   await session.send('Page.setFontSizes', { fontSizes: { standard: DOUBLE_FONT_PX } });

@@ -1,6 +1,8 @@
 import { expect, tabTo, test } from './support.ts';
 
 test('el recorrido completo se puede hacer solo con el teclado', async ({ page, board }) => {
+  // Son decenas de teclas, y cada una se graba en la traza.
+  test.slow();
   await page.goto('/');
   const press = (key: string) => page.keyboard.press(key);
 
@@ -9,10 +11,12 @@ test('el recorrido completo se puede hacer solo con el teclado', async ({ page, 
   await press('Enter');
   await expect(board.queueTitle).toBeFocused();
 
-  // Avanzar hasta el ejemplo oficial.
-  await tabTo(board.demo.getByRole('button', { name: 'Ir a las 11:05' }));
+  // Avanzar hasta las 07:00: la hora va después del día, el mes y el año.
+  await tabTo(board.demo.getByLabel('Avanzar hasta'));
+  for (let part = 0; part < 3; part += 1) await press('ArrowRight');
+  await page.keyboard.type('0700');
   await press('Enter');
-  await board.expectTime('11:05');
+  await board.expectTime('07:00');
 
   // El primer elemento de la página salta a la cola.
   const skipLink = page.getByRole('link', { name: 'Ir a la cola' });
