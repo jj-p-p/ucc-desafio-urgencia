@@ -10,7 +10,7 @@ import type {
 } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
-import type { Minute } from '../domain/types.ts';
+import type { ClinicalEvent, Minute } from '../domain/types.ts';
 import { alertsOf } from './alerts.ts';
 import { categoryCorrections } from './annulments.ts';
 import { isOpen, isReviewed, visitOf } from './assignments.ts';
@@ -32,14 +32,14 @@ export type BoardContent = Omit<Board, 'arranque' | 'version' | 'turno'>;
 
 export function boardOf(
   state: TurnState,
-  { scriptLength, timeScale }: { readonly scriptLength: number; readonly timeScale: number },
+  { script, timeScale }: { readonly script: readonly ClinicalEvent[]; readonly timeScale: number },
 ): BoardContent {
   const cola = queueRows(state, state.turn.clock);
   const esperando_triage = untriagedRows(state);
   const por_aclarar = unresolvedRows(state);
   const resumen = summaryOf(state, cola, esperando_triage.length, por_aclarar.length);
   return {
-    reloj: clockView(state, scriptLength),
+    reloj: clockView(state, script),
     resumen,
     siguiente_sin_box: cola.find(({ asignacion }) => asignacion === null)?.paciente_id ?? null,
     cola,
@@ -134,17 +134,20 @@ function careRows(state: TurnState): CareRow[] {
   });
 }
 
-function clockView(state: TurnState, scriptLength: number): ClockView {
+function clockView(state: TurnState, script: readonly ClinicalEvent[]): ClockView {
   const { turn, jump } = state;
+  const pending = script.length - turn.scriptPosition;
+  const lastEvent = script.at(-1);
+  const isPausedAtEnd = pending === 0 && turn.clock === lastEvent?.at && !isRunning(state);
   return {
     hora: parser.formatTime(turn.clock),
     estado: isRunning(state) ? 'en_marcha' : 'en_pausa',
     velocidad: turn.speed,
     inicio: parser.formatTime(turn.startsAt),
     fin: parser.formatTime(endOf(state)),
-    eventos_por_reproducir: scriptLength - turn.scriptPosition,
-    ultimo_evento_guion: null,
-    aviso: null,
+    eventos_por_reproducir: pending,
+    ultimo_evento_guion: lastEvent ? parser.formatTime(lastEvent.at) : null,
+    aviso: isPausedAtEnd ? 'fin_de_jornada' : null,
     salto: jump && { desde: parser.formatTime(jump.from), hasta: parser.formatTime(jump.to) },
   };
 }

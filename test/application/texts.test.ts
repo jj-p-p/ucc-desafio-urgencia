@@ -263,7 +263,9 @@ test('el reloj y el simulador anotan cada orden', async () => {
   app.controlSimulator(turnId, { caido: true });
   app.controlSimulator(turnId, { caido: false });
   app.controlClock(turnId, { accion: 'reproducir', velocidad: 5 });
-  await turn.timers.advance(6 * 60_000);
+  await turn.timers.advance(3 * 60_000);
+  app.controlClock(turnId, { accion: 'reproducir', velocidad: 5 });
+  await turn.timers.advance(3 * 60_000);
   const orders = turn.log().filter(({ tipo }) => tipo === 'reloj' || tipo === 'simulador');
   expect(
     orders.map(({ estado_anterior, estado_nuevo, detalle }) => [
@@ -277,6 +279,8 @@ test('el reloj y el simulador anotan cada orden', async () => {
     ['en_marcha', 'en_pausa', 'Reloj en pausa.'],
     ['disponible', 'caido', 'Se simula una caída del sistema de camas.'],
     ['caido', 'disponible', 'Termina la caída simulada del sistema de camas.'],
+    ['en_pausa', 'en_marcha', 'Reloj a 5 min por segundo.'],
+    ['en_marcha', 'en_pausa', 'Reloj en pausa: la jornada de ejemplo terminó a las 18:37.'],
     ['en_pausa', 'en_marcha', 'Reloj a 5 min por segundo.'],
     [
       'en_marcha',

@@ -348,7 +348,7 @@ function checkTurn(app: Service['app'], store: Store, turnId: string): void {
   const { arranque: _, version: __, turno, ...board } = app.board(turnId);
   const record = store.turns().find(({ id }) => id === turnId);
   if (!record) throw new Error('El turno no está guardado.');
-  const rebuilt = boardOf(loadTurnState(store, record), { scriptLength: 0, timeScale: 1 });
+  const rebuilt = boardOf(loadTurnState(store, record), { script: [], timeScale: 1 });
   // La reproducción y las consultas sin respuesta no se guardan; la caída general, sí.
   const saved = ({ reloj, sistema_camas, ...rest }: typeof rebuilt) => ({
     ...rest,

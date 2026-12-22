@@ -210,7 +210,7 @@ describe('reproducir la jornada', () => {
     const { app, turnId, timers, board, log } = officialTurn();
     const leave = app.subscribe(turnId, watch);
     app.controlClock(turnId, { accion: 'reproducir', velocidad: 1 });
-    await timers.advance(10 * MINUTE);
+    await timers.advance(6 * MINUTE);
     expect(board().reloj.estado).toBe('en_marcha');
     leave();
     await timers.advance(5 * MINUTE - 1);
@@ -252,6 +252,82 @@ describe('reproducir la jornada', () => {
     await timers.advance(1_000);
     expect(board().reloj.hora).toBe(time('06:15'));
     expect(app.metrics(turnId).eventos.recibidos).toBeGreaterThan(3);
+  });
+});
+
+describe('la jornada se detiene en su último evento', () => {
+  const LAST = time('18:37');
+
+  test.each([[1], [5], [15], ['real']])('a ritmo %s', async (velocidad) => {
+    const { app, turnId, advanceTo, board, timers, log } = officialTurn();
+    expect(advanceTo('18:30').reloj).toMatchObject({ ultimo_evento_guion: LAST, aviso: null });
+    app.controlClock(turnId, { accion: 'reproducir', velocidad });
+    await timers.advance(velocidad === 'real' ? 7 * MINUTE - 1 : 250);
+    expect(board().reloj).toMatchObject({ estado: 'en_marcha', aviso: null });
+    await timers.advance(30 * MINUTE);
+    expect(board().reloj).toMatchObject({
+      hora: LAST,
+      estado: 'en_pausa',
+      eventos_por_reproducir: 0,
+      aviso: 'fin_de_jornada',
+    });
+    expect(log().at(-1)).toMatchObject({
+      tipo: 'reloj',
+      hora: LAST,
+      detalle: 'Reloj en pausa: la jornada de ejemplo terminó a las 18:37.',
+    });
+  });
+
+  test('también tras un reinicio a ritmo real, y el aviso sobrevive a otro', () => {
+    const service = officialTurn();
+    service.advanceTo('12:00');
+    service.app.controlClock(service.turnId, { accion: 'reproducir', velocidad: 'real' });
+    const after = service.restart(20 * HOUR);
+    const expected = { hora: LAST, estado: 'en_pausa', aviso: 'fin_de_jornada' };
+    expect(after.app.board(service.turnId).reloj).toMatchObject(expected);
+    expect(after.restart(HOUR).app.board(service.turnId).reloj).toMatchObject(expected);
+  });
+
+  test('se puede seguir desde ahí hasta el fin del turno', async () => {
+    const { app, turnId, advanceTo, board, timers } = officialTurn();
+    expect(advanceTo('18:37').reloj.aviso).toBe('fin_de_jornada');
+    app.controlClock(turnId, { accion: 'reproducir', velocidad: 5 });
+    expect(board().reloj.aviso).toBeNull();
+    await timers.advance(1_000);
+    expect(board().reloj).toMatchObject({ hora: time('18:42'), estado: 'en_marcha', aviso: null });
+    await timers.advance(4 * MINUTE);
+    expect(board().reloj).toMatchObject({
+      hora: '2026-12-17T06:00',
+      estado: 'en_pausa',
+      aviso: null,
+    });
+  });
+
+  test('«Avanzar hasta» pasa de largo', () => {
+    const { advanceTo } = officialTurn();
+    expect(advanceTo('2026-12-17T03:50').reloj).toMatchObject({
+      hora: '2026-12-17T03:50',
+      aviso: null,
+    });
+  });
+
+  test('las solicitudes de box siguen, a la hora en que se detuvo', async () => {
+    const { app, turnId, advanceTo, board, beds, timers } = officialTurn();
+    advanceTo('18:30');
+    const [first] = board().cola;
+    beds.reply = () => 503;
+    app.requestBox(turnId, first?.paciente_id ?? '');
+    app.controlClock(turnId, { accion: 'reproducir', velocidad: 5 });
+    await timers.advance(5_000);
+    expect(board().reloj.aviso).toBe('fin_de_jornada');
+    beds.reply = () => 'ok';
+    await timers.advance(30_000);
+    expect(board().cola[0]?.asignacion).toMatchObject({ estado: 'asignado' });
+    expect(board().reloj.hora).toBe(LAST);
+  });
+
+  test('un turno sin jornada no tiene dónde detenerse', () => {
+    expect(emptyTurn().board().reloj).toMatchObject({ ultimo_evento_guion: null, aviso: null });
   });
 });
 

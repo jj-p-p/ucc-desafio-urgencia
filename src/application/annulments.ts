@@ -51,7 +51,8 @@ export function annul(turn: TurnSession, eventId: string, command: unknown): Ord
   }
   const origin = originOf(eventId);
   if (origin !== 'tablero') {
-    throw notAllowed(notFromBoardText(patientId, turn.isScripted(eventId) ? 'simulacion' : origin));
+    const isScripted = turn.script.some(({ id }) => id === eventId);
+    throw notAllowed(notFromBoardText(patientId, isScripted ? 'simulacion' : origin));
   }
   const isWorsening = visit !== null && isWorseningOf(projection, visit, eventId);
   if (undoableEvents(projection).get(patientId) !== eventId && !isWorsening) {

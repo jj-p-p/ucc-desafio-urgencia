@@ -25,8 +25,8 @@ export interface TurnSession {
    */
   commit<T>(work: (draft: TurnDraft) => T): T;
   board(): Board;
-  /** Si ese evento viene de la jornada de ejemplo. */
-  isScripted(eventId: string): boolean;
+  /** Eventos de la jornada de ejemplo, en orden; vacía en los demás turnos. */
+  readonly script: readonly ClinicalEvent[];
   subscribe(listener: BoardListener): () => void;
   readonly screens: number;
   /** Con el equipo suspendido no corre el reloj: lo pone al día antes de usar el turno. */
@@ -101,7 +101,7 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
     },
 
     board() {
-      content ??= boardOf(state, { scriptLength: script.length, timeScale: beds.timeScale });
+      content ??= boardOf(state, { script, timeScale: beds.timeScale });
       records ??= recordsView(state, script);
       const { id, source, createdAt } = state.turn;
       return {
@@ -126,7 +126,7 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
 
     catchUp: () => pacer.catchUp(),
 
-    isScripted: (eventId) => script.some(({ id }) => id === eventId),
+    script,
 
     subscribe(listener) {
       if (listeners.size >= LIMITS.maxStreamsPerTurn) {

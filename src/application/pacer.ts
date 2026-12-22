@@ -45,7 +45,7 @@ export function createPacer(
 
   function advance(): void {
     if (!isRunning(turn.state)) return;
-    if (!isBehind(turn.state, wallClock().getTime(), timers.now())) return;
+    if (!isBehind(turn, wallClock().getTime(), timers.now())) return;
     try {
       turn.commit(catchUp);
     } catch (error) {

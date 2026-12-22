@@ -18,6 +18,11 @@ export function turnEndedText(
   return `El turno terminó a las ${endedAt}. En la cola: ${queued}. Esperando triage: ${untriaged}. En atención: ${inCare}. Solicitudes sin box: ${withoutBox}.`;
 }
 
+/** Para el historial. */
+export function scriptEndedText(endedAt: string): string {
+  return `Reloj en pausa: la jornada de ejemplo terminó a las ${endedAt}.`;
+}
+
 export function endedClockText(endedAt: string): string {
   return `El turno terminó a las ${endedAt}. Extiéndelo para reproducir.`;
 }

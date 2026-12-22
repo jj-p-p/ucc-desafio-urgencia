@@ -1,12 +1,14 @@
 import { EXTENSION_MINUTES } from '../domain/rules.ts';
-import type { Minute } from '../domain/types.ts';
-import { dueMinute, isAhead } from './clock.ts';
+import type { ClinicalEvent, Minute } from '../domain/types.ts';
+import { dueMinute, isAhead, pause } from './clock.ts';
 import type { TurnDraft } from './draft.ts';
 import { extendTurn } from './extensions.ts';
 import { advanceClock } from './intake.ts';
 import { isLive } from './live-turn.ts';
-import { endOf, type TurnState } from './turn-state.ts';
-import { jumpText, selfExtendedText } from './turn-texts.ts';
+import { timeText } from './texts.ts';
+import type { TurnSession } from './turn-session.ts';
+import { endOf, isRunning, type TurnState } from './turn-state.ts';
+import { jumpText, scriptEndedText, selfExtendedText } from './turn-texts.ts';
 
 /** Poner el turno a la hora que le toca, también tras un corte o con el equipo suspendido. */
 
@@ -15,16 +17,37 @@ const MARGIN_MINUTES = 60;
 /** Desde aquí, el tiempo que se recupera de una vez se avisa. */
 const JUMP_MINUTES = 5;
 
-export function isBehind(state: TurnState, wallNow: number, processNow: number): boolean {
+export function isBehind(
+  { state, script }: Pick<TurnSession, 'state' | 'script'>,
+  wallNow: number,
+  processNow: number,
+): boolean {
   const due = dueMinute(state, wallNow, processNow);
-  const reachable = isLive(state.turn) ? due : Math.min(due, endOf(state));
+  const reachable = isLive(state.turn) ? due : Math.min(due, stopOf(state, script));
   return reachable > state.turn.clock || isAhead(state, due);
 }
 
 export function catchUp(draft: TurnDraft): void {
   const due = dueMinute(draft.state, Date.parse(draft.now), draft.processNow);
-  if (isLive(draft.state.turn)) catchUpLive(draft, due);
-  else advanceClock(draft, Math.min(due, endOf(draft.state)));
+  if (isLive(draft.state.turn)) {
+    catchUpLive(draft, due);
+    return;
+  }
+  const stop = stopOf(draft.state, draft.script);
+  advanceClock(draft, Math.min(due, stop));
+  if (draft.clock >= stop && isRunning(draft.state)) {
+    pause(draft, scriptEndedText(timeText(stop, stop)));
+  }
+}
+
+/**
+ * Hasta dónde llega el reloj por sí solo. Tras el último evento de la jornada de ejemplo no pasa
+ * nada: seguir solo haría crecer las esperas. Una persona puede hacerlo seguir desde ahí.
+ */
+function stopOf(state: TurnState, script: readonly ClinicalEvent[]): Minute {
+  const end = endOf(state);
+  const last = script.at(-1)?.at;
+  return last !== undefined && state.turn.clock < last ? Math.min(last, end) : end;
 }
 
 function catchUpLive(draft: TurnDraft, due: Minute): void {
