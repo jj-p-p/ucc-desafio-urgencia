@@ -3,7 +3,7 @@ import { expect, isUncovered, test } from './support.ts';
 /** Entero, salvo el redondeo de medio píxel que hace Chromium en Linux. */
 const FULLY = 0.99;
 
-test('sin conexión avisa pegado abajo, aunque la cola esté desplazada, y no la mueve', async ({
+test('sin conexión lo dice arriba, aunque la cola esté desplazada, y no la mueve', async ({
   board,
   newTurn,
 }) => {
@@ -13,16 +13,34 @@ test('sin conexión avisa pegado abajo, aunque la cola esté desplazada, y no la
   const before = await row.boundingBox();
 
   await board.goOffline();
-  const notice = board.connectionNotice();
-  await expect(notice).toBeInViewport({ ratio: FULLY });
-  expect(await isUncovered(notice)).toBe(true);
-  await expect(notice).toContainText('Datos de hace menos de 1 min. Reconectando.');
-  await expect(board.header.getByRole('status')).toHaveText('Sin conexión');
+  await expect(board.strip).toBeInViewport({ ratio: FULLY });
+  await expect(board.strip).toContainText('Sin conexión');
+  await expect(board.header).toContainText('Sin datos');
+  // Los que ya se sabía que eran urgentes siguen contados.
+  await expect(board.strip).toContainText('C2 excedidas:');
   expect(await row.boundingBox()).toEqual(before);
 
   await board.goOnline();
-  await expect(board.header.getByRole('status')).toHaveText('En línea');
+  await expect(board.header).toContainText('En pausa');
   expect(await row.boundingBox()).toEqual(before);
+});
+
+test('sin conexión no se puede enviar nada, y en «Más» se puede reintentar', async ({
+  board,
+  newTurn,
+}) => {
+  await board.open(await newTurn('11:05'));
+  await board.goOffline();
+  await expect(board.now.locator('[data-main]')).toHaveAttribute('aria-disabled', 'true');
+  for (const button of await board.rows.first().getByRole('button').all()) {
+    if ((await button.getAttribute('data-code')) !== null) continue;
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+  }
+  const more = await board.openMore();
+  await more.getByRole('button', { name: 'Reintentar la conexión' }).click();
+  await expect(board.header).toHaveAttribute('data-health', 'stale');
+  await board.goOnline();
+  await expect(more.getByRole('button', { name: 'Reintentar la conexión' })).toHaveCount(0);
 });
 
 test('sin conexión el aviso también se ve dentro del panel', async ({ board, newTurn }) => {
@@ -30,43 +48,54 @@ test('sin conexión el aviso también se ve dentro del panel', async ({ board, n
   await board.openPatient('PAC-104');
   await board.goOffline();
 
-  const notice = board.connectionNotice(board.panel);
+  const notice = board.dialog.getByText('Sin conexión. Los datos pueden haber cambiado.');
   await expect(notice).toBeInViewport({ ratio: FULLY });
   expect(await isUncovered(notice)).toBe(true);
-  await expect(notice.getByRole('button', { name: 'Reintentar' })).toBeEnabled();
-  await expect(board.panel).toContainText('245 min');
+  await expect(board.dialog.getByRole('button', { name: 'Reintentar la conexión' })).toBeEnabled();
+  await expect(board.dialog).toContainText('4 h 5 min');
 
   await board.goOnline();
-  await expect(board.panel.getByRole('heading', { name: 'Historial' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await expect(board.dialog.getByRole('heading', { name: 'Historial' })).toBeVisible();
 });
 
 test('un panel abierto sin conexión se completa solo cuando vuelve', async ({ board, newTurn }) => {
   await board.open(await newTurn('11:05'));
   await board.goOffline();
-  await board.row('PAC-104').getByRole('button', { name: 'PAC-104', exact: true }).click();
-  await expect(board.panel.getByRole('alert')).toContainText('No hay conexión con el servicio.');
+  await board.code('PAC-104').click();
+  await expect(board.dialog).toContainText('Sin conexión.');
+  await expect(board.dialog.getByRole('heading', { name: 'Historial' })).toHaveCount(0);
 
   await board.goOnline();
-  await expect(board.panel.getByRole('heading', { name: 'Historial' })).toBeVisible();
-  await expect(board.panel.getByRole('alert')).toHaveCount(0);
+  await expect(board.dialog.getByRole('heading', { name: 'Historial' })).toBeVisible();
+  await expect(board.dialog.getByRole('alert')).toHaveCount(0);
 });
 
-test('al volver la red muestra lo que cambió durante el corte', async ({ board, newTurn }) => {
-  const turn = await newTurn('09:50');
+test('al volver la red muestra lo que cambió y pregunta qué pasó mientras tanto', async ({
+  board,
+  newTurn,
+}) => {
+  const turn = await newTurn('06:20');
+  await turn.put('/reloj', { accion: 'reproducir', velocidad: 'real' });
   await board.open(turn);
   await board.goOffline();
-  await turn.advance('11:05');
-  await board.expectTime('09:50');
+  await turn.advance('06:26');
+  await board.expectTime('06:20');
 
   await board.goOnline();
-  await board.expectTime('11:05');
-  await expect(board.row('PAC-103')).toBeVisible();
+  await board.expectTime('06:26');
+  await expect(board.strip).toContainText(/¿Pasó algo (mientras no había|sin) conexión\?/);
+  await board.strip
+    .getByRole('button', { name: 'Descartar aviso' })
+    .filter({ visible: true })
+    .click();
+  await expect(board.strip).not.toContainText('¿Pasó algo');
 });
 
 test.describe('con ratón', () => {
   test.skip(({ isMobile }) => isMobile, 'Sin ratón no hay puntero sobre la cola');
 
-  test('la fila bajo el puntero no cambia al cortarse y volver la red', async ({
+  test('la fila bajo el puntero no cambia mientras alguien actúa, y dice cuántos cambios hay', async ({
     page,
     board,
     newTurn,
@@ -74,35 +103,23 @@ test.describe('con ratón', () => {
     const turn = await newTurn('09:50');
     await board.open(turn);
     const [first = '', , third = ''] = await board.patients();
-    const button = board.row(third).getByRole('button', { name: `Pedir box para ${third}` });
-    const target = await button.boundingBox();
-    if (!target) throw new Error('El botón no está a la vista');
-    const point = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
-    let step = 0;
-    const movePointer = () => page.mouse.move(point.x + (step++ % 2), point.y);
-    const underPointer = () =>
-      page.evaluate(
-        ({ x, y }) => document.elementFromPoint(x, y)?.closest('tr')?.textContent ?? '',
-        point,
-      );
+    const button = board.row(third).getByRole('button', { name: `Pedir box, ${third}` });
+    const before = await button.boundingBox();
+    await button.hover();
 
-    await movePointer();
-    await page.context().setOffline(true);
-    await expect(board.connectionNotice()).toBeVisible();
-    expect(await underPointer()).toContain(third);
-
-    // Durante el corte alguien sale de la cola: todas las filas subirán un lugar.
+    // Otra pantalla saca a alguien de la cola: todas las filas subirían un lugar.
     await turn.startCare(first);
-    await movePointer();
-    await page.context().setOffline(false);
-    await expect(async () => {
-      await movePointer();
-      await expect(board.header.getByRole('status')).toHaveText('En línea', { timeout: 1 });
-    }).toPass({ intervals: [50], timeout: 4_000 });
-    expect(await underPointer()).toContain(third);
+    await expect(
+      page
+        .getByRole('button', { name: '1 cambio sin mostrar. Actualizar' })
+        .filter({ visible: true }),
+    ).toBeVisible();
+    expect(await button.boundingBox()).toEqual(before);
+    await expect(board.row(first)).toBeVisible();
 
-    // Con el puntero quieto, la cola se pone al día.
+    // Al retirar el puntero, la cola se pone al día.
+    await page.mouse.move(5, 5);
     await expect(board.row(first)).toHaveCount(0);
-    expect(await underPointer()).not.toContain(third);
+    expect((await board.patients()).indexOf(third)).toBe(1);
   });
 });

@@ -35,13 +35,14 @@ test('el mismo turno en otra pantalla se actualiza en ambas', async ({
   newTurn,
 }) => {
   await board.open(await newTurn('09:50'));
-  await board.unfold('Este turno');
+  await board.header.getByRole('button', { name: /Este turno/ }).click();
   const opening = context.waitForEvent('page');
-  await page.getByRole('link', { name: 'Abrir en otra pantalla' }).click();
+  await board.dialog.getByRole('link', { name: 'Abrir en otra pantalla' }).click();
+  await page.keyboard.press('Escape');
   const other = new BoardPage(await opening);
   await other.expectTime('09:50');
 
-  await other.demo.getByRole('button', { name: 'Ir a las 11:05' }).click();
+  await (await other.controls()).getByRole('button', { name: 'Ir a las 11:05' }).click();
   await board.expectTime('11:05');
-  await expect(board.row('PAC-103')).toBeVisible();
+  await expect(board.row('PAC-103')).toBeAttached();
 });

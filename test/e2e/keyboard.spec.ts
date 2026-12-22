@@ -7,66 +7,73 @@ test('el recorrido completo se puede hacer solo con el teclado', async ({ page, 
   const press = (key: string) => page.keyboard.press(key);
 
   // Abrir la jornada.
-  await tabTo(page.getByRole('button', { name: 'Abrir la jornada' }));
+  await tabTo(page.getByRole('button', { name: 'Ver la jornada de ejemplo' }));
   await press('Enter');
-  await expect(board.queueTitle).toBeFocused();
+  await expect(board.title).toBeFocused();
 
   // Avanzar hasta las 07:00: la hora va después del día, el mes y el año.
-  await tabTo(board.demo.getByLabel('Avanzar hasta'));
+  const narrow = await board.isNarrow();
+  await tabTo(
+    narrow
+      ? board.header.getByRole('button', { name: 'Más', exact: true })
+      : page.getByRole('button', { name: 'Demostración' }),
+  );
+  await press('Enter');
+  const tools = narrow
+    ? page.getByRole('dialog', { name: 'Más' })
+    : page.getByRole('region', { name: 'Demostración', exact: true });
+  await tabTo(tools.getByLabel('Fecha y hora'), 'Tab');
   for (let part = 0; part < 3; part += 1) await press('ArrowRight');
   await page.keyboard.type('0700');
   await press('Enter');
   await board.expectTime('07:00');
+  await press('Escape');
+  await expect(tools).toHaveCount(0);
 
   // El primer elemento de la página salta a la cola.
   const skipLink = page.getByRole('link', { name: 'Ir a la cola' });
   await tabTo(skipLink, 'Shift+Tab');
   await expect(skipLink).toBeInViewport({ ratio: 1 });
   await press('Enter');
-  await expect(board.queueTitle).toBeFocused();
-  await expect(board.queueTitle).toBeInViewport();
+  await expect(board.title).toBeFocused();
 
-  // Pedir box: el foco pasa del botón al estado de la solicitud, en la misma fila.
-  const [first = ''] = await board.patients();
-  const row = board.row(first);
-  await press('Tab');
-  await expect(row.getByRole('button', { name: first, exact: true })).toBeFocused();
-  await press('Tab');
-  await expect(row.getByRole('button', { name: `Pedir box para ${first}` })).toBeFocused();
-  await press('Space');
-  await expect(row.getByText(/BOX-\d+ asignado/)).toBeVisible({ timeout: 25_000 });
-  await expect(row.locator(':focus')).toHaveText(/BOX-\d+ asignado/);
+  // La lista es una sola parada: las flechas recorren sus filas y sus acciones.
+  const [first = '', second = ''] = await board.patients();
+  await tabTo(board.code(first));
+  await press('ArrowDown');
+  await expect(board.code(second)).toBeFocused();
+  await press('ArrowUp');
+  await press('End');
+  await expect(board.code((await board.patients()).at(-1) ?? '')).toBeFocused();
+  await press('Home');
 
   // Abrir su panel: el foco queda dentro y vuelve a la fila con Escape.
-  await press('Shift+Tab');
   await press('Enter');
-  await expect(board.panel.getByRole('heading', { name: 'Historial' })).toBeVisible();
-  await expect(board.panel.locator(':focus')).toHaveCount(1);
+  await expect(board.dialog.getByRole('heading', { name: 'Historial' })).toBeVisible();
+  await expect(board.dialog.locator(':focus')).toHaveCount(1);
   await press('Escape');
-  await expect(row.getByRole('button', { name: first, exact: true })).toBeFocused();
+  await expect(board.code(first)).toBeFocused();
 
-  // Enviar un evento y encontrar a la persona en la cola.
-  const form = board.demo;
-  await tabTo(form.getByText('Enviar un evento', { exact: true }));
+  // Pasarla a un box: elegir con las flechas y confirmar.
+  await press('ArrowRight');
   await press('Enter');
-  await tabTo(form.getByLabel('Paciente'));
-  await page.keyboard.type('PAC-901');
+  await expect(board.dialog.locator(':focus')).toHaveCount(1);
+  await tabTo(board.dialog.getByRole('radio', { name: /^BOX-8/ }), 'Shift+Tab');
+  await press('ArrowRight');
+  await press('ArrowRight');
+  await expect(board.dialog.getByRole('radio', { name: /^BOX-2/ })).toBeChecked();
+  await tabTo(board.dialog.getByRole('button', { name: 'Pasar a BOX-2' }));
   await press('Enter');
-  await expect(form.getByText(/^EV-\S+: aceptado\.$/)).toBeVisible();
-  await expect(board.untriaged.getByRole('button', { name: 'PAC-901' })).toBeAttached();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(board.row(first)).toHaveCount(0);
+  await expect(board.code(second)).toBeFocused();
 
-  // Reproducir y pausar.
-  await tabTo(form.getByRole('button', { name: 'Reproducir' }), 'Shift+Tab');
+  // Recibir a alguien en Triage.
+  await tabTo(board.tab('Triage'), narrow ? 'Tab' : 'Shift+Tab');
   await press('Enter');
-  await expect(form.getByRole('button', { name: 'Pausar' })).toBeFocused();
+  await expect(board.title).toBeFocused();
+  await tabTo(page.getByLabel('Paciente'));
+  await page.keyboard.type('901');
   await press('Enter');
-  await expect(board.header).toContainText('Reloj en pausa');
-
-  // Cambiar a la vista de sala y volver.
-  const room = board.header.getByRole('button', { name: 'Vista de sala' });
-  await tabTo(room, 'Shift+Tab');
-  await press('Enter');
-  await expect(board.demo).toHaveCount(0);
-  await press('Enter');
-  await expect(board.demo).toBeVisible();
+  await expect(board.code('PAC-901', board.untriaged)).toBeAttached();
 });

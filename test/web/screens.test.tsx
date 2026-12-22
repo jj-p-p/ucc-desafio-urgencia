@@ -1,12 +1,14 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Board } from '../../src/contract.ts';
-
+import { App } from '../../web/src/App.tsx';
 import { Header, Tabs } from '../../web/src/components/Header.tsx';
 import { Strip } from '../../web/src/components/Strip.tsx';
 import { MoveDialog } from '../../web/src/dialogs/MoveDialog.tsx';
 import { PersonDetail } from '../../web/src/dialogs/PersonDialog.tsx';
-
+import { createApi } from '../../web/src/lib/api.ts';
+import type { Session, SessionState } from '../../web/src/lib/session.ts';
 import { BoxesView } from '../../web/src/views/BoxesView.tsx';
 import { HistoryView, MetricsTables } from '../../web/src/views/HistoryView.tsx';
 import { QueueView } from '../../web/src/views/QueueView.tsx';
@@ -26,7 +28,7 @@ import {
   unresolvedRow,
   untriagedRow,
 } from './sample.ts';
-
+import { memoryStorage } from './storage.ts';
 import { inTurn } from './turn.tsx';
 
 const nothing = () => {};
@@ -74,6 +76,58 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('application', () => {
+  function app(state: SessionState) {
+    const session: Session = {
+      getState: () => state,
+      subscribe: () => nothing,
+      start: nothing,
+      create: async () => {},
+      accept: nothing,
+      knows: nothing,
+      settle: nothing,
+      retry: nothing,
+      lose: nothing,
+    };
+    const api = createApi(async () => Response.error());
+    return html(
+      <App api={api} session={session} storage={memoryStorage()} tab={memoryStorage()} />,
+    );
+  }
+
+  test('until there is a board, it shows neither zeros nor that all is well', () => {
+    for (const state of [
+      { fase: 'cargando' },
+      { fase: 'fallida', mensaje: 'No hay conexión.' },
+    ] as const) {
+      expect(text(app(state))).not.toMatch(/\d|Sin avisos urgentes/);
+    }
+    expect(text(app({ fase: 'cargando' }))).toContain('Cargando el turno');
+    const failed = text(app({ fase: 'fallida', mensaje: 'No hay conexión.' }));
+    expect(failed).toContain('No se pudo abrir el turno. Se sigue intentando.');
+    expect(failed).toContain('Reintentar');
+  });
+
+  test('the first thing to reach jumps to the content, and news are told politely', () => {
+    const heard = { at: Date.now(), hourSince: Date.now() };
+    const state = {
+      fase: 'lista',
+      board: board(BUSY),
+      heard,
+      seen: new Map(),
+      volvio: false,
+      anuncio: 'Algo nuevo.',
+    } as const;
+    const markup = app(state);
+    const [skip] = elements(markup, 'a');
+    const target = skip?.match(/href="#([\w-]+)"/)?.[1];
+    expect(text(skip ?? '')).toBe('Ir a la cola');
+    expect(markup).toContain(`id="${target}"`);
+    expect(markup).toMatch(/aria-live="polite">Algo nuevo\./);
+    expect(elements(markup, 'h1')).toHaveLength(1);
+  });
 });
 
 describe('start', () => {
@@ -367,4 +421,16 @@ describe('panel of a person', () => {
       expect.stringMatching(/Quedó en C3\..*Sin efecto: se corrigió después/),
     ]);
   });
+});
+
+test('no screen says that the request goes on alone as if waiting were enough, nor to free a box', () => {
+  const root = new URL('../../web/src/', import.meta.url);
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((file) =>
+    /\.tsx?$/.test(file),
+  );
+  expect(files.length).toBeGreaterThan(30);
+  const wrong = files.filter((file) =>
+    /lib[eé]ral[oa]|seguimos intentando/i.test(readFileSync(new URL(file, root), 'utf8')),
+  );
+  expect(wrong).toEqual([]);
 });

@@ -47,32 +47,32 @@ test('si el servicio se corta y vuelve con la pantalla abierta, todo sigue donde
     await turn.setBedSystemDown(true);
     await turn.requestBox('PAC-221');
     await page.goto(`${url}/#turno=${turn.id}`);
-    await expect(board.row('PAC-221')).toContainText('Pendiente de box');
+    await expect(board.row('PAC-221')).toContainText('pendiente de box');
     const patients = await board.patients();
     const other = patients.find((id) => id !== 'PAC-221') ?? '';
-    const button = board.row(other).getByRole('button', { name: `Pedir box para ${other}` });
+    const button = board
+      .row(other)
+      .locator('.cta')
+      .getByRole('button', { name: new RegExp(`^(Pedir box|Pasar a un box…), ${other}$`) });
 
     await kill(running.service);
-    await expect(board.connectionNotice()).toBeVisible();
+    await expect(board.header).toHaveAttribute('data-health', 'stale', { timeout: 30_000 });
     expect(await board.patients()).toEqual(patients);
-    await button.click();
-    await expect(board.row(other).getByRole('alert')).toHaveText(
-      'No hay conexión con el servicio.',
-    );
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
 
     running = await startService(Number(new URL(url).port), folder);
-    await board.connectionNotice().getByRole('button', { name: 'Reintentar' }).click();
-    await expect(board.connectionNotice()).toHaveCount(0);
+    await (await board.openMore()).getByRole('button', { name: 'Reintentar la conexión' }).click();
+    await expect(board.header).not.toHaveAttribute('data-health', 'stale');
+    await page.keyboard.press('Escape');
     await board.expectTime('09:50');
     expect(await board.patients()).toEqual(patients);
-    await expect(board.row('PAC-221')).toContainText('Pendiente de box');
-    await expect(board.row(other).getByRole('alert')).toHaveCount(0);
-    await expect(button).toBeEnabled();
+    await expect(board.row('PAC-221')).toContainText('pendiente de box');
+    await expect(button).not.toHaveAttribute('aria-disabled', 'true');
 
     // La pantalla no quedó congelada: muestra lo que pasa en el servicio nuevo.
     await turn.advance('11:05');
     await board.expectTime('11:05');
-    await expect(board.row('PAC-103')).toBeVisible();
+    await expect(board.row('PAC-103')).toBeAttached();
   } finally {
     await api?.dispose();
     await kill(running.service);

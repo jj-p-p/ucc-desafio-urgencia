@@ -1,33 +1,27 @@
 import {
   type BoardPage,
   coveredFocus,
+  cutTexts,
   doubleText,
   expect,
   sidewaysOverflow,
   type Turn,
   test,
+  type ViewName,
 } from './support.ts';
 
 const NARROW = { width: 360, height: 780 };
+const VIEWS: ViewName[] = ['Cola', 'Triage', 'Boxes', 'Historial'];
+const SECTIONS = ['avisos', 'recibido', 'cambios', 'metricas', 'corte'];
 
-/** Con todo lo que puede ocupar lugar: banda, pendientes, por aclarar y escalados. */
+/** Con todo lo que puede ocupar lugar: pendientes, por aclarar, boxes con gente y escaladas. */
 async function crowd(turn: Turn): Promise<void> {
+  await turn.startCare('PAC-223', 'BOX-2');
   await turn.setBedSystemDown(true);
   await turn.requestBox('PAC-204');
   await turn.requestBox('PAC-221');
   await turn.sendTriageWithoutArrival('PAC-902');
   await expect.poll(async () => (await turn.board()).resumen.pendientes_de_box).toBe(2);
-}
-
-async function unfoldAll(board: BoardPage): Promise<void> {
-  for (const title of [
-    'Enviar un evento',
-    'Cargar un archivo de eventos',
-    'Este turno',
-    'Eventos recibidos',
-  ]) {
-    await board.unfold(title);
-  }
 }
 
 for (const { name, double } of [
@@ -44,11 +38,32 @@ for (const { name, double } of [
     test('el inicio no obliga a desplazarse hacia el lado', async ({ page, board }) => {
       await page.goto('/');
       await expect(board.startTitle).toBeVisible();
-      await page.getByText('Repetir las mismas fallas del sistema de camas').click();
+      for (const more of await page.locator('summary').all()) await more.click();
       expect(await sidewaysOverflow(page, NARROW.width)).toEqual([]);
     });
 
-    test('el tablero completo no obliga a desplazarse hacia el lado', async ({
+    test('ninguna vista obliga a desplazarse hacia el lado', async ({ page, board, newTurn }) => {
+      const turn = await newTurn('11:05');
+      await crowd(turn);
+      await board.open(turn);
+      // Ni todos los avisos a la vez sacan de la primera vista a quien sigue.
+      if (!double) await expect(board.now).toBeInViewport({ ratio: 1 });
+      for (const view of VIEWS) {
+        await board.goTo(view);
+        expect(await sidewaysOverflow(page, NARROW.width), view).toEqual([]);
+      }
+      await board.goTo('Cola');
+      await board.openPatient('PAC-204');
+      expect(await sidewaysOverflow(page, NARROW.width), 'panel').toEqual([]);
+      await board.dialog.getByRole('button', { name: 'Pasar a un box…' }).click();
+      await board.choose(/^BOX-2/);
+      expect(await sidewaysOverflow(page, NARROW.width), 'pasar').toEqual([]);
+      await page.keyboard.press('Escape');
+      await board.goOffline();
+      expect(await sidewaysOverflow(page, NARROW.width), 'sin conexión').toEqual([]);
+    });
+
+    test('las secciones de Historial y «Más» no obligan a desplazarse hacia el lado', async ({
       page,
       board,
       newTurn,
@@ -56,35 +71,121 @@ for (const { name, double } of [
       const turn = await newTurn('11:05');
       await crowd(turn);
       await board.open(turn);
-      await expect(board.row('PAC-204')).toContainText('Pendiente de box');
-      // Con la letra normal, ni la banda con dos avisos saca de la primera vista a quien sigue.
-      if (!double) await expect(board.next).toBeInViewport({ ratio: 1 });
-      await unfoldAll(board);
-      expect(await sidewaysOverflow(page, NARROW.width)).toEqual([]);
-
-      await board.openPatient('PAC-204');
-      expect(await sidewaysOverflow(page, NARROW.width)).toEqual([]);
-      await board.goOffline();
-      expect(await sidewaysOverflow(page, NARROW.width)).toEqual([]);
-    });
-
-    test('las métricas no obligan a desplazarse hacia el lado', async ({
-      page,
-      board,
-      newTurn,
-    }) => {
-      await board.open(await newTurn('11:05'));
-      await board.unfold('Métricas');
-      await expect(page.getByText('Escalamientos', { exact: true })).toBeVisible();
-      expect(await sidewaysOverflow(page, NARROW.width)).toEqual([]);
+      await board.openMore();
+      expect(await sidewaysOverflow(page, NARROW.width), 'Más').toEqual([]);
+      for (const section of SECTIONS) {
+        await page.goto(`/?vista=historial&seccion=${section}`);
+        await expect(board.title).toBeAttached();
+        await expect(page.getByText('Cargando')).toHaveCount(0);
+        expect(await sidewaysOverflow(page, NARROW.width), section).toEqual([]);
+      }
+      await expect(page.getByRole('table')).toBeVisible();
     });
   });
 }
 
-test.describe('a 768 px, con la banda fija arriba', () => {
+/** Lo que no debe cambiar de lugar ni de tamaño: el marco y el comienzo de cada zona. */
+function frame(page: BoardPage['page']): Promise<string[]> {
+  return page.evaluate(() => {
+    // En teléfono los boxes son una sola lista que se desplaza: su contenido no es marco.
+    const isListed = (element: Element) => {
+      for (let box = element.parentElement; box; box = box.parentElement) {
+        if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return true;
+      }
+      return false;
+    };
+    return [
+      '.header',
+      '.time',
+      '.strip',
+      '.strip .people',
+      '.strip .phone-people',
+      '.strip .beds',
+      '.strip .notices',
+      '.now',
+      '.now .half',
+      '.now .do > :first-child',
+      '.panel',
+      '.panel > header + *',
+      '.panel > footer',
+      '.tiempos li',
+      '.box',
+      '.demo',
+      '.bottom',
+    ].flatMap((selector) =>
+      [...document.querySelectorAll(selector)]
+        .filter((element) => !isListed(element))
+        .map((element, index) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          const box = [x, y, width, height].map((value) => Math.round(value * 2) / 2);
+          return `${selector}[${index}] ${box.join(' ')}`;
+        }),
+    );
+  });
+}
+
+for (const speed of [1, 5] as const) {
+  test(`a ${speed} min por segundo el marco no cambia de lugar ni de tamaño`, async ({
+    page,
+    board,
+    newTurn,
+  }) => {
+    test.slow();
+    for (const [view, start] of [
+      ['Cola', '10:20'],
+      ['Triage', '11:20'],
+      ['Boxes', '12:20'],
+    ] as const) {
+      const turn = await newTurn(start);
+      await board.open(turn, view.toLowerCase());
+      await page.evaluate(() => document.fonts.ready);
+      await turn.put('/reloj', { accion: 'reproducir', velocidad: speed });
+      await expect(board.header).toHaveAttribute('data-health', 'ok');
+      const before = await frame(page);
+      expect(before.length).toBeGreaterThan(8);
+      for (let look = 0; look < 12; look += 1) {
+        await page.waitForTimeout(300);
+        expect(await frame(page), view).toEqual(before);
+      }
+    }
+  });
+}
+
+test('en cada estado del turno la franja y la lista conservan su lugar', async ({
+  page,
+  board,
+  newTurn,
+}) => {
+  const turn = await newTurn('11:05');
+  await board.open(turn);
+  const place = () =>
+    page.evaluate(() =>
+      ['.header', '.strip', '.now', '.panel', '.panel > .scroll'].map((selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return box && [selector, box.x, box.y, box.width, box.height].join(' ');
+      }),
+    );
+  await page.evaluate(() => document.fonts.ready);
+  const paused = await place();
+  await turn.setBedSystemDown(true);
+  for (const patient of ['PAC-204', 'PAC-221', 'PAC-223']) await turn.requestBox(patient);
+  await expect(board.strip).toContainText('Camas no responde');
+  expect(await place(), 'camas').toEqual(paused);
+  await turn.put('/reloj', { accion: 'reproducir', velocidad: 'real' });
+  await expect(board.header).toHaveAttribute('data-health', 'ok');
+  expect(await place(), 'en marcha').toEqual(paused);
+  await board.goOffline();
+  expect(await place(), 'sin datos').toEqual(paused);
+  await board.goOnline();
+  await turn.put('/reloj', { accion: 'avanzar', hasta: '2026-12-17T06:00' });
+  await expect(board.header).toHaveAttribute('data-health', 'ended');
+  expect(await place(), 'terminado').toEqual(paused);
+});
+
+test.describe('a 768 px', () => {
   test.use({ viewport: { width: 768, height: 1024 } });
 
-  test('al retroceder con Mayús+Tab, la banda nunca tapa lo que tiene el foco', async ({
+  test('al recorrer la página con el teclado, nada tapa lo que tiene el foco', async ({
     page,
     board,
     newTurn,
@@ -94,16 +195,24 @@ test.describe('a 768 px, con la banda fija arriba', () => {
     const turn = await newTurn('11:05');
     await crowd(turn);
     await board.open(turn);
-    await board.rows.nth(14).getByRole('button').last().focus();
-    await expect(board.band).toBeInViewport();
-    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
-
-    const skipLink = page.getByRole('link', { name: 'Ir a la cola' });
     const covered: string[] = [];
-    for (let press = 0; press < 100; press += 1) {
-      await page.keyboard.press('Shift+Tab');
+    const look = async () => {
       const hidden = await coveredFocus(page);
       if (hidden) covered.push(hidden);
+    };
+    await board.code((await board.patients())[0] ?? '').focus();
+    for (let press = 0; press < 20; press += 1) {
+      await page.keyboard.press('ArrowDown');
+      await look();
+    }
+    for (let press = 0; press < 18; press += 1) {
+      await page.keyboard.press('ArrowUp');
+      await look();
+    }
+    const skipLink = page.getByRole('link', { name: 'Ir a la cola' });
+    for (let press = 0; press < 60; press += 1) {
+      await page.keyboard.press('Shift+Tab');
+      await look();
       if (await skipLink.evaluate((link) => link === document.activeElement)) break;
     }
     await expect(skipLink).toBeFocused();
@@ -111,18 +220,18 @@ test.describe('a 768 px, con la banda fija arriba', () => {
   });
 });
 
-test('pedir box no cambia el alto de las filas ni corre los botones', async ({
+test('ni pedir box ni lo que responda camas cambian el alto de las filas', async ({
   page,
   board,
   newTurn,
-}, { project }) => {
-  test.skip(project.name === 'movil', 'En teléfono cada fila es una tarjeta que crece.');
+}) => {
   const turn = await newTurn('11:05');
   await board.open(turn);
   const heights = () =>
     page
       .locator('.queue tbody tr')
       .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
+  await page.evaluate(() => document.fonts.ready);
   const before = await heights();
 
   await turn.setBedSystemDown(true);
@@ -130,3 +239,123 @@ test('pedir box no cambia el alto de las filas ni corre los botones', async ({
   await expect(board.row('PAC-223')).toContainText('Reintentar');
   expect(await heights()).toEqual(before);
 });
+
+/** Filas completas a la vista, y títulos, que pide cada pantalla. */
+for (const { width, height, rows } of [
+  { width: 1440, height: 900, rows: 10 },
+  { width: 1280, height: 720, rows: 7 },
+  { width: 360, height: 740, rows: 4 },
+]) {
+  test(`a ${width} x ${height} se ven al menos ${rows} filas enteras y la página no se desplaza`, async ({
+    page,
+    board,
+    newTurn,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await board.open(await newTurn('17:14'));
+    await page.evaluate(() => document.fonts.ready);
+    const seen = await page.evaluate(() => {
+      const list = document.querySelector('.v-cola .scroll')?.getBoundingClientRect();
+      if (!list) return 0;
+      return [...document.querySelectorAll('[data-row]')].filter((row) => {
+        const box = row.getBoundingClientRect();
+        return box.top >= list.top - 1 && box.bottom <= list.bottom + 1;
+      }).length;
+    });
+    expect(seen).toBeGreaterThanOrEqual(rows);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+    ).toBeLessThanOrEqual(0);
+  });
+}
+
+test('al 200 % en un portátil se alcanza y se pulsa la primera fila', async ({
+  page,
+  board,
+  newTurn,
+}) => {
+  await page.setViewportSize({ width: 720, height: 450 });
+  await board.open(await newTurn('11:05'));
+  const [first = ''] = await board.patients();
+  await board.code(first).click();
+  await expect(board.dialog).toHaveAccessibleName(first);
+});
+
+/** Todo lo que puede alargar un texto a la vez: cifras de dos dígitos, avisos y pendientes. */
+async function longest(turn: Turn): Promise<void> {
+  const [a = '', b = '', c = '', d = ''] = (await turn.board()).cola.map((row) => row.paciente_id);
+  const box = await turn.assign(a);
+  await turn.startCare(b, box);
+  await turn.setBedSystemDown(true);
+  await Promise.all([turn.requestBox(c), turn.requestBox(d)]);
+  await turn.sendTriageWithoutArrival('PAC-902');
+  for (let code = 910; code < 920; code += 1) await turn.receive(`PAC-${code}`, 2);
+  for (let code = 920; code < 924; code += 1) {
+    await turn.post(`/pacientes/PAC-${code}/llegada`, {});
+  }
+  await turn.advance('17:40');
+}
+
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 1366, height: 768 },
+  { width: 1280, height: 720 },
+  { width: 768, height: 1024 },
+  { width: 360, height: 740 },
+]) {
+  test(`a ${width} px ningún texto a la vista queda cortado, en ninguna vista`, async ({
+    page,
+    board,
+    newTurn,
+  }) => {
+    test.slow();
+    await page.setViewportSize({ width, height });
+    const turn = await newTurn('17:14');
+    await longest(turn);
+    const look = async (name: string) => {
+      await page.evaluate(() => document.fonts.ready);
+      expect.soft(await cutTexts(page), name).toEqual([]);
+    };
+    await board.open(turn);
+    for (const view of VIEWS) {
+      await board.goTo(view);
+      await look(view);
+    }
+    for (const section of SECTIONS) {
+      await page.goto(`/?vista=historial&seccion=${section}`);
+      await expect(board.title).toBeAttached();
+      await expect(page.getByText('Cargando')).toHaveCount(0);
+      await look(section);
+    }
+    await page.goto('/?vista=personal');
+    await expect(page.getByRole('region', { name: 'Sigue' })).toBeVisible();
+    await look('personal');
+
+    await page.goto('/');
+    const [first = ''] = await board.patients();
+    await board.openPatient(first);
+    await look('panel');
+    await board.dialog
+      .getByRole('button', { name: /^Pasar a/ })
+      .last()
+      .click();
+    await look('pasar');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await (await board.tools()).getByLabel('Paciente').waitFor();
+    await look('demostración');
+    await page.keyboard.press('Escape');
+    await board.goOffline();
+    await look('sin conexión');
+    await board.goOnline();
+    await turn.put('/reloj', { accion: 'avanzar', hasta: '2026-12-17T06:00' });
+    for (const view of VIEWS) {
+      await page.goto(`/?vista=${view.toLowerCase()}`);
+      await expect(board.header).toHaveAttribute('data-health', 'ended');
+      await look(`${view}, terminado`);
+    }
+    await page.goto('/?vista=personal');
+    await expect(board.header).toHaveAttribute('data-health', 'ended');
+    await look('personal, terminado');
+  });
+}
