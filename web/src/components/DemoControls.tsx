@@ -31,6 +31,7 @@ function ClockControls({ api, board, onBoard }: Omit<DemoControlsProps, 'onNewTu
   const { reloj, turno } = board;
   const { busy, error, run } = useAction();
   const [speed, setSpeed] = useState<ClockSpeed>(reloj.velocidad);
+  /** Null mientras no se elija: así la hora propuesta avanza con el reloj del turno. */
   const [until, setUntil] = useState<LocalDateTime | null>(null);
   const ids = useId();
   const running = reloj.estado === 'en_marcha';
@@ -39,9 +40,9 @@ function ClockControls({ api, board, onBoard }: Omit<DemoControlsProps, 'onNewTu
       ? EXAMPLE_TIMES.map((time) => `${reloj.inicio.slice(0, 10)}T${time}`)
       : [];
 
-  async function send(command: ClockCommand) {
-    if (busy) return;
-    await run(async () => onBoard(await api.controlClock(turno.turno_id, command)));
+  async function send(command: ClockCommand): Promise<boolean> {
+    if (busy) return false;
+    return run(async () => onBoard(await api.controlClock(turno.turno_id, command)));
   }
 
   function changeSpeed(value: string) {
@@ -50,9 +51,9 @@ function ClockControls({ api, board, onBoard }: Omit<DemoControlsProps, 'onNewTu
     if (running) void send({ accion: 'reproducir', velocidad: next });
   }
 
-  function advance(event: SubmitEvent) {
+  async function advance(event: SubmitEvent) {
     event.preventDefault();
-    void send({ accion: 'avanzar', hasta: until ?? reloj.hora });
+    if (await send({ accion: 'avanzar', hasta: until ?? reloj.hora })) setUntil(null);
   }
 
   return (
@@ -93,7 +94,8 @@ function ClockControls({ api, board, onBoard }: Omit<DemoControlsProps, 'onNewTu
             required
             min={reloj.hora}
             max={reloj.fin}
-            value={until !== null && until > reloj.hora ? until : reloj.hora}
+            // Sin corregirla mientras se escribe: al teclear «11», el primer 1 es una hora pasada.
+            value={until ?? reloj.hora}
             onChange={(event) => setUntil(event.target.value)}
           />
         </label>

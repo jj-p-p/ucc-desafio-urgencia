@@ -30,7 +30,8 @@ export function EventForm({ api, turnId, now }: EventFormProps) {
     categoria: 3,
     box: 'BOX-1',
   }));
-  const change = (part: Partial<EventDraft>) => setDraft({ ...draft, ...part });
+  // Parte de lo último escrito: la respuesta puede llegar mientras se prepara el evento siguiente.
+  const change = (part: Partial<EventDraft>) => setDraft((current) => ({ ...current, ...part }));
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
