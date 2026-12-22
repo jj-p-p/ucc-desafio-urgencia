@@ -68,6 +68,40 @@ test('lo que pasa en un turno no se ve ni cambia nada en otro', async () => {
   expect((await client.health()).turnos_activos).toBe(1);
 }, 30_000);
 
+test('dos turnos a la vez: con las camas caídas en uno, el otro sigue recibiendo box', async () => {
+  const client = await openService();
+  const [down, healthy] = [await pausedTurn(client), await pausedTurn(client)];
+  const people = ['PAC-1', 'PAC-2', 'PAC-3'];
+  for (const turn of [down, healthy]) {
+    for (const [index, name] of people.entries()) {
+      await turn.send(arrival(`L-${index}`, '08:00', name));
+      await turn.send(triage(`T-${index}`, '08:05', name, 4));
+    }
+  }
+  await down.setBedsDown(true);
+  // Las seis solicitudes se cruzan: las mismas personas, con la misma clave en los dos.
+  await Promise.all(people.flatMap((name) => [down.requestBox(name), healthy.requestBox(name)]));
+  await until('las tres pendientes', async () =>
+    (await down.board()).resumen.pendientes_de_box === 3 ? true : undefined,
+  );
+  const states = async (turn: Turn) =>
+    (await turn.board()).cola.map(({ asignacion }) => asignacion?.estado);
+  await until('los tres boxes', async () =>
+    (await states(healthy)).every((state) => state === 'asignado') ? true : undefined,
+  );
+
+  expect(await states(down)).not.toContain('asignado');
+  expect(await down.board()).toMatchObject({
+    simulador: { caido: true },
+    sistema_camas: { ultimo_box_a_las: null },
+  });
+  expect(await healthy.board()).toMatchObject({
+    simulador: { caido: false },
+    sistema_camas: { estado: 'disponible', ultimo_box_a_las: at('08:05'), desde: null },
+    resumen: { pendientes_de_box: 0 },
+  });
+}, 30_000);
+
 test('sin el identificador exacto no hay nada que ver ni que cambiar', async () => {
   const client = await openService();
   const turn = await pausedTurn(client);
@@ -82,6 +116,10 @@ test('sin el identificador exacto no hay nada que ver ni que cambiar', async () 
     ['GET', '/cola'],
     ['GET', '/bitacora'],
     ['GET', '/metricas'],
+    ['GET', '/relevo'],
+    ['POST', '/pacientes/PAC-2/llegada', '{}'],
+    ['POST', '/eventos/EV-1/anulacion', JSON.stringify({ motivo: 'error_de_registro' })],
+    ['POST', '/extension', JSON.stringify({ fin: '2026-12-17T06:00' })],
     ['GET', '/pacientes/PAC-1'],
     ['POST', '/pacientes/PAC-1/asignacion'],
     ['POST', '/eventos', JSON.stringify(arrival('EV-2', '08:00', 'PAC-2'))],
