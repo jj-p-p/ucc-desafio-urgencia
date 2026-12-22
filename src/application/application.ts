@@ -15,6 +15,7 @@ import { pause, play } from './clock.ts';
 import { ApplicationError, CLOSING_TEXT, TOO_MANY_SCREENS_TEXT } from './errors.ts';
 import { extendByHand } from './extensions.ts';
 import { refuseExternal } from './external-events.ts';
+import { handoverOf } from './handover.ts';
 import { receiveEvent } from './intake.ts';
 import { LIMITS } from './limits.ts';
 import { isLive, requireFreeClock } from './live-turn.ts';
@@ -300,6 +301,8 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
       }),
 
     metrics: (turnId) => use(turnId, ({ state }) => metricsOf(state)),
+
+    handover: (turnId, since) => use(turnId, ({ state }) => handoverOf(state, since)),
 
     controlClock: (turnId, command) =>
       boardAfter(turnId, (turn) => {

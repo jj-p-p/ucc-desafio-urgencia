@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, onTestFinished } from 'vitest';
 import type { Application, BoardListener, OrderResult } from '../../src/application/ports.ts';
-import type { BatchReceipt, Board, LogResponse, MetricsResponse } from '../../src/contract.ts';
+import type {
+  BatchReceipt,
+  Board,
+  HandoverResponse,
+  LogResponse,
+  MetricsResponse,
+} from '../../src/contract.ts';
 import { type HttpOptions, type RunningHttp, startHttp } from '../../src/http/server.ts';
 import { FakeTimers } from '../support/fake-timers.ts';
 import { assignment, board, metrics, patient, receipt } from '../web/sample.ts';
@@ -28,6 +34,20 @@ export class FakeApplication implements Application {
   };
   readonly page: LogResponse = { entradas: [], siguiente: null };
   readonly report: MetricsResponse = metrics();
+  readonly summary: HandoverResponse = {
+    desde: '2026-12-16T08:00',
+    hora: '2026-12-16T11:00',
+    cola: { antes: 2, ahora: 3 },
+    excedidos: { antes: 0, ahora: 1 },
+    llegadas: 4,
+    triages: 3,
+    pasos_a_box: 2,
+    salidas: 1,
+    anulaciones: 0,
+    llegadas_anuladas: [],
+    correcciones: { total: 0, bajaron: 0 },
+    camas_sin_respuesta: [],
+  };
   order: OrderResult = { isNew: true, response: { episodio: null, evento_anulable: 'tablero-1' } };
 
   #record<T>(result: T, method: string, ...args: unknown[]): T {
@@ -85,6 +105,9 @@ export class FakeApplication implements Application {
   }
   metrics(turnId: string) {
     return this.#record(this.report, 'metrics', turnId);
+  }
+  handover(turnId: string, since?: string) {
+    return this.#record(this.summary, 'handover', turnId, since);
   }
   controlClock(turnId: string, command: unknown) {
     return this.#record(this.current, 'controlClock', turnId, command);

@@ -32,6 +32,8 @@ export interface TurnState {
   readonly playedAt: Minute | null;
   /** Por persona, la hora del turno en que se supo de su último box asignado. */
   readonly assignedAt: ReadonlyMap<string, Minute>;
+  /** Veces que el sistema de camas dejó de responder, en horas del turno. Null si sigue así. */
+  readonly outages: ReadonlyArray<{ readonly from: Minute; readonly to: Minute | null }>;
   readonly assignments: ReadonlyMap<string, AssignmentRecord>;
   /** Por clave de asignación, en orden. */
   readonly attempts: ReadonlyMap<string, readonly AttemptRecord[]>;
@@ -111,7 +113,16 @@ export function withEntry(state: TurnState, entry: LogRecord): TurnState {
       ? new Map(state.assignedAt).set(patientId, turnClock)
       : state.assignedAt;
   const playedAt = type === 'reloj' && to === 'en_marcha' ? turnClock : state.playedAt;
-  return { ...state, notices, assignedAt, playedAt };
+  return { ...state, notices, assignedAt, playedAt, outages: outagesWith(state.outages, entry) };
+}
+
+function outagesWith(
+  outages: TurnState['outages'],
+  { type, patientId, to, turnClock }: LogRecord,
+): TurnState['outages'] {
+  if (type !== 'asignacion' || patientId !== null) return outages;
+  if (to === BED_SYSTEM_DOWN) return [...outages, { from: turnClock, to: null }];
+  return outages.map((outage) => (outage.to === null ? { ...outage, to: turnClock } : outage));
 }
 
 export function newTurnState(turn: TurnRecord): TurnState {
@@ -124,6 +135,7 @@ export function newTurnState(turn: TurnRecord): TurnState {
     notices: [],
     playedAt: null,
     assignedAt: new Map(),
+    outages: [],
     assignments: new Map(),
     attempts: new Map(),
     bedSystem: { failures: 0, lastSuccessAt: null },

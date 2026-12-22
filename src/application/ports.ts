@@ -14,6 +14,7 @@ import type {
   ClockSpeed,
   CreateTurnRequest,
   EventReceipt,
+  HandoverResponse,
   Instant,
   LogResponse,
   LogType,
@@ -56,6 +57,8 @@ export interface Application {
   confirmRelease(turnId: string, key: string): AssignmentView;
   log(turnId: string, after: number, limit: number): LogResponse;
   metrics(turnId: string): MetricsResponse;
+  /** Lo ocurrido después de `since`. Sin ella, en las últimas tres horas. */
+  handover(turnId: string, since?: string): HandoverResponse;
   controlClock(turnId: string, command: unknown): Board;
   extend(turnId: string, order: unknown): { readonly isNew: boolean; readonly board: Board };
   controlSimulator(turnId: string, command: unknown): SimulatorView;

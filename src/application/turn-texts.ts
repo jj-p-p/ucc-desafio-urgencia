@@ -55,6 +55,10 @@ export function jumpText(from: Minute, to: Minute): string {
   return `La hora pasó de ${timeText(from, to)} a ${timeText(to, to)}, la hora real. Las esperas cuentan ese tiempo.`;
 }
 
+export function futureTimeText(now: string): string {
+  return `Esa hora todavía no llega. Elige una anterior a las ${now}.`;
+}
+
 export const STALE_END_TEXT =
   'No se extendió el turno: esta pantalla no tenía al día su hora de término. Actualiza la página y revisa hasta cuándo sigue.';
 

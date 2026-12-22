@@ -178,6 +178,11 @@ export function createRoutes(
       run: ({ turnId }) => ok(application.metrics(turnId)),
     },
     {
+      method: 'GET',
+      path: `${TURN}/relevo`,
+      run: ({ turnId, query }) => ok(application.handover(turnId, query.get('desde') ?? undefined)),
+    },
+    {
       method: 'PUT',
       path: `${TURN}/reloj`,
       accepts: JSON_BODY,
