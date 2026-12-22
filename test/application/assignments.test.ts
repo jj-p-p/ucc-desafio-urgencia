@@ -120,6 +120,17 @@ describe('pedir box', () => {
     expect(errorCode(() => request('Q'))).toBe('estado_no_permite');
   });
 
+  test('el sistema de camas reparte 8 boxes en rueda: la novena persona recibe uno ya asignado', async () => {
+    const { send, request, timers, board } = pausedTurn();
+    for (let index = 1; index <= 9; index++) {
+      send(...waiting(`P${index}`, '07:00'));
+      request(`P${index}`);
+      await timers.advance(0);
+    }
+    expect(assignmentOf(board(), 'P8')?.box).toBe('BOX-8');
+    expect(assignmentOf(board(), 'P9')?.box).toBe('BOX-1');
+  });
+
   test('siguiente_sin_box es la primera persona a la que nadie ha pedido box', () => {
     const { send, request, board } = pausedTurn();
     send(...waiting('A', '07:00', 2), ...waiting('B', '07:00', 3));
@@ -543,8 +554,72 @@ describe('empieza la atención', () => {
       {
         nivel: 2,
         vigente: true,
-        mensaje: 'BOX-2 quedó reservado para Q. Libéralo en el sistema de camas.',
+        mensaje:
+          'BOX-2 sigue a nombre de Q en camas, pero Q pasó a BOX-7. Nadie figura ahí. Ve a verlo y márcalo como revisado.',
       },
+    ]);
+  });
+
+  test('si en el box sin uso figura alguien, lo nombra y no pide marcarlo', async () => {
+    const { send, request, timers, board } = pausedTurn();
+    send(...waiting('P', '07:00'));
+    request();
+    await timers.advance(0);
+    send(careStart('I', '07:05', 'P', 'BOX-7'));
+    const message = () => alerts(board(), 'box_sin_uso')[0]?.mensaje;
+    const fact = 'BOX-1 sigue a nombre de P en camas, pero P pasó a BOX-7.';
+    send(...waiting('U', '07:05', 1), careStart('IU', '07:06', 'U', 'box-1'));
+    expect(message()).toBe(`${fact} Ahí figura U en atención: no pases a nadie más sin revisar.`);
+    send(...waiting('V', '07:05', 1), careStart('IV', '07:07', 'V', 'BOX-1'));
+    expect(message()).toBe(
+      `${fact} Ahí figuran U y 1 más en atención: no pases a nadie más sin revisar.`,
+    );
+    send(discharge('AU', '07:10', 'U'), discharge('AV', '07:10', 'V'));
+    expect(message()).toBe(`${fact} Nadie figura ahí. Ve a verlo y márcalo como revisado.`);
+  });
+
+  test('el box asignado es el mismo aunque el inicio lo escriba en minúsculas', async () => {
+    const { send, request, timers, board, app, turnId } = pausedTurn();
+    send(...waiting('P', '07:00'));
+    request();
+    await timers.advance(0);
+    send(careStart('I', '07:05', 'P', 'box-1'));
+    expect(app.patient(turnId, 'P').asignaciones).toMatchObject([
+      { estado: 'cerrada', box: 'BOX-1' },
+    ]);
+    expect(alerts(board(), 'box_sin_uso')).toEqual([]);
+  });
+
+  test('un aviso guardado con otra frase sigue vigente y se lee con la de ahora', async () => {
+    const service = pausedTurn();
+    const { send, request, timers, store, turnId } = service;
+    // Lo que habría escrito una versión anterior del servicio.
+    const rewritten = new Proxy(store, {
+      get(target, property: keyof typeof store) {
+        if (property !== 'log') return target[property];
+        return (...args: Parameters<typeof store.log>) =>
+          target.log(...args).map((entry) => ({
+            ...entry,
+            detail: entry.detail
+              .replace(
+                /^BOX-1 sigue a nombre.*$/,
+                'BOX-1 quedó reservado para P. Libéralo en el sistema de camas.',
+              )
+              .replace(/^(Camas no contestó|Sin respuesta).*$/, 'Q espera la respuesta de camas.'),
+          }));
+      },
+    });
+    send(...waiting('P', '07:00'), ...waiting('Q', '07:00'));
+    request();
+    await timers.advance(0);
+    send(careStart('I', '07:05', 'P', 'BOX-7'));
+    service.beds.reply = () => 503;
+    request('Q');
+    await timers.advance(FAILED_ROUND);
+    const board = startService({ store: rewritten }).app.board(turnId);
+    expect(alerts(board, 'pendiente_de_box')).toMatchObject([{ vigente: true }]);
+    expect(alerts(board, 'box_sin_uso')).toMatchObject([
+      { vigente: true, mensaje: expect.stringMatching(/^BOX-1 sigue a nombre de P en camas/) },
     ]);
   });
 

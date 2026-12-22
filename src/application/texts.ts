@@ -99,12 +99,28 @@ export function assignmentText(state: AssignmentState, patientId: string, key: s
     case 'superseded':
       return `La atención de ${patientId} empezó en ${state.usedBox} sin box confirmado. Falta saber si quedó uno reservado.`;
     case 'orphaned':
-      return `${state.box} quedó reservado para ${patientId}. Libéralo en el sistema de camas.`;
+      return `${state.box} sigue a nombre de ${patientId} en camas, pero ${patientId} pasó a ${state.usedBox}.`;
     case 'closed':
       return state.box === null
         ? `Solicitud de ${patientId} cerrada: no quedó un box reservado.`
         : `Solicitud de ${patientId} cerrada, con ${state.box}.`;
   }
+}
+
+/**
+ * Qué hacer con un box sin uso, según quién figura ahora en él. Nadie sabe si está libre, y el
+ * sistema de camas no ofrece cómo liberarlo.
+ */
+export function unusedBoxText(
+  state: Extract<AssignmentState, { status: 'orphaned' }>,
+  patientId: string,
+  inside: readonly string[],
+): string {
+  const [first, ...others] = inside;
+  const fact = assignmentText(state, patientId, '');
+  if (!first) return `${fact} Nadie figura ahí. Ve a verlo y márcalo como revisado.`;
+  const who = others.length === 0 ? `figura ${first}` : `figuran ${first} y ${others.length} más`;
+  return `${fact} Ahí ${who} en atención: no pases a nadie más sin revisar.`;
 }
 
 const ATTEMPT_TEXT: Readonly<Record<AttemptResult, string>> = {

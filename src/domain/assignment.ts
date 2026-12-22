@@ -1,3 +1,4 @@
+import { sameBox } from './boxes.ts';
 import type { AssignmentMachine, AssignmentSignal, AssignmentState } from './types.ts';
 
 type StateOf<Status extends AssignmentState['status']> = Extract<
@@ -60,7 +61,7 @@ function supersede(signal: AssignmentSignal): AssignmentState | null {
 
 /** Compara el box reservado con el que se usó. */
 function settle(reserved: string | null, usedBox: string): AssignmentState {
-  return reserved === null || reserved === usedBox
+  return reserved === null || sameBox(reserved, usedBox)
     ? { status: 'closed', box: reserved }
     : { status: 'orphaned', box: reserved, usedBox };
 }

@@ -1,18 +1,20 @@
 import type { AlertType, AlertView, QueueRow, UnresolvedRow } from '../contract.ts';
+import { sameBox } from '../domain/boxes.ts';
 import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
 import { RULES } from '../domain/rules.ts';
 import type { ClinicalEvent } from '../domain/types.ts';
 import { visibleStatus } from './assignments.ts';
 import { BACKGROUND } from './limits.ts';
-import type { LogRecord } from './ports.ts';
-import { assignmentText } from './texts.ts';
+import type { AssignmentRecord, LogRecord } from './ports.ts';
+import { unusedBoxText } from './texts.ts';
 import { BED_SYSTEM_DOWN, type TurnState } from './turn-state.ts';
 
 /** Avisos sin vigencia que se muestran además de los vigentes. */
 const PAST_ALERTS = 50;
 
 type Triage = Extract<ClinicalEvent, { kind: 'triage' }>;
+type RequestsByPatient = ReadonlyMap<string, readonly AssignmentRecord[]>;
 
 type NoticeType = Exclude<AlertType, 'por_aclarar'>;
 
@@ -49,13 +51,16 @@ export function alertsOf(
   for (const event of state.projection.events) {
     if (event.kind === 'triage') triages.set(event.id, event);
   }
-  const isCurrent = currentNotices(state, triages, waitingInC3);
+  const requests = Map.groupBy(state.assignments.values(), ({ patientId }) => patientId);
+  const isCurrent = currentNotices(state, triages, requests, waitingInC3);
   const current: AlertView[] = unresolved.map(unresolvedAlert);
   const past: AlertView[] = [];
   for (const entry of state.notices.toReversed()) {
     const isActive = isCurrent(entry);
     if (!isActive && past.length === PAST_ALERTS) continue;
-    (isActive ? current : past).push(noticeAlert(entry, triages, isActive));
+    const alert = noticeAlert(entry, triages, isActive);
+    if (isActive) current.push({ ...alert, mensaje: currentText(state, requests, entry) });
+    else past.push(alert);
   }
   const place = placeInQueue(queue);
   // La pantalla solo nombra a los primeros: quien sigue en la cola no puede quedar detrás de un aviso
@@ -97,6 +102,41 @@ function noticeAlert(
   };
 }
 
+/** Lo que hay que hacer depende de ahora, así que no se guarda en la bitácora. */
+function currentText(state: TurnState, requests: RequestsByPatient, entry: LogRecord): string {
+  const request = requestOf(requests, entry);
+  return request?.state.status === 'orphaned'
+    ? unusedBoxText(request.state, request.patientId, peopleIn(state, request.state.box))
+    : entry.detail;
+}
+
+function peopleIn({ projection }: TurnState, box: string): string[] {
+  return [...projection.episodes.values()].flatMap((visits) => {
+    const visit = visits.at(-1);
+    return visit?.stage === 'in_care' && visit.careStart && sameBox(visit.careStart.box, box)
+      ? [visit.patientId]
+      : [];
+  });
+}
+
+/**
+ * La solicitud de la que habla un aviso, si sigue en ese estado. No se mira la frase: cambiarla no
+ * puede apagar los avisos ya guardados. Una persona puede tener dos boxes sin uso, de dos visitas:
+ * los distingue el box, que siempre va primero.
+ */
+function requestOf(
+  requests: RequestsByPatient,
+  { patientId, to, detail }: LogRecord,
+): AssignmentRecord | undefined {
+  return requests
+    .get(patientId ?? '')
+    ?.find(
+      ({ state }) =>
+        visibleStatus(state) === to &&
+        (state.status !== 'orphaned' || detail.startsWith(`${state.box} `)),
+    );
+}
+
 function unresolvedAlert(row: UnresolvedRow): AlertView {
   const { paciente_id, causa, categoria, eventos, desde, mensaje } = row;
   return {
@@ -123,11 +163,19 @@ function triageOf(
 function currentNotices(
   state: TurnState,
   triages: ReadonlyMap<string, Triage>,
+  requests: RequestsByPatient,
   waitingInC3: number,
 ): (entry: LogRecord) => boolean {
-  const { projection, activeFacts, notices, assignments, bedSystem } = state;
+  const { projection, activeFacts, notices, bedSystem } = state;
   const isActiveFact = ({ factKey, sequence }: LogRecord) =>
     factKey !== null && activeFacts.get(factKey) === sequence;
+  const subjectOf = (entry: LogRecord) => {
+    // El de saturación cambia de texto con la cuenta, pero es el mismo.
+    if (entry.type === 'saturacion') return entry.type;
+    return entry.type === 'asignacion'
+      ? `${entry.type}:${entry.to}:${requestOf(requests, entry)?.key}`
+      : `${entry.type}:${entry.detail}`;
+  };
   // El mismo aviso otra vez reemplaza al anterior.
   const latest = new Map(notices.map((entry) => [subjectOf(entry), entry]));
   const isLatest = (entry: LogRecord) => latest.get(subjectOf(entry)) === entry;
@@ -152,24 +200,10 @@ function currentNotices(
         if (entry.to === BED_SYSTEM_DOWN) {
           return bedSystem.failures >= BACKGROUND.downAfterFailures && isLatest(entry);
         }
-        // Una persona puede tener dos boxes sin uso, de dos visitas: el texto los distingue.
-        return (
-          [...assignments.values()].some(
-            ({ patientId, state: assignment, key }) =>
-              patientId === entry.patientId &&
-              visibleStatus(assignment) === entry.to &&
-              (assignment.status === 'requesting' ||
-                assignmentText(assignment, patientId, key) === entry.detail),
-          ) && isLatest(entry)
-        );
+        return requestOf(requests, entry) !== undefined && isLatest(entry);
       default:
         // Un conflicto no se resuelve: queda como información.
         return isLatest(entry);
     }
   };
-}
-
-/** De qué trata un aviso. El de saturación cambia de texto con la cuenta, pero es el mismo. */
-function subjectOf({ type, to, detail }: LogRecord): string {
-  return type === 'saturacion' ? type : `${type}:${to}:${detail}`;
 }

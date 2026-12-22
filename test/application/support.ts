@@ -20,6 +20,8 @@ import { FakeTimers } from '../support/fake-timers.ts';
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
+/** Como el simulador real: 8 boxes que se reparten en rueda, estén o no ocupados. */
+const BOX_COUNT = 8;
 const STARTED_AT = Date.parse('2026-12-22T14:00:00.000Z');
 
 // ---------------------------------------------------------------- Sistema de camas con guion
@@ -113,7 +115,7 @@ export class FakeBeds implements BedGateway {
       const asignaciones = [...this.boxes].map(([clave, box]) => ({ clave, box }));
       return Promise.resolve({ status: 200, body: { asignaciones } });
     }
-    const box = this.boxes.get(key) ?? `BOX-${this.boxes.size + 1}`;
+    const box = this.boxes.get(key) ?? `BOX-${(this.boxes.size % BOX_COUNT) + 1}`;
     this.boxes.set(key, box);
     if (reply === 'lost') return new Promise(() => {});
     return Promise.resolve({ status: 200, body: { paciente_id: patientId, box } });
