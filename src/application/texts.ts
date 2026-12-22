@@ -67,7 +67,13 @@ export function unresolvedText(
   now: Minute,
 ): string {
   const from = timeText(since, now);
+  const urgent = events.find((event) => event.kind === 'triage' && event.category === category);
+  const urgentAt = timeText(urgent?.at ?? since, now);
   switch (cause) {
+    case 'duplicated_code':
+      return `No se registró otra llegada de ${patientId}, a las ${from}, con triage C${category}. Si es otra persona, regístrala con otro código y las mismas horas.`;
+    case 'uncounted_triage':
+      return `${patientId} ya llegó, pero no está en la cola: no se registró su triage C${category} de las ${urgentAt}. Regístralo otra vez.`;
     case 'missing_arrival':
       return events.some(({ kind }) => kind === 'arrival')
         ? `${patientId} volvió a llegar a las ${from} y tiene triage C${category}, pero su visita anterior seguía abierta. Falta enviar su llegada con una hora posterior al cierre.`
@@ -77,10 +83,8 @@ export function unresolvedText(
         current.careStartedAt === null ? '' : ` desde las ${timeText(current.careStartedAt, now)}`;
       return `${patientId} volvió a llegar a las ${from}, pero figura en atención${careStartedAt}. Falta el alta anterior.`;
     }
-    case 'more_urgent_triage': {
-      const urgent = events.find((event) => event.kind === 'triage' && event.category === category);
-      return `${patientId} está en la cola como C${current.category}, pero se rechazó un triage C${category} de las ${timeText(urgent?.at ?? since, now)}.`;
-    }
+    case 'more_urgent_triage':
+      return `${patientId} está en la cola como C${current.category}, pero se rechazó un triage C${category} de las ${urgentAt}.`;
     case 'outside_window':
       return `${patientId} tiene un evento con hora ${from}, que no corresponde a este turno. Falta enviarlo de nuevo con la hora correcta y otro identificador.`;
   }

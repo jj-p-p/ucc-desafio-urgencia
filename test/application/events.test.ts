@@ -232,7 +232,7 @@ describe('eventos atrasados', () => {
         mensaje:
           'P volvió a llegar a las 10:00, pero figura en atención desde las 07:30. Falta el alta anterior.',
         visita: 'L1:0',
-        hora_categoria: null,
+        hora_categoria: time('10:05'),
         origen: 'sistema',
       },
     ]);

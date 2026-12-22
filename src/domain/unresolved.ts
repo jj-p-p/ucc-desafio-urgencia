@@ -24,11 +24,12 @@ export function unresolved(projection: Projection): readonly Unresolved[] {
       (event) => event.kind === 'care_start' && isInWindow(event) && !precedesTriage(event, signs),
     );
     const suspects = signs.filter(({ at }) => !attended || at > attended.at);
-    const explanation = explain(
-      episodes.get(patientId)?.at(-1),
-      suspects,
-      suspects.filter(isInWindow),
-    );
+    const [previous, episode] = lastTwo(episodes.get(patientId));
+    const inWindow = suspects.filter(isInWindow);
+    const explanation =
+      duplicatedCode(episode, inWindow) ??
+      uncountedTriage(previous, episode, inWindow) ??
+      explain(episode, suspects, inWindow);
     const first = explanation?.events[0];
     if (!explanation || !first) continue;
     people.push({
@@ -50,6 +51,53 @@ export function unresolved(projection: Projection): readonly Unresolved[] {
 interface Explanation {
   readonly cause: UnresolvedCause;
   readonly events: readonly ClinicalEvent[];
+}
+
+/**
+ * Una llegada repetida sola puede ser un registro doble; si además trae su triage, puede ser otra
+ * persona. No depende de lo que le pase después a la primera: que ella pase a un box no dice nada
+ * de la segunda.
+ */
+function duplicatedCode(
+  episode: Episode | undefined,
+  rejected: readonly ClinicalEvent[],
+): Explanation | null {
+  if (!episode) return null;
+  const { arrivedAt, careStart } = episode;
+  const whileWaiting = rejected.filter(
+    ({ at }) => at >= arrivedAt && (!careStart || at < careStart.at),
+  );
+  const arrival = whileWaiting.find(({ kind }) => kind === 'arrival');
+  const triages = whileWaiting.filter(
+    ({ kind, at }) => arrival && kind === 'triage' && at >= arrival.at,
+  );
+  if (!arrival || triages.length === 0) return null;
+  return { cause: 'duplicated_code', events: [arrival, ...triages] };
+}
+
+/**
+ * Solo figura esperando triage, pero alguien ya la evaluó como urgente. Lo que se rechazó durante la
+ * visita anterior era una reevaluación de esa visita, salvo que ya hubiera vuelto a llegar.
+ */
+function uncountedTriage(
+  previous: Episode | undefined,
+  episode: Episode | undefined,
+  inWindow: readonly ClinicalEvent[],
+): Explanation | null {
+  if (episode?.stage !== 'arrived') return null;
+  const closedAt = previous?.closedAt ?? -Infinity;
+  const returned = previous?.careStart ? laterVisit(inWindow, previous.careStart.at) : [];
+  const events = inWindow.filter(
+    (event) =>
+      event.kind === 'triage' &&
+      event.category <= 2 &&
+      (event.at >= closedAt || returned.includes(event)),
+  );
+  return events.length > 0 ? { cause: 'uncounted_triage', events } : null;
+}
+
+function lastTwo(visits: readonly Episode[] = []) {
+  return [visits.at(-2), visits.at(-1)] as const;
 }
 
 /** Una lista de eventos vacía significa que no hay nada que aclarar. */

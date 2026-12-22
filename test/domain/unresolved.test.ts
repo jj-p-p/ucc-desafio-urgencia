@@ -39,17 +39,17 @@ describe('la visita anterior llega atrasada, evento por evento', () => {
     expect(engine.episodeOf(projection, 'L2')?.arrivalId).toBe('L1');
   });
 
-  test('con el triage anterior baja a C4 y queda el aviso de uno más urgente', () => {
+  test('con el triage anterior baja a C4, y su llegada y su triage quedan por aclarar', () => {
     const { projection, invalidated } = receive(...currentVisit, l1, t1);
     expect(invalidated).toEqual(['T2']);
     expect(queue(projection, '10:10')).toEqual(['P C4']);
     expect(engine.unresolved(projection)).toEqual([
       {
         patientId: 'P',
-        cause: 'more_urgent_triage',
+        cause: 'duplicated_code',
         category: 2,
-        since: at('10:05'),
-        eventIds: ['T2'],
+        since: at('10:00'),
+        eventIds: ['L2', 'T2'],
       },
     ]);
   });
@@ -135,9 +135,38 @@ describe('falta la llegada', () => {
     const early = triage('T', '09:00', 2);
     expect(engine.unresolved(receive(early).projection)).toHaveLength(1);
     expect(engine.unresolved(receive(early, arrival('L', '08:55')).projection)).toEqual([]);
-    // Con una llegada posterior queda esperando un triage nuevo, a la vista.
-    expect(engine.unresolved(receive(early, arrival('L', '09:05')).projection)).toEqual([]);
   });
+
+  test('con una llegada posterior, un triage urgente no se pierde: falta repetirlo', () => {
+    for (const category of [1, 2] as const) {
+      const { projection } = receive(triage('T', '09:00', category), arrival('L', '09:05'));
+      expect(engine.unresolved(projection)).toEqual([
+        {
+          patientId: 'P',
+          cause: 'uncounted_triage',
+          category,
+          since: at('09:00'),
+          eventIds: ['T'],
+        },
+      ]);
+      const repeated = receive(
+        triage('T', '09:00', category),
+        arrival('L', '09:05'),
+        triage('T2', '09:06', category),
+      );
+      expect(engine.unresolved(repeated.projection)).toEqual([]);
+    }
+    expect(unresolved(triage('T', '09:00', 3), arrival('L', '09:05'))).toEqual([]);
+  });
+});
+
+test('una reevaluación urgente de la visita anterior no dice nada de la nueva llegada', () => {
+  const [l1, t1, i1, a1] = previousVisit;
+  const visit = [l1, t1, triage('X', '07:20', 1), i1, triage('Y', '08:00', 1), a1];
+  expect(unresolved(...visit, arrival('L2', '10:00'))).toEqual([]);
+  expect(unresolved(...visit, triage('T2', '09:00', 1), arrival('L2', '10:00'))).toMatchObject([
+    { cause: 'uncounted_triage', eventIds: ['T2'] },
+  ]);
 });
 
 describe('falta el cierre', () => {
@@ -248,11 +277,67 @@ describe('el cierre de la visita anterior se registra después de la nueva llega
       lateDischarge,
       arrival('L3', '10:07'),
     );
-    expect(engine.unresolved(projection)).toEqual([]);
+    // Su triage C2 era de una llegada que no vale: hay que repetirlo.
+    expect(engine.unresolved(projection)).toMatchObject([
+      { cause: 'uncounted_triage', category: 2, eventIds: ['T2'] },
+    ]);
     expect(engine.currentEpisode(projection, 'P')).toMatchObject({
       arrivalId: 'L3',
       stage: 'arrived',
     });
+  });
+});
+
+describe('dos personas con el mismo código', () => {
+  const first = [arrival('L1', '08:00'), triage('T1', '08:02', 3)] as const;
+  const second = [arrival('L2', '08:05'), triage('T2', '08:09', 5)] as const;
+  const row = {
+    patientId: 'P',
+    cause: 'duplicated_code',
+    category: 5,
+    since: at('08:05'),
+    eventIds: ['L2', 'T2'],
+  } as const;
+
+  test('la segunda queda a la vista desde su triage, aunque sea menos urgente', () => {
+    expect(unresolved(...first, second[0])).toEqual([]);
+    expect(unresolved(...first, ...second)).toEqual([row]);
+  });
+
+  test('sigue a la vista cuando la primera pasa a un box y cuando sale', () => {
+    const inCare = [...first, ...second, careStart('I', '08:20')];
+    expect(unresolved(...inCare)).toEqual([row]);
+    expect(unresolved(...inCare, discharge('A', '08:40'))).toEqual([row]);
+  });
+
+  test('también antes del triage de la primera, y en el mismo minuto que su llegada', () => {
+    expect(unresolved(arrival('L1', '08:00'), arrival('L2', '08:00'), ...second.slice(1))).toEqual(
+      [],
+    );
+    expect(
+      unresolved(
+        arrival('L1', '08:00'),
+        arrival('L2', '08:00'),
+        triage('T1', '08:00', 4),
+        triage('T2', '08:00', 4),
+      ),
+    ).toMatchObject([{ cause: 'duplicated_code', eventIds: ['L2', 'T2'] }]);
+  });
+
+  test('un triage anterior a la segunda llegada es una reevaluación de la primera', () => {
+    expect(unresolved(...first, triage('X', '08:04', 4), second[0])).toEqual([]);
+  });
+
+  test('sale con una llegada nueva que se acepta', () => {
+    expect(
+      unresolved(
+        ...first,
+        ...second,
+        careStart('I', '08:20'),
+        discharge('A', '08:40'),
+        arrival('L3', '08:50'),
+      ),
+    ).toEqual([]);
   });
 });
 

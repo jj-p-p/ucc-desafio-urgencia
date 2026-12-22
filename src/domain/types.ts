@@ -167,6 +167,13 @@ export interface IngestResult {
 
 export type UnresolvedCause =
   /**
+   * Una llegada y un triage posterior, los dos rechazados, de quien ya esperaba con ese código:
+   * puede ser otra persona.
+   */
+  | 'duplicated_code'
+  /** Llegó y no tiene triage vigente, pero se rechazó uno C1 o C2. */
+  | 'uncounted_triage'
+  /**
    * Triage rechazado de alguien sin episodio abierto, desde el minuto del último cierre. También
    * una llegada con su triage rechazados durante una atención que ya se cerró.
    */

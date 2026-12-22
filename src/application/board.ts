@@ -17,6 +17,7 @@ import type { Minute, UnresolvedCause } from '../domain/types.ts';
 import { alertsOf } from './alerts.ts';
 import { isOpen, pendingSince, visitOf } from './assignments.ts';
 import { BACKGROUND } from './limits.ts';
+import { originOf } from './origin.ts';
 import type { AssignmentRecord } from './ports.ts';
 import { unresolvedText } from './texts.ts';
 import { endOf, isRunning, type TurnState } from './turn-state.ts';
@@ -26,6 +27,8 @@ import { visitToken } from './visits.ts';
 const RECENT_EVENTS = 50;
 
 const CAUSE_NAME: Readonly<Record<UnresolvedCause, UnresolvedRow['causa']>> = {
+  duplicated_code: 'codigo_repetido',
+  uncounted_triage: 'triage_sin_vigencia',
   missing_arrival: 'falta_llegada',
   missing_close: 'falta_cierre',
   more_urgent_triage: 'triage_mas_urgente',
@@ -135,6 +138,9 @@ function unresolvedRows({ projection, turn }: TurnState): UnresolvedRow[] {
       category: episode?.triage?.category ?? null,
     };
     const events = projection.events.filter(({ id }) => ids.has(id));
+    const decisive = events.find(
+      (event) => event.kind === 'triage' && event.category === person.category,
+    );
     return {
       paciente_id: person.patientId,
       causa: CAUSE_NAME[person.cause],
@@ -143,8 +149,8 @@ function unresolvedRows({ projection, turn }: TurnState): UnresolvedRow[] {
       eventos: [...person.eventIds],
       mensaje: unresolvedText(person, events, current, turn.clock),
       visita: episode ? visitToken(episode) : null,
-      hora_categoria: null,
-      origen: 'sistema' as const,
+      hora_categoria: decisive ? parser.formatTime(decisive.at) : null,
+      origen: originOf((decisive ?? events[0])?.id ?? ''),
     };
   });
 }

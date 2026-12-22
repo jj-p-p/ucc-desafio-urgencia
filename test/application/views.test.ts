@@ -376,6 +376,39 @@ describe('por aclarar', () => {
     ]);
   });
 
+  test('dos personas con el mismo código: dice qué llegada no se registró y de quién puede ser', () => {
+    const { send, board } = emptyTurn();
+    send(...waiting('P', '08:00', 3), arrival('L2', '08:05'), triage('T2', '08:09', 5));
+    expect(board().por_aclarar).toMatchObject([
+      {
+        causa: 'codigo_repetido',
+        categoria: 5,
+        desde: time('08:05'),
+        hora_categoria: time('08:09'),
+        origen: 'sistema',
+        mensaje:
+          'No se registró otra llegada de P, a las 08:05, con triage C5. Si es otra persona, regístrala con otro código y las mismas horas.',
+      },
+    ]);
+  });
+
+  test('un triage urgente que no cuenta avisa con nivel 1 y pide repetirlo', () => {
+    const { send, board } = emptyTurn();
+    send(triage('T0', '07:55', 2), triage('T', '08:00', 1), arrival('L', '08:05'));
+    expect(board().por_aclarar).toMatchObject([
+      {
+        causa: 'triage_sin_vigencia',
+        categoria: 1,
+        desde: time('07:55'),
+        hora_categoria: time('08:00'),
+        mensaje:
+          'P ya llegó, pero no está en la cola: no se registró su triage C1 de las 08:00. Regístralo otra vez.',
+      },
+    ]);
+    expect(alerts(board(), 'por_aclarar')).toMatchObject([{ nivel: 1, vigente: true }]);
+    expect(board().esperando_triage).toMatchObject([{ paciente_id: 'P' }]);
+  });
+
   test('el aviso habla solo de los eventos de esa persona', () => {
     const { send, board } = emptyTurn();
     send(arrival('L', '07:00', 'OTRA'), triage('T', '07:05', 3));
