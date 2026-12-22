@@ -1,0 +1,104 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, onTestFinished, test } from 'vitest';
+import { readConfig } from '../../src/config.ts';
+import { startService } from '../../src/service.ts';
+import { get, temporaryDirectory } from './support.ts';
+
+const main = fileURLToPath(new URL('../../src/main.ts', import.meta.url));
+
+/** Archivos en una carpeta temporal: al borrarla, Windows delata lo que haya quedado abierto. */
+function onDisk(directory: string) {
+  return {
+    URGENCIA_PORT: '0',
+    URGENCIA_DB: join(directory, 'diario', 'urgencia.sqlite'),
+    URGENCIA_SIMULATOR_DB: join(directory, 'camas.sqlite'),
+  };
+}
+
+function run(variables: Record<string, string>) {
+  // Windows no entrega señales a otro proceso: la prueba las pide por la entrada estándar.
+  const signals =
+    "process.stdin.on('data', (name) => process.emit(String(name))); process.stdin.unref();";
+  const child = spawn(process.execPath, ['--import', `data:text/javascript,${signals}`, main], {
+    env: { ...process.env, URGENCIA_DB: ':memory:', URGENCIA_PORT: '0', ...variables },
+  });
+  onTestFinished(() => void child.kill());
+  const output = { text: '', errors: '' };
+  child.stdout.on('data', (chunk) => {
+    output.text += chunk;
+  });
+  child.stderr.on('data', (chunk) => {
+    output.errors += chunk;
+  });
+  return { child, output };
+}
+
+test('parte completo, responde y al cerrar suelta el puerto y los archivos', async () => {
+  const directory = temporaryDirectory();
+  const service = await startService(readConfig(onDisk(directory)));
+  expect(await get(service.url, '/api/salud')).toMatchObject({
+    status: 200,
+    json: { estado: 'ok', turnos_activos: 0 },
+  });
+  await Promise.all([service.close(), service.close()]);
+
+  await expect(get(service.url, '/api/salud')).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+  // Con el archivo cerrado, SQLite ya integró y borró sus auxiliares.
+  expect(existsSync(join(directory, 'diario', 'urgencia.sqlite-wal'))).toBe(false);
+  expect(existsSync(join(directory, 'camas.sqlite-wal'))).toBe(false);
+});
+
+test('si el puerto está ocupado, lanza y cierra lo que alcanzó a abrir', async () => {
+  const directory = temporaryDirectory();
+  const busy = createServer().listen(0, '127.0.0.1');
+  onTestFinished(() => void busy.close());
+  await once(busy, 'listening');
+  const { port } = busy.address() as { port: number };
+  const config = readConfig({ ...onDisk(directory), URGENCIA_PORT: String(port) });
+  await expect(startService(config)).rejects.toMatchObject({ code: 'EADDRINUSE' });
+  expect(existsSync(join(directory, 'diario', 'urgencia.sqlite-wal'))).toBe(false);
+  expect(existsSync(join(directory, 'camas.sqlite-wal'))).toBe(false);
+});
+
+test.each([
+  ['{"event_id":"EV-1"}', 'paciente_id'],
+  ['{mal', 'debe ser un objeto'],
+])('una jornada con la línea %s dice cuál es y por qué', async (line, reason) => {
+  const eventsFile = join(temporaryDirectory(), 'eventos.jsonl');
+  const valid =
+    '{"event_id":"EV-1","paciente_id":"P-1","tipo":"llegada","fecha_hora":"2026-12-16T06:00"}';
+  writeFileSync(eventsFile, `${valid}\n\n${line}\n`);
+  const config = readConfig({ URGENCIA_DB: ':memory:', URGENCIA_EVENTS_FILE: eventsFile });
+  const failure = startService(config);
+  await expect(failure).rejects.toThrow('línea 3');
+  await expect(failure).rejects.toThrow(reason);
+});
+
+test.each(['SIGTERM', 'SIGINT'])(
+  'con %s cierra ordenadamente y termina sin error',
+  async (signal) => {
+    const { child, output } = run({});
+    await once(child.stdout, 'data');
+    const url = /http:\S+/.exec(output.text)?.[0] ?? '';
+    expect((await get(url, '/api/salud')).status).toBe(200);
+
+    child.stdin.write(signal);
+    expect(await once(child, 'close')).toEqual([0, null]);
+  },
+);
+
+test.each([
+  ['un puerto que no sirve', { URGENCIA_PORT: 'abc' }, 'URGENCIA_PORT'],
+  ['una jornada que no existe', { URGENCIA_EVENTS_FILE: 'nada.jsonl' }, 'nada.jsonl'],
+])('con %s explica el problema y termina con error', async (_, variables, message) => {
+  const { child, output } = run(variables);
+  const [code] = await once(child, 'close');
+  expect(code).toBe(1);
+  expect(output.errors).toContain(message);
+  expect(output.errors).not.toContain('    at ');
+});
