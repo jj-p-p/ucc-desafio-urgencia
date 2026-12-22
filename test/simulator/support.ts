@@ -3,16 +3,17 @@ import { type IncomingHttpHeaders, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
+import { type BedSystemControl, createBedSystemControl } from '../../src/bed-system-control.ts';
 import { drawAttempt } from '../../src/simulator/draws.ts';
 import { startSimulator } from '../../src/simulator/server.ts';
 import type { Draw, RunningSimulator, SimulatorOptions } from '../../src/simulator/types.ts';
 
 export const SEED = 7;
 
-/** Simulador en un puerto libre que se cierra al terminar la prueba. */
+/** Simulador en un puerto libre, y cómo controlarlo. Se cierra al terminar la prueba. */
 export async function runSimulator(
   options: Partial<SimulatorOptions> = {},
-): Promise<RunningSimulator> {
+): Promise<RunningSimulator & BedSystemControl> {
   const simulator = await startSimulator({
     seed: SEED,
     timeScale: 1,
@@ -22,7 +23,7 @@ export async function runSimulator(
     ...options,
   });
   onTestFinished(() => simulator.close());
-  return simulator;
+  return { ...simulator, ...createBedSystemControl(simulator.url) };
 }
 
 /** Carpeta temporal que se borra al final. En Windows falla si quedó un archivo abierto. */

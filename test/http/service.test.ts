@@ -9,6 +9,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { readConfig } from '../../src/config.ts';
 import type { Board } from '../../src/contract.ts';
 import { startService } from '../../src/service.ts';
+import { runSimulator } from '../simulator/support.ts';
 import { finish, get, open, sendJson, temporaryDirectory, until } from './support.ts';
 
 const main = fileURLToPath(new URL('../../src/main.ts', import.meta.url));
@@ -18,7 +19,6 @@ function onDisk(directory: string) {
   return {
     URGENCIA_PORT: '0',
     URGENCIA_DB: join(directory, 'diario', 'urgencia.sqlite'),
-    URGENCIA_SIMULATOR_DB: join(directory, 'camas.sqlite'),
   };
 }
 
@@ -53,7 +53,6 @@ test('parte completo, responde y al cerrar suelta el puerto y los archivos', asy
   await expect(get(service.url, '/api/salud')).rejects.toMatchObject({ code: 'ECONNREFUSED' });
   // Con el archivo cerrado, SQLite ya integró y borró sus auxiliares.
   expect(existsSync(join(directory, 'diario', 'urgencia.sqlite-wal'))).toBe(false);
-  expect(existsSync(join(directory, 'camas.sqlite-wal'))).toBe(false);
 });
 
 test('si el puerto está ocupado, lanza y cierra lo que alcanzó a abrir', async () => {
@@ -65,7 +64,6 @@ test('si el puerto está ocupado, lanza y cierra lo que alcanzó a abrir', async
   const config = readConfig({ ...onDisk(directory), URGENCIA_PORT: String(port) });
   await expect(startService(config)).rejects.toMatchObject({ code: 'EADDRINUSE' });
   expect(existsSync(join(directory, 'diario', 'urgencia.sqlite-wal'))).toBe(false);
-  expect(existsSync(join(directory, 'camas.sqlite-wal'))).toBe(false);
 });
 
 const ARRIVAL = {
@@ -77,7 +75,8 @@ const ARRIVAL = {
 
 test('una falla interna deja una línea JSON en la salida de errores, sin el acceso al turno', async () => {
   const directory = temporaryDirectory();
-  const config = readConfig(onDisk(directory));
+  const { url } = await runSimulator();
+  const config = readConfig({ ...onDisk(directory), URGENCIA_BED_URL: url });
   const service = await startService(config);
   onTestFinished(() => service.close());
   const request = { datos: 'vacio', inicio: ARRIVAL.fecha_hora };
@@ -142,7 +141,10 @@ test('calla el aviso de SQLite y deja pasar los demás', async () => {
 test('un segundo servicio sobre el mismo diario no parte ni altera lo que está en curso', async () => {
   const files = onDisk(temporaryDirectory());
   // Con demoras diez veces mayores, la solicitud sigue en curso durante toda la prueba.
-  const service = await startService(readConfig({ ...files, URGENCIA_BED_TIME_SCALE: '10' }));
+  const { url } = await runSimulator({ timeScale: 10 });
+  const service = await startService(
+    readConfig({ ...files, URGENCIA_BED_URL: url, URGENCIA_BED_TIME_SCALE: '10' }),
+  );
   onTestFinished(() => service.close());
   const created = await sendJson(service.url, 'POST', '/api/turnos', {
     datos: 'vacio',
@@ -170,7 +172,6 @@ test('un segundo servicio sobre el mismo diario no parte ni altera lo que está 
 
 test.each([
   ['URGENCIA_DB', 'el diario'],
-  ['URGENCIA_SIMULATOR_DB', 'el sistema de camas simulado'],
   ['URGENCIA_EVENTS_FILE', 'la jornada de ejemplo'],
 ])('si %s no se puede leer, dice qué es y dónde está', async (variable, what) => {
   const directory = temporaryDirectory();

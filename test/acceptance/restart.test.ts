@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
 import type { Board } from '../../src/contract.ts';
+import { startSimulator } from '../../src/simulator/server.ts';
 import { acceptanceExamples, officialEvents } from '../support/fixtures.ts';
 import { createClient } from './client.ts';
 import { openScreen } from './screen.ts';
@@ -41,9 +42,17 @@ async function freePort(): Promise<number> {
   }
 }
 
-/** El servicio como proceso aparte, con sus archivos. `kill` lo termina sin avisarle. */
+/** El servicio como proceso aparte, con sus archivos. Camas sigue en marcha, como otro contenedor. `kill` lo termina sin avisarle. */
 async function machine() {
   const files = temporaryFiles();
+  const beds = await startSimulator({
+    seed: 1,
+    timeScale: 0.5,
+    database: files.simulatorDatabase,
+    host: '127.0.0.1',
+    port: 0,
+  });
+  onTestFinished(() => beds.close());
   const port = await freePort();
   const client = createClient(`http://127.0.0.1:${port}`);
   let running: ChildProcess | undefined;
@@ -68,7 +77,7 @@ async function machine() {
           URGENCIA_HOST: '127.0.0.1',
           URGENCIA_PORT: String(port),
           URGENCIA_DB: files.database,
-          URGENCIA_SIMULATOR_DB: files.simulatorDatabase,
+          URGENCIA_BED_URL: beds.url,
           URGENCIA_BED_TIME_SCALE: '0.5',
           URGENCIA_TRUST_PROXY: '1',
           URGENCIA_EVENTS_FILE: EVENTS_FILE,

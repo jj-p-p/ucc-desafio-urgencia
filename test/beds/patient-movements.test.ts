@@ -1,10 +1,9 @@
 import { expect, onTestFinished, test } from 'vitest';
-import { sharePatientMovements } from '../../src/patient-movements.ts';
+import { readPatientMovements } from '../../src/patient-movements.ts';
 import { openSimulatorStore } from '../../src/simulator/store.ts';
 import type { Movement } from '../../src/simulator/types.ts';
 import {
   careStart,
-  discharge,
   emptyTurn,
   memoryStore,
   time,
@@ -12,32 +11,25 @@ import {
   waiting,
 } from '../application/support.ts';
 
-/** Turno en pausa a las 09:00, con lo que recibe el sistema de camas y la memoria que arma. */
+/** Turno en pausa a las 09:00, con la memoria que arma el sistema de camas con cada cambio. */
 function sharedTurn() {
   const ward = openSimulatorStore(':memory:');
   onTestFinished(() => ward.close());
   const received: Movement[] = [];
-  const problems: string[] = [];
-  const line = { isBroken: false, isDown: false };
-  const { store, deliver } = sharePatientMovements({
-    store: memoryStore(),
-    simulator: {
-      lastHeard: (id) => (line.isDown ? null : ward.lastHeard(id)),
-      hear(id, movements) {
-        if (line.isBroken) throw new Error('sin línea');
-        received.push(...movements);
-        ward.hear(id, movements);
-      },
-    },
-    log: (message, data) => problems.push(`${message} ${data?.error}`),
+  const movements = readPatientMovements(memoryStore());
+  movements.onChange((turnId) => {
+    const pending = movements.after(turnId, ward.lastHeard(turnId) ?? 0).movements;
+    received.push(...pending);
+    ward.hear(turnId, pending);
   });
+  const { store } = movements;
   const turn = emptyTurn({ store });
   turn.app.controlClock(turn.turnId, { accion: 'pausar' });
   ward.createSpace(turn.turnId, 1);
   turn.send(...waiting('P', '07:00'), ...waiting('Q', '07:00'));
   turn.advanceTo('09:00');
   const inside = () => ward.occupants(turn.turnId).map(({ patientId, box }) => [patientId, box]);
-  return { ...turn, line, received, problems, inside, deliver: () => deliver(turn.turnId) };
+  return { ...turn, received, inside, after: (from: number) => movements.after(turn.turnId, from) };
 }
 
 test('ingresar a un box y salir son movimientos; llegar, esperar o pedir box, no', async () => {
@@ -88,30 +80,15 @@ test('lo que un código repetido traiga de distinto no cuenta', () => {
   expect(turn.inside()).toEqual([['P', 'BOX-1']]);
 });
 
-test('lo ocurrido con el sistema caído lo recibe al volver, una sola vez', () => {
+test('siempre se puede seguir desde el último recibido', () => {
   const turn = sharedTurn();
-  turn.line.isDown = true;
   turn.passTo('BOX-1', {}, 'P');
   turn.passTo('BOX-2', {}, 'Q');
-  turn.leave('alta', {}, 'P');
-  expect(turn.received).toEqual([]);
-  turn.line.isDown = false;
-  turn.deliver();
-  turn.deliver();
-  expect(turn.inside()).toEqual([['Q', 'BOX-2']]);
-  expect(turn.received).toHaveLength(3);
-});
-
-test('si no se le puede avisar, la orden vale igual y se repite con el próximo cambio', () => {
-  const turn = sharedTurn();
-  turn.line.isBroken = true;
-  expect(turn.passTo('BOX-1').isNew).toBe(true);
-  expect(turn.problems).toEqual([
-    'El sistema de camas simulado no recibió los movimientos. Error: sin línea',
-  ]);
-  turn.line.isBroken = false;
-  turn.send(discharge('AX', '08:00', 'Q'));
-  expect(turn.inside()).toEqual([['P', 'BOX-1']]);
+  const [first, second] = turn.received;
+  expect(turn.after(0).movements).toEqual([first, second]);
+  expect(turn.after(first?.sequence ?? 0).movements).toEqual([second]);
+  const { readTo } = turn.after(0);
+  expect(turn.after(readTo)).toEqual({ movements: [], readTo });
 });
 
 test('un cambio que no se pudo guardar no se informa', () => {

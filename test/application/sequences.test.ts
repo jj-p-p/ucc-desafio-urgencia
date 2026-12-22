@@ -5,7 +5,7 @@ import { ApplicationError } from '../../src/application/errors.ts';
 import type { OrderResult, Store } from '../../src/application/ports.ts';
 import { loadTurnState } from '../../src/application/turn-state.ts';
 import type { AlertView, Board, CategoryNumber, IncomingEvent } from '../../src/contract.ts';
-import { sharePatientMovements } from '../../src/patient-movements.ts';
+import { readPatientMovements } from '../../src/patient-movements.ts';
 import { openSimulatorStore } from '../../src/simulator/store.ts';
 import {
   type BedReply,
@@ -407,15 +407,17 @@ test('con cualquier secuencia de eventos, fallas, cortes y reinicios nadie se pi
         // El sistema de camas lleva su propia cuenta, solo con los movimientos que recibe.
         const ward = openSimulatorStore(':memory:');
         let isWardDown = false;
-        const movements = sharePatientMovements({
-          store: fragile.store,
-          simulator: { ...ward, lastHeard: (id) => (isWardDown ? null : ward.lastHeard(id)) },
-          log: (_, data) => expect.fail(String(data?.error)),
-        });
+        const movements = readPatientMovements(fragile.store);
+        const deliver = (id: string) => {
+          const heard = ward.lastHeard(id);
+          if (isWardDown || heard === null) return;
+          ward.hear(id, movements.after(id, heard).movements);
+        };
+        movements.onChange(deliver);
         let service = startService({ store: movements.store });
         const turnId = service.app.createTurn({ datos, inicio: time('06:00') }).turno.turno_id;
         ward.createSpace(turnId, 1);
-        movements.deliver(turnId);
+        deliver(turnId);
         const unsaved: string[] = [];
         service.beds.reply = ({ key }) => {
           const isRequesting = saved
@@ -460,7 +462,7 @@ test('con cualquier secuencia de eventos, fallas, cortes y reinicios nadie se pi
             fragile.heal();
             service.app.controlSimulator(turnId, { caido: action.caido });
             isWardDown = action.caido;
-            movements.deliver(turnId);
+            deliver(turnId);
           } else if (action.type === 'fail') fragile.failOnce(action.after);
           else if (action.type === 'crash') {
             fragile.dieAfter(action.after);
@@ -469,7 +471,6 @@ test('con cualquier secuencia de eventos, fallas, cortes y reinicios nadie se pi
             fragile.dieAfter(0);
             await service.timers.advance(0);
             fragile.heal();
-            movements.forget(turnId);
             service = service.restart(action.ms);
             connect();
           } else {
@@ -485,7 +486,7 @@ test('con cualquier secuencia de eventos, fallas, cortes y reinicios nadie se pi
         reply = 'ok';
         service.app.controlSimulator(turnId, { caido: false });
         isWardDown = false;
-        movements.deliver(turnId);
+        deliver(turnId);
         await service.timers.advance(30 * MINUTE);
         check();
         const { hora, fin } = service.app.board(turnId).reloj;

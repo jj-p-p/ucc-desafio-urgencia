@@ -1,52 +1,24 @@
-import type { ApplicationDependencies, LogRecord, Store } from './application/ports.ts';
+import type { LogRecord, Store } from './application/ports.ts';
 import type { ClinicalEvent } from './domain/types.ts';
-import type { Movement, RunningSimulator } from './simulator/types.ts';
+import type { Movement } from './simulator/types.ts';
 
 /**
- * Lleva al sistema de camas simulado los movimientos de cada turno, como haría el sistema de
- * admisión de un hospital. La aplicación no participa: esto lee lo que ya quedó en el diario. Por eso
- * un corte o una caída no pierden nada, y al volver se sigue desde el último recibido.
+ * Los movimientos de pacientes de cada turno, como los tendría el sistema de admisión de un
+ * hospital. La aplicación no participa: se leen de lo que ya quedó en el diario. Por eso un corte
+ * o una caída no pierden nada, y siempre se puede seguir desde el último recibido.
  */
 export interface PatientMovements {
-  /** El mismo diario. Tras cada cambio guardado reparte lo nuevo. */
+  /** El mismo diario. Tras cada cambio guardado avisa de qué turnos son. */
   readonly store: Store;
-  deliver(turnId: string): void;
-  forget(turnId: string): void;
+  /** Los que hay después de esa secuencia, y hasta dónde se leyó. */
+  after(turnId: string, sequence: number): { movements: Movement[]; readTo: number };
+  /** Uno solo. Se llama después de guardar: lo que haga no deshace nada. */
+  onChange(listener: (turnId: string) => void): void;
 }
 
-export function sharePatientMovements({
-  store,
-  simulator,
-  log,
-}: {
-  readonly store: Store;
-  readonly simulator: Pick<RunningSimulator, 'lastHeard' | 'hear'>;
-  readonly log: ApplicationDependencies['log'];
-}): PatientMovements {
-  /** Hasta dónde se leyó cada bitácora: casi ninguna entrada es un movimiento. */
-  const read = new Map<string, number>();
+export function readPatientMovements(store: Store): PatientMovements {
   const changed = new Set<string>();
-
-  function send(turnId: string): void {
-    const heard = simulator.lastHeard(turnId);
-    if (heard === null) return;
-    const after = Math.max(heard, read.get(turnId) ?? 0);
-    const entries = store.log(turnId, after, Number.MAX_SAFE_INTEGER);
-    const last = entries.at(-1);
-    if (!last) return;
-    const movements = movementsIn(entries, () => store.receipts(turnId).map(({ event }) => event));
-    if (movements.length > 0) simulator.hear(turnId, movements);
-    read.set(turnId, last.sequence);
-  }
-
-  /** Lo que ya se guardó vale aunque el sistema de camas falle: se repite con el próximo cambio. */
-  function deliver(turnId: string): void {
-    try {
-      send(turnId);
-    } catch (error) {
-      log('El sistema de camas simulado no recibió los movimientos.', { error: String(error) });
-    }
-  }
+  let notify: (turnId: string) => void = () => {};
 
   return {
     store: {
@@ -58,12 +30,21 @@ export function sharePatientMovements({
       transaction(work) {
         changed.clear();
         const result = store.transaction(work);
-        for (const turnId of changed) deliver(turnId);
+        for (const turnId of changed) notify(turnId);
         return result;
       },
     },
-    deliver,
-    forget: (turnId) => void read.delete(turnId),
+    after(turnId, sequence) {
+      const entries = store.log(turnId, sequence, Number.MAX_SAFE_INTEGER);
+      const events = () => store.receipts(turnId).map(({ event }) => event);
+      return {
+        movements: movementsIn(entries, events),
+        readTo: entries.at(-1)?.sequence ?? sequence,
+      };
+    },
+    onChange(listener) {
+      notify = listener;
+    },
   };
 }
 

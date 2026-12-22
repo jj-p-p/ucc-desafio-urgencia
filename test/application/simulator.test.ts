@@ -5,7 +5,8 @@ import { expect, onTestFinished, test } from 'vitest';
 import { createApplication } from '../../src/application/application.ts';
 import type { Store } from '../../src/application/ports.ts';
 import { createBedGateway } from '../../src/bed-gateway.ts';
-import { sharePatientMovements } from '../../src/patient-movements.ts';
+import { createBedSystemControl } from '../../src/bed-system-control.ts';
+import { readPatientMovements } from '../../src/patient-movements.ts';
 import { openStore } from '../../src/persistence/store.ts';
 import { startSimulator } from '../../src/simulator/server.ts';
 import { assignments, until } from '../simulator/support.ts';
@@ -30,7 +31,16 @@ async function realService(store: Store, database: string, now = 0) {
     host: '127.0.0.1',
     port: 0,
   });
-  const movements = sharePatientMovements({ store, simulator, log: () => {} });
+  const movements = readPatientMovements(store);
+  const beds = createBedGateway({
+    url: simulator.url,
+    control: createBedSystemControl(simulator.url),
+    movements,
+    timers,
+    random: () => 0,
+    timeScale: 1,
+    log: () => {},
+  });
   const app = createApplication({
     store: movements.store,
     timers,
@@ -40,10 +50,15 @@ async function realService(store: Store, database: string, now = 0) {
     newSeed: () => 7,
     newEventId: () => 'orden',
     officialEvents: [],
-    beds: createBedGateway({ simulator, movements, timers, random: () => 0, timeScale: 1 }),
+    beds,
     log: () => {},
   });
-  return { app, timers, simulator };
+  const close = async () => {
+    await app.close();
+    await beds.settle();
+    await simulator.close();
+  };
+  return { app, timers, simulator, close };
 }
 
 /** Hace pasar el tiempo del servicio mientras la red responde en tiempo real. */
@@ -72,8 +87,7 @@ test('pide box al simulador, se recupera de una caída y no duplica al reiniciar
   first.app.requestBox(turno_id, 'Q');
   await advanceUntil(first.timers, () => assignmentOf(board(), 'Q')?.estado === 'pendiente_de_box');
   const box = assignmentOf(board(), 'P')?.box;
-  await first.app.close();
-  await first.simulator.close();
+  await first.close();
   firstStore.close();
 
   const secondStore = openStore(diary);
@@ -87,14 +101,12 @@ test('pide box al simulador, se recupera de una caída y no duplica al reiniciar
   const space = `${second.simulator.url}/espacios/${turno_id}`;
   const reserved = (await assignments(space)) as Array<{ clave: string }>;
   expect(reserved.map(({ clave }) => clave).sort()).toEqual([keyFor('P'), keyFor('Q')]);
-  await second.app.close();
-  await second.simulator.close();
+  await second.close();
   secondStore.close();
 });
 
 test('si la atención empieza con la solicitud en vuelo, encuentra en el simulador el box sin uso', async () => {
-  const { app, timers, simulator } = await realService(memoryStore(), ':memory:');
-  onTestFinished(() => simulator.close());
+  const { app, timers, simulator, close } = await realService(memoryStore(), ':memory:');
   const { turno_id } = app.createTurn({ datos: 'vacio', inicio: time('06:00') }).turno;
   const { send, unused } = shortcuts({ app }, turno_id);
   const space = `${simulator.url}/espacios/${turno_id}`;
@@ -113,5 +125,5 @@ test('si la atención empieza con la solicitud en vuelo, encuentra en el simulad
   expect(app.patient(turno_id, 'P').asignaciones).toMatchObject([
     { estado: 'cerrada', box: 'BOX-1' },
   ]);
-  await app.close();
+  await close();
 });

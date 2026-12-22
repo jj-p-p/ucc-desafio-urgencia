@@ -147,9 +147,9 @@ test('una clave usada con otro paciente responde 409 y no cambia nada', async ()
 
 test('dos solicitudes a la vez reciben boxes distintos, sin nadie adentro', async () => {
   const simulator = await runSimulator();
-  simulator.createSpace('a', SEED);
-  simulator.createSpace('b', SEED);
-  simulator.hear('a', [
+  await simulator.openSpace('a', { seed: SEED, isDown: false });
+  await simulator.openSpace('b', { seed: SEED, isDown: false });
+  await simulator.hear('a', [
     { kind: 'entered', sequence: 1, id: 'I-1', patientId: 'PAC-1', box: 'BOX-1', at: 10 },
     { kind: 'entered', sequence: 2, id: 'I-2', patientId: 'PAC-2', box: 'BOX-3', at: 10 },
   ]);
@@ -165,16 +165,13 @@ test('dos solicitudes a la vez reciben boxes distintos, sin nadie adentro', asyn
 
   // Lo que pasa en un espacio no cuenta en otro, ni en uno nuevo con el mismo nombre.
   expect((await assignNow(two, key)).body).toMatchObject({ box: 'BOX-1' });
-  simulator.removeSpace('a');
-  simulator.createSpace('a', SEED);
+  await simulator.removeSpace('a');
+  await simulator.openSpace('a', { seed: SEED, isDown: false });
   expect((await assignNow(one, key)).body).toMatchObject({ box: 'BOX-1' });
 });
 
 test('caído no recibe movimientos; al volver dice desde cuál seguir', async () => {
   const simulator = await runSimulator();
-  simulator.createSpace('a', SEED);
-  expect(simulator.lastHeard('a')).toBe(0);
-  expect(simulator.lastHeard('otro')).toBeNull();
   const entered = {
     kind: 'entered' as const,
     sequence: 7,
@@ -183,19 +180,60 @@ test('caído no recibe movimientos; al volver dice desde cuál seguir', async ()
     box: 'BOX-1',
     at: 1,
   };
-  simulator.setDown('a', true);
-  simulator.hear('a', [entered]);
-  expect(simulator.lastHeard('a')).toBeNull();
-  simulator.setDown('a', false);
-  expect(simulator.lastHeard('a')).toBe(0);
-  simulator.hear('a', [entered]);
-  expect(simulator.lastHeard('a')).toBe(7);
+  expect(await simulator.openSpace('a', { seed: SEED, isDown: false })).toBe(0);
+  await simulator.openSpace('a', { seed: SEED, isDown: true });
+  await expect(simulator.hear('a', [entered])).rejects.toThrow('503');
+  expect(await simulator.openSpace('a', { seed: SEED, isDown: false })).toBe(0);
+  expect(await simulator.hear('a', [entered])).toBe(7);
+  expect(await simulator.openSpace('a', { seed: SEED, isDown: false })).toBe(7);
+  await expect(simulator.hear('otro', [entered])).rejects.toThrow('404');
+});
+
+const PUT_SPACE = '{"semilla":1,"caido":false}';
+const MOVEMENT = { sequence: 1, id: 'I', kind: 'entered', patientId: 'P', box: 'BOX-1', at: 1 };
+const moved = (change: object) => JSON.stringify({ movimientos: [{ ...MOVEMENT, ...change }] });
+
+test.each([
+  ['PUT', '/espacios/a', '{', 400],
+  ['PUT', '/espacios/a', '{"semilla":"1","caido":false}', 400],
+  ['PUT', '/espacios/a', '{"semilla":1}', 400],
+  ['PUT', '/espacios/a', ' '.repeat(20_000), 413],
+  ['PUT', '/espacios/%E0%A4%A', PUT_SPACE, 404],
+  ['PUT', '/espacios/principal', PUT_SPACE, 404],
+  ['DELETE', '/espacios/principal', undefined, 404],
+  ['POST', '/espacios/principal/movimientos', moved({}), 404],
+  ['GET', '/espacios/b', undefined, 405],
+  ['PUT', '/espacios/b/movimientos', moved({}), 405],
+  ['POST', '/espacios/b/movimientos', '{', 400],
+  ['POST', '/espacios/b/movimientos', '{"movimientos":{}}', 400],
+  ['POST', '/espacios/b/movimientos', moved({ sequence: 'uno' }), 400],
+  ['POST', '/espacios/b/movimientos', moved({ id: null }), 400],
+  ['POST', '/espacios/b/movimientos', moved({ kind: 'otro' }), 400],
+  ['POST', '/espacios/b/movimientos', moved({ patientId: 1 }), 400],
+  ['POST', '/espacios/b/movimientos', moved({ box: null }), 400],
+  ['POST', '/espacios/b/movimientos', moved({ at: 'ayer' }), 400],
+  ['DELETE', '/espacios/no-existe', undefined, 200],
+])('control: %s %s con %s responde %i', async (method, path, body, status) => {
+  const simulator = await runSimulator();
+  await simulator.openSpace('b', { seed: SEED, isDown: false });
+  expect((await send(method, `${simulator.url}${path}`, body)).status).toBe(status);
+  expect(await simulator.openSpace('b', { seed: SEED, isDown: false })).toBe(0);
+});
+
+test('una caída simulada sigue después de reiniciar', async () => {
+  const database = join(temporaryDirectory(), 'camas.sqlite');
+  const first = await runSimulator({ database });
+  await first.openSpace('a', { seed: SEED, isDown: true });
+  await first.close();
+  const second = await runSimulator({ database });
+  expect((await send('GET', `${second.url}/espacios/a/estado`)).status).toBe(503);
+  await second.close();
 });
 
 test('cada espacio es independiente y desaparece al eliminarlo', async () => {
   const simulator = await runSimulator();
-  simulator.createSpace('turno uno', SEED);
-  simulator.createSpace('turno-dos', SEED);
+  await simulator.openSpace('turno uno', { seed: SEED, isDown: false });
+  await simulator.openSpace('turno-dos', { seed: SEED, isDown: false });
   const one = `${simulator.url}/espacios/turno%20uno`;
   const two = `${simulator.url}/espacios/turno-dos`;
   const key = keyWith(SEED, succeeds);
@@ -207,7 +245,7 @@ test('cada espacio es independiente y desaparece al eliminarlo', async () => {
   });
   expect(await assignments(simulator.url)).toEqual([]);
 
-  simulator.removeSpace('turno uno');
+  await simulator.removeSpace('turno uno');
   expect((await send('GET', `${one}/estado`)).status).toBe(404);
   expect((await assign(one, key)).status).toBe(404);
   expect(await assignments(two)).toHaveLength(1);
@@ -218,37 +256,33 @@ test('la suerte depende de la semilla del espacio', async () => {
   const key = keyWith(SEED, succeeds);
   let seed = SEED;
   while (!drawAttempt(seed, key, 1).fails) seed++;
-  simulator.createSpace('otro', seed);
+  await simulator.openSpace('otro', { seed, isDown: false });
   expect((await assignNow(simulator.url, key)).status).toBe(200);
   expect((await assignNow(`${simulator.url}/espacios/otro`, key)).status).toBe(503);
 });
 
 test('caído responde 503 a todo, tras la latencia en /asignar, y no asigna', async () => {
   const simulator = await runSimulator();
-  simulator.createSpace('a', SEED);
+  await simulator.openSpace('a', { seed: SEED, isDown: false });
   const base = `${simulator.url}/espacios/a`;
   const key = keyWith(SEED, succeeds, succeeds);
 
-  simulator.setDown('a', true);
-  expect([simulator.isDown('a'), simulator.isDown('principal')]).toEqual([true, false]);
+  await simulator.openSpace('a', { seed: SEED, isDown: true });
   expect((await assignNow(base, key)).status).toBe(503);
   expect((await send('GET', `${base}/estado`)).status).toBe(503);
   expect((await send('GET', `${simulator.url}/estado`)).status).toBe(200);
 
-  simulator.setDown('a', false);
-  expect(simulator.isDown('a')).toBe(false);
+  await simulator.openSpace('a', { seed: SEED, isDown: false });
   expect(await assignments(base)).toEqual([]);
   expect((await assignNow(base, key)).status).toBe(200);
 });
 
-test('un espacio nuevo no hereda la caída del que se eliminó, y no se puede caer uno que no existe', async () => {
+test('un espacio nuevo no hereda nada del que se eliminó', async () => {
   const simulator = await runSimulator();
-  simulator.createSpace('a', SEED);
-  simulator.setDown('a', true);
-  simulator.removeSpace('a');
-  expect(() => simulator.setDown('a', true)).toThrow('no existe');
-  simulator.createSpace('a', SEED);
-  expect(simulator.isDown('a')).toBe(false);
+  await simulator.openSpace('a', { seed: SEED, isDown: true });
+  await simulator.removeSpace('a');
+  await simulator.openSpace('a', { seed: SEED, isDown: false });
+  expect(await assignments(`${simulator.url}/espacios/a`)).toEqual([]);
 });
 
 test('al reiniciar con archivo conserva espacios, asignaciones e intentos', async () => {
@@ -256,7 +290,7 @@ test('al reiniciar con archivo conserva espacios, asignaciones e intentos', asyn
   const assigned = keyWith(SEED, succeeds, succeeds);
   const pending = keyWith(SEED, fails, succeeds);
   const first = await runSimulator({ database });
-  first.createSpace('a', SEED);
+  await first.openSpace('a', { seed: SEED, isDown: false });
   await assignNow(`${first.url}/espacios/a`, assigned, 'PAC-201');
   await assignNow(`${first.url}/espacios/a`, pending, 'PAC-202');
   await first.close();
@@ -345,10 +379,10 @@ test('corta un cuerpo que supera el tope sin esperar a que termine', async () =>
 
 test('si el espacio se elimina mientras llega el cuerpo, responde 404', async () => {
   const simulator = await runSimulator();
-  simulator.createSpace('a', SEED);
+  await simulator.openSpace('a', { seed: SEED, isDown: false });
   const body = JSON.stringify({ paciente_id: 'PAC-1', clave: 'x' });
   const { socket, received } = await openPost(simulator.url, '/espacios/a/asignar', body.length);
-  simulator.removeSpace('a');
+  await simulator.removeSpace('a');
   socket.write(body);
   await until(() => received.text.includes('No existe.'));
   expect(received.text).toContain('HTTP/1.1 404');

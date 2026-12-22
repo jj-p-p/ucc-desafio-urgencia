@@ -13,7 +13,8 @@ import type { Movement, StateBody } from './types.ts';
 
 /**
  * `heard` es la secuencia del último movimiento recibido: lo que se repite no vuelve a contar. Un
- * movimiento anulado se borra: es la memoria de quién está dónde, no un historial.
+ * movimiento anulado se borra: es la memoria de quién está dónde, no un historial. `down` es una
+ * caída simulada: se guarda para que un reinicio no la termine.
  *
  * `position` es el orden en que se asignó dentro del espacio; null si aún no tiene box. */
 const SCHEMA = `
@@ -22,7 +23,8 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS spaces (
     id TEXT PRIMARY KEY,
     seed REAL NOT NULL,
-    heard INTEGER NOT NULL DEFAULT 0
+    heard INTEGER NOT NULL DEFAULT 0,
+    down INTEGER NOT NULL DEFAULT 0
   ) STRICT;
   CREATE TABLE IF NOT EXISTS keys (
     space_id TEXT NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
@@ -46,22 +48,20 @@ const SCHEMA = `
   ) STRICT;
 `;
 
-/** Antes el box no se guardaba: salía de la posición. Quien ya tenía uno conserva el mismo. */
-const ADD_BOXES = `
-  BEGIN IMMEDIATE;
-  ALTER TABLE keys ADD COLUMN box TEXT;
-  UPDATE keys SET box = 'BOX-' || ((position - 1) % 8 + 1) WHERE position IS NOT NULL;
-  COMMIT;
-`;
-
-const ADD_HEARD = 'ALTER TABLE spaces ADD COLUMN heard INTEGER NOT NULL DEFAULT 0';
+export interface Space {
+  readonly id: string;
+  readonly seed: number;
+  /** Caído: no asigna ni recibe nada. */
+  readonly down: boolean;
+}
 
 export interface SimulatorStore {
   /** Si el espacio ya existe conserva su semilla y sus asignaciones. */
   createSpace(id: string, seed: number): void;
   removeSpace(id: string): void;
   /** Null si el espacio no existe. */
-  seedOf(spaceId: string): number | null;
+  spaceOf(id: string): Space | null;
+  setDown(id: string, down: boolean): void;
   /** Número de este intento de la clave, desde 1. Null si la clave ya es de otro paciente. */
   registerAttempt(spaceId: string, key: string, patientId: string): number | null;
   /** Box de una clave ya registrada. Repetirlo devuelve el mismo, aunque los boxes cambien. */
@@ -82,11 +82,6 @@ export function openSimulatorStore(path: string): SimulatorStore {
   const database = new DatabaseSync(path);
   try {
     database.exec(SCHEMA);
-    const hasColumn = (table: string, column: string) =>
-      database.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column) !==
-      undefined;
-    if (!hasColumn('keys', 'box')) database.exec(ADD_BOXES);
-    if (!hasColumn('spaces', 'heard')) database.exec(ADD_HEARD);
   } catch (error) {
     database.close();
     throw error;
@@ -94,7 +89,8 @@ export function openSimulatorStore(path: string): SimulatorStore {
 
   const insertSpace = database.prepare('INSERT OR IGNORE INTO spaces (id, seed) VALUES (?, ?)');
   const deleteSpace = database.prepare('DELETE FROM spaces WHERE id = ?');
-  const selectSeed = database.prepare('SELECT seed FROM spaces WHERE id = ?');
+  const selectSpace = database.prepare('SELECT seed, down FROM spaces WHERE id = ?');
+  const updateDown = database.prepare('UPDATE spaces SET down = ? WHERE id = ?');
   const countAttempt = database.prepare(`
     INSERT INTO keys (space_id, key, patient_id, attempts) VALUES (?, ?, ?, 1)
     ON CONFLICT (space_id, key) DO UPDATE SET attempts = attempts + 1
@@ -140,9 +136,12 @@ export function openSimulatorStore(path: string): SimulatorStore {
     removeSpace(id) {
       deleteSpace.run(id);
     },
-    seedOf(spaceId) {
-      const row = selectSeed.get(spaceId) as { seed: number } | undefined;
-      return row?.seed ?? null;
+    spaceOf(id) {
+      const row = selectSpace.get(id) as { seed: number; down: number } | undefined;
+      return row ? { id, seed: row.seed, down: row.down === 1 } : null;
+    },
+    setDown(id, down) {
+      updateDown.run(Number(down), id);
     },
     registerAttempt(spaceId, key, patientId) {
       const row = countAttempt.get(spaceId, key, patientId) as { attempts: number } | undefined;

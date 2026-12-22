@@ -2,9 +2,9 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
-import { startService } from '../../src/service.ts';
 import { openSimulatorStore } from '../../src/simulator/store.ts';
 import { assign, assignments } from '../simulator/support.ts';
+import { startSystems } from '../support/systems.ts';
 import { createClient } from './client.ts';
 import {
   arrival,
@@ -20,7 +20,7 @@ const simulatorMain = fileURLToPath(new URL('../../src/simulator/main.ts', impor
 
 test('con el servicio apagado, camas sabe quién está en cada box, responde y entrega uno vacío', async () => {
   const files = temporaryFiles();
-  const service = await startService({
+  const service = await startSystems({
     ...files,
     bedTimeScale: 0.01,
     host: '127.0.0.1',

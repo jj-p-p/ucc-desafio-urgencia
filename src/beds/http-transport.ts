@@ -14,7 +14,7 @@ function parse(body: string): unknown {
  * Con `node:http` y no con `fetch`, que repite por su cuenta una solicitud respondida con 421 y
  * deja conexiones abiertas: los intentos los cuenta solo el conector. Tampoco sigue redirecciones.
  */
-function send(
+export function requestJson(
   method: string,
   url: string,
   signal: AbortSignal,
@@ -43,12 +43,12 @@ function send(
 export function createHttpTransport(baseUrl: string): BedTransport {
   return {
     assign: ({ patientId, key }, signal) =>
-      send(
+      requestJson(
         'POST',
         `${baseUrl}/asignar`,
         signal,
         JSON.stringify({ paciente_id: patientId, clave: key }),
       ),
-    list: (signal) => send('GET', `${baseUrl}/estado`, signal),
+    list: (signal) => requestJson('GET', `${baseUrl}/estado`, signal),
   };
 }

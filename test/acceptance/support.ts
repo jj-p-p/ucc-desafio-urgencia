@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { onTestFinished } from 'vitest';
 import type { AlertView, IncomingEvent, LogEntryView, QueueRow } from '../../src/contract.ts';
-import { startService } from '../../src/service.ts';
 import { drawAttempt } from '../../src/simulator/draws.ts';
 import { openSimulatorStore } from '../../src/simulator/store.ts';
 import type { Draw } from '../../src/simulator/types.ts';
+import { startSystems } from '../support/systems.ts';
 import { type Client, createClient } from './client.ts';
 
 export const EVENTS_FILE = fileURLToPath(new URL('../fixtures/eventos.jsonl', import.meta.url));
@@ -35,7 +35,7 @@ export async function openService(
   files: Files = { database: ':memory:', simulatorDatabase: ':memory:' },
   bedTimeScale = 0.2,
 ): Promise<Client> {
-  const service = await startService({
+  const service = await startSystems({
     ...files,
     bedTimeScale,
     host: '127.0.0.1',

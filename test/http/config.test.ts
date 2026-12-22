@@ -7,7 +7,7 @@ const DEFAULTS = {
   host: '127.0.0.1',
   port: 8080,
   database: 'data/urgencia.sqlite',
-  simulatorDatabase: 'data/camas.sqlite',
+  bedSystemUrl: 'http://127.0.0.1:8090',
   bedTimeScale: 1,
   trustProxy: false,
   eventsFile: 'test/fixtures/eventos.jsonl',
@@ -36,7 +36,7 @@ test('lee todas las variables', () => {
       URGENCIA_HOST: '0.0.0.0',
       URGENCIA_PORT: '9000',
       URGENCIA_DB: '/data/a.sqlite',
-      URGENCIA_SIMULATOR_DB: '/data/b.sqlite',
+      URGENCIA_BED_URL: 'https://camas.example/sistema/',
       URGENCIA_BED_TIME_SCALE: '0.1',
       URGENCIA_TRUST_PROXY: '1',
       URGENCIA_EVENTS_FILE: 'otra.jsonl',
@@ -45,19 +45,19 @@ test('lee todas las variables', () => {
     host: '0.0.0.0',
     port: 9000,
     database: '/data/a.sqlite',
-    simulatorDatabase: '/data/b.sqlite',
+    bedSystemUrl: 'https://camas.example/sistema',
     bedTimeScale: 0.1,
     trustProxy: true,
     eventsFile: 'otra.jsonl',
   });
 });
 
-test('el simulador queda en memoria si el diario también, salvo que se indique otra cosa', () => {
-  expect(readConfig({ URGENCIA_DB: ':memory:' }).simulatorDatabase).toBe(':memory:');
-  expect(
-    readConfig({ URGENCIA_DB: ':memory:', URGENCIA_SIMULATOR_DB: 'b.sqlite' }).simulatorDatabase,
-  ).toBe('b.sqlite');
-});
+test.each(['camas:8090', 'camas', 'file:///camas'])(
+  'una dirección de camas como %s se rechaza y nombra la variable',
+  (url) => {
+    expect(() => readConfig({ URGENCIA_BED_URL: url })).toThrow('URGENCIA_BED_URL debe ser');
+  },
+);
 
 test.each([
   ['URGENCIA_PORT', '0', '65535'],

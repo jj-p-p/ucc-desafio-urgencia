@@ -1,16 +1,24 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { drawAttempt } from './draws.ts';
-import { openSimulatorStore, type SimulatorStore } from './store.ts';
-import type { RunningSimulator, SimulatorOptions, StateBody } from './types.ts';
+import { openSimulatorStore, type SimulatorStore, type Space } from './store.ts';
+import type {
+  HeardBody,
+  Movement,
+  RunningSimulator,
+  SimulatorOptions,
+  StateBody,
+} from './types.ts';
 
 const MAIN_SPACE = 'principal';
 const MAX_BODY_BYTES = 16_384;
 const ROUTE = /^(?:\/espacios\/([^/]+))?\/(asignar|estado)$/;
+/** Órdenes de la demostración, fuera del contrato. El espacio principal no las recibe. */
+const CONTROL = /^\/espacios\/([^/]+)(\/movimientos)?$/;
 
 interface Reply {
   readonly status: number;
-  readonly body: StateBody | { paciente_id: string; box: string } | { error: string };
+  readonly body: StateBody | HeardBody | { paciente_id: string; box: string } | { error: string };
 }
 
 export interface AssignRequest {
@@ -29,11 +37,7 @@ function failure(status: number, error: string): Reply {
  */
 export function receiveAssign(
   store: SimulatorStore,
-  space: {
-    readonly id: string;
-    readonly seed: number;
-    readonly down: boolean;
-  },
+  space: Space,
   { patientId, key }: AssignRequest,
 ): { readonly reply: Reply; readonly latencyMs: number } {
   const attempt = store.registerAttempt(space.id, key, patientId);
@@ -51,9 +55,14 @@ export function receiveAssign(
 function parseRoute(url: string): { space: string; action: string } | null {
   const match = ROUTE.exec(url.split('?', 1)[0] ?? '');
   const action = match?.[2];
-  if (!action) return null;
+  const space = decode(match?.[1] ?? MAIN_SPACE);
+  return action && space !== null ? { space, action } : null;
+}
+
+/** Null si está mal codificado. */
+function decode(text: string): string | null {
   try {
-    return { space: decodeURIComponent(match[1] ?? MAIN_SPACE), action };
+    return decodeURIComponent(text);
   } catch {
     return null;
   }
@@ -81,6 +90,32 @@ function parseAssign(text: string): AssignRequest | null {
   }
 }
 
+function parseSpace(text: string): { seed: number; isDown: boolean } | null {
+  try {
+    const { semilla: seed, caido: isDown } = JSON.parse(text);
+    return Number.isFinite(seed) && typeof isDown === 'boolean' ? { seed, isDown } : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseMovements(text: string): Movement[] | null {
+  try {
+    const { movimientos: movements } = JSON.parse(text);
+    return Array.isArray(movements) && movements.every(isMovement) ? movements : null;
+  } catch {
+    return null;
+  }
+}
+
+function isMovement(value: unknown): value is Movement {
+  const { sequence, id, kind, patientId, box, at } = Object(value);
+  if (!Number.isSafeInteger(sequence) || typeof id !== 'string') return false;
+  if (kind === 'annulled') return true;
+  if (typeof patientId !== 'string' || !Number.isSafeInteger(at)) return false;
+  return kind === 'left' || (kind === 'entered' && typeof box === 'string');
+}
+
 function send(response: ServerResponse, { status, body }: Reply): void {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(body));
@@ -89,8 +124,6 @@ function send(response: ServerResponse, { status, body }: Reply): void {
 export async function startSimulator(options: SimulatorOptions): Promise<RunningSimulator> {
   const store = openSimulatorStore(options.database);
   store.createSpace(MAIN_SPACE, options.seed);
-  // No se guarda: tras un reinicio, quien provocó la caída la vuelve a indicar.
-  const down = new Set<string>();
   const waiting = new Set<NodeJS.Timeout>();
 
   function sendAfter(ms: number, response: ServerResponse, reply: Reply): void {
@@ -103,9 +136,53 @@ export async function startSimulator(options: SimulatorOptions): Promise<Running
     });
   }
 
+  const heardReply = (id: string): Reply => ({
+    status: 200,
+    body: { ultimo_movimiento: store.lastHeard(id) ?? 0 },
+  });
+
+  /** Null si no es una de estas órdenes. */
+  async function control(request: IncomingMessage, path: string): Promise<Reply | null> {
+    const match = CONTROL.exec(path);
+    if (!match?.[1]) return null;
+    const id = decode(match[1]);
+    if (id === null || id === MAIN_SPACE) return failure(404, 'No existe.');
+    const { method } = request;
+    const isMovements = match[2] !== undefined;
+    if (!(isMovements ? ['POST'] : ['PUT', 'DELETE']).includes(method ?? '')) {
+      return failure(405, 'Método no permitido.');
+    }
+    if (method === 'DELETE') {
+      store.removeSpace(id);
+      return { status: 200, body: { ultimo_movimiento: 0 } };
+    }
+    const text = await readBody(request);
+    if (text === null) return failure(413, 'El cuerpo es demasiado grande.');
+    if (isMovements) {
+      const movements = parseMovements(text);
+      if (!movements) return failure(400, 'Se espera {"movimientos"}.');
+      const known = store.spaceOf(id);
+      if (!known) return failure(404, 'No existe.');
+      if (known.down) return failure(503, 'Sistema de camas no disponible.');
+      store.hear(id, movements);
+      return heardReply(id);
+    }
+    const space = parseSpace(text);
+    if (!space) return failure(400, 'Se espera {"semilla", "caido"}.');
+    store.createSpace(id, space.seed);
+    store.setDown(id, space.isDown);
+    return heardReply(id);
+  }
+
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const controlled = await control(request, request.url ?? '');
+    if (controlled) {
+      send(response, controlled);
+      return;
+    }
     const route = parseRoute(request.url ?? '');
-    if (!route || store.seedOf(route.space) === null) {
+    const known = route && store.spaceOf(route.space);
+    if (!known) {
       send(response, failure(404, 'No existe.'));
       return;
     }
@@ -117,9 +194,9 @@ export async function startSimulator(options: SimulatorOptions): Promise<Running
     }
 
     if (route.action === 'estado') {
-      const reply = down.has(route.space)
+      const reply = known.down
         ? failure(503, 'Sistema de camas no disponible.')
-        : { status: 200, body: { asignaciones: store.assignments(route.space) } };
+        : { status: 200, body: { asignaciones: store.assignments(known.id) } };
       send(response, reply);
       return;
     }
@@ -136,12 +213,11 @@ export async function startSimulator(options: SimulatorOptions): Promise<Running
       return;
     }
     // El espacio pudo eliminarse mientras llegaba el cuerpo.
-    const seed = store.seedOf(route.space);
-    if (seed === null) {
+    const space = store.spaceOf(route.space);
+    if (!space) {
       send(response, failure(404, 'No existe.'));
       return;
     }
-    const space = { id: route.space, seed, down: down.has(route.space) };
     const { reply, latencyMs } = receiveAssign(store, space, assign);
     sendAfter(latencyMs, response, reply);
   }
@@ -174,21 +250,6 @@ export async function startSimulator(options: SimulatorOptions): Promise<Running
 
   return {
     url: `http://${host}:${port}`,
-    createSpace: (id, seed) => store.createSpace(id, seed),
-    removeSpace(id) {
-      store.removeSpace(id);
-      down.delete(id);
-    },
-    setDown(id, isDown) {
-      if (store.seedOf(id) === null) throw new Error('El espacio no existe.');
-      if (isDown) down.add(id);
-      else down.delete(id);
-    },
-    isDown: (id) => down.has(id),
-    lastHeard: (id) => (down.has(id) ? null : store.lastHeard(id)),
-    hear(id, movements) {
-      if (!down.has(id)) store.hear(id, movements);
-    },
     close() {
       closing ??= shutDown();
       return closing;

@@ -4,15 +4,15 @@ import { fileURLToPath } from 'node:url';
 import { createApplication } from './application/application.ts';
 import type { ApplicationDependencies } from './application/ports.ts';
 import { createBedGateway } from './bed-gateway.ts';
+import { createBedSystemControl } from './bed-system-control.ts';
 import { systemTimers } from './beds/timers.ts';
 import type { ServiceConfig } from './config.ts';
 import { parser } from './domain/parse.ts';
 import type { ClinicalEvent } from './domain/types.ts';
 import { startHttp } from './http/server.ts';
 import { loadStaticFiles } from './http/static-files.ts';
-import { sharePatientMovements } from './patient-movements.ts';
+import { readPatientMovements } from './patient-movements.ts';
 import { openStore } from './persistence/store.ts';
-import { startSimulator } from './simulator/server.ts';
 
 export interface RunningService {
   /** Por ejemplo `http://127.0.0.1:8080`, sin barra final. */
@@ -32,21 +32,17 @@ export async function startService(config: ServiceConfig): Promise<RunningServic
   const store = await opening('el diario', config.database, openStore);
   starting.defer(() => store.close());
 
-  const simulator = await opening(
-    'el sistema de camas simulado',
-    config.simulatorDatabase,
-    (path) =>
-      startSimulator({
-        seed: 1,
-        timeScale: config.bedTimeScale,
-        database: path,
-        host: '127.0.0.1',
-        port: 0,
-      }),
-  );
-  starting.defer(() => simulator.close());
-
-  const movements = sharePatientMovements({ store, simulator, log });
+  const movements = readPatientMovements(store);
+  const beds = createBedGateway({
+    url: config.bedSystemUrl,
+    control: createBedSystemControl(config.bedSystemUrl),
+    movements,
+    timers: systemTimers,
+    random: Math.random,
+    timeScale: config.bedTimeScale,
+    log,
+  });
+  starting.defer(() => beds.settle());
   const application = createApplication({
     store: movements.store,
     timers: systemTimers,
@@ -56,13 +52,7 @@ export async function startService(config: ServiceConfig): Promise<RunningServic
     newSeed: () => randomInt(1_000_000),
     newEventId: randomUUID,
     officialEvents,
-    beds: createBedGateway({
-      simulator,
-      movements,
-      timers: systemTimers,
-      random: Math.random,
-      timeScale: config.bedTimeScale,
-    }),
+    beds,
     log,
   });
   starting.defer(() => application.close());

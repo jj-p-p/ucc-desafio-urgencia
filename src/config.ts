@@ -4,16 +4,14 @@ export interface ServiceConfig {
   readonly port: number;
   /** Archivo del diario, o `:memory:`. */
   readonly database: string;
-  /** Archivo del sistema de camas simulado, o `:memory:`. */
-  readonly simulatorDatabase: string;
+  /** Dónde responde el sistema de camas, sin barra final. Es otro proceso. */
+  readonly bedSystemUrl: string;
   /** Multiplica demoras, límites y pausas del sistema de camas: 0.1 es diez veces más rápido. */
   readonly bedTimeScale: number;
   readonly trustProxy: boolean;
   /** Jornada de ejemplo, en JSON Lines. */
   readonly eventsFile: string;
 }
-
-const IN_MEMORY = ':memory:';
 
 /** Lanza con un mensaje para quien opera si algún valor no sirve. */
 export function readConfig(
@@ -33,7 +31,10 @@ export function readConfig(
     return value;
   }
 
-  const database = text('URGENCIA_DB', 'data/urgencia.sqlite');
+  const bedSystemUrl = text('URGENCIA_BED_URL', 'http://127.0.0.1:8090').replace(/\/+$/, '');
+  if (!/^https?:$/.test(URL.parse(bedSystemUrl)?.protocol ?? '')) {
+    throw new Error('URGENCIA_BED_URL debe ser una dirección http, como http://127.0.0.1:8090.');
+  }
   return {
     host: text('URGENCIA_HOST', '127.0.0.1'),
     port: number(
@@ -42,11 +43,8 @@ export function readConfig(
       (value) => Number.isInteger(value) && value >= 0 && value <= 65_535,
       'un puerto entre 0 y 65535',
     ),
-    database,
-    simulatorDatabase: text(
-      'URGENCIA_SIMULATOR_DB',
-      database === IN_MEMORY ? IN_MEMORY : 'data/camas.sqlite',
-    ),
+    database: text('URGENCIA_DB', 'data/urgencia.sqlite'),
+    bedSystemUrl,
     bedTimeScale: number(
       'URGENCIA_BED_TIME_SCALE',
       '1',

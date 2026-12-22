@@ -1,25 +1,40 @@
 name: urgencia-sol1
 
+# Lo común a los dos sistemas.
+x-system: &system # Sin esto, una señal que llega mientras el sistema parte se ignora.
+  init: true
+  # Al cerrar, el tablero da hasta 5 segundos a lo que está en curso.
+  stop_grace_period: 15s
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
-  app:
-    build: .
-    image: urgencia-sol1
-    # Sin esto, una señal que llega mientras el servicio parte se ignora.
-    init: true
-    # Al cerrar, el servicio da hasta 5 segundos a lo que está en curso.
-    stop_grace_period: 15s
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+  # El tablero de la urgencia. No espera a camas para partir: funciona aunque camas no esté.
+  tablero:
+    <<: *system
+    build: { context: ., target: tablero }
+    image: urgencia-tablero
     ports: ["127.0.0.1:8080:8080"]
     volumes: ["datos:/data"]
     # `docker compose up --watch` reconstruye la misma imagen al guardar un cambio.
     develop:
       watch:
-        - { action: rebuild, path: src }
+        - { action: rebuild, path: src, ignore: [simulator/] }
         - { action: rebuild, path: web }
         - { action: rebuild, path: package.json }
         - { action: rebuild, path: pnpm-lock.yaml }
 
+  # El sistema de camas simulado: otro sistema, con sus propios datos. Solo lo ve el tablero.
+  camas:
+    <<: *system
+    build: { context: ., target: camas }
+    image: urgencia-camas
+    volumes: ["datos-camas:/data"]
+    develop:
+      watch:
+        - { action: rebuild, path: src/simulator }
+
 volumes:
   datos:
+  datos-camas:

@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { createBedGateway } from '../../src/bed-gateway.ts';
-import type { RunningSimulator } from '../../src/simulator/types.ts';
+import { type BedSystemControl, createBedSystemControl } from '../../src/bed-system-control.ts';
+import type { Movement } from '../../src/simulator/types.ts';
 import {
   assignments,
   fails,
@@ -18,31 +19,57 @@ import { recordingObserver } from './support.ts';
 
 const TURN = 'turno-1';
 
-/** El conector usa un reloj manual; la latencia del simulador es real, y por eso breve o nula. */
-function open(simulator: RunningSimulator) {
+interface Address {
+  readonly url: string;
+}
+
+const entered = (sequence: number, box = `BOX-${sequence}`): Movement => ({
+  kind: 'entered',
+  sequence,
+  id: `I-${sequence}`,
+  patientId: `PAC-${sequence}`,
+  box,
+  at: sequence,
+});
+
+/**
+ * El conector usa un reloj manual; la latencia del simulador es real, y por eso breve o nula. Con
+ * `diary.push` y `changed` ocurren movimientos en el turno.
+ */
+function open(simulator: Address, control: Partial<BedSystemControl> = {}) {
   const timers = new FakeTimers();
-  const delivered: string[] = [];
-  const movements = {
-    deliver: (turnId: string) => void delivered.push(turnId),
-    forget: (turnId: string) => void delivered.push(`sin ${turnId}`),
-  };
+  const diary: Movement[] = [];
+  const logged: string[] = [];
+  let changed: (turnId: string) => void = () => {};
   const gateway = createBedGateway({
-    simulator,
-    movements,
+    url: simulator.url,
+    control: { ...createBedSystemControl(simulator.url), ...control },
+    movements: {
+      after: (_, from) => ({
+        movements: diary.filter(({ sequence }) => sequence > from),
+        readTo: diary.at(-1)?.sequence ?? from,
+      }),
+      onChange(listener) {
+        changed = listener;
+      },
+    },
     timers,
     random: () => 0,
     timeScale: 1,
+    log: (message) => logged.push(message),
   });
   return {
     timers,
     gateway,
-    delivered,
+    diary,
+    logged,
+    changed: () => changed(TURN),
     ...recordingObserver(timers),
     signal: new AbortController().signal,
   };
 }
 
-const spaceUrl = (simulator: RunningSimulator, turn = TURN) =>
+const spaceUrl = (simulator: Address, turn = TURN) =>
   `${simulator.url}/espacios/${encodeURIComponent(turn)}`;
 
 test('pide y consulta el box en el espacio del turno', async () => {
@@ -126,7 +153,6 @@ test('la caída afecta solo a su turno', async () => {
   const two = gateway.open('dos', SEED);
 
   gateway.setDown('uno', true);
-  expect([gateway.isDown('uno'), gateway.isDown('dos')]).toEqual([true, false]);
   expect(await one.lookup('x', signal)).toEqual({ kind: 'unavailable' });
   expect(await two.lookup('x', signal)).toEqual({ kind: 'found', box: null });
 
@@ -134,16 +160,98 @@ test('la caída afecta solo a su turno', async () => {
   expect(await one.lookup('x', signal)).toEqual({ kind: 'found', box: null });
 });
 
-test('al abrir un turno y al volver de una caída, el sistema de camas recibe lo que le falta', async () => {
+test('no se puede simular la caída de un turno que no está abierto', async () => {
+  const { gateway } = open(await runSimulator());
+  expect(() => gateway.setDown(TURN, true)).toThrow('no está abierto');
+});
+
+const heard = (simulator: BedSystemControl) =>
+  simulator.openSpace(TURN, { seed: SEED, isDown: false });
+
+test('camas recibe lo ocurrido antes de abrir, cada cambio, y al volver lo de la caída', async () => {
   const simulator = await runSimulator({ timeScale: 0 });
-  const { gateway, delivered } = open(simulator);
+  const { gateway, diary, changed } = open(simulator);
+  diary.push(...Array.from({ length: 120 }, (_, index) => entered(index + 1, 'BOX-1')));
   gateway.open(TURN, SEED);
-  gateway.open(TURN, SEED);
-  expect(delivered).toEqual([TURN]);
+  await gateway.settle();
+  expect(await heard(simulator)).toBe(120);
+
+  diary.push(entered(121));
+  changed();
+  // Mientras se envía ocurre otro: tampoco se pierde.
+  diary.push(entered(122));
+  changed();
+  await gateway.settle();
+  expect(await heard(simulator)).toBe(122);
+
+  gateway.setDown(TURN, true);
+  diary.push(entered(123));
+  changed();
+  await gateway.settle();
+  expect((await send('GET', `${spaceUrl(simulator)}/estado`)).status).toBe(503);
   gateway.setDown(TURN, false);
-  expect(delivered).toEqual([TURN, TURN]);
+  await gateway.settle();
+  expect(await heard(simulator)).toBe(123);
+});
+
+test('nadie pide un box antes de que camas sepa quién está en cada uno', async () => {
+  const simulator = await runSimulator({ timeScale: 0 });
+  const { gateway, diary, observer, signal } = open(simulator);
+  diary.push(entered(1), entered(2));
+  const request = { patientId: 'PAC-9', key: keyWith(SEED, succeeds) };
+  const outcome = await gateway.open(TURN, SEED).requestBox(request, observer, signal);
+  expect(outcome).toMatchObject({ kind: 'assigned', box: 'BOX-3' });
+});
+
+test('con camas apagado avisa una vez; al volver, aunque sin memoria, recibe todo', async () => {
+  const first = await runSimulator({ timeScale: 0 });
+  const { gateway, diary, logged, changed, observer, notes, signal, timers } = open(first);
+  const connector = gateway.open(TURN, SEED);
+  await gateway.settle();
+  await first.close();
+  diary.push(entered(1));
+  changed();
+  await gateway.settle();
+  changed();
+  await gateway.settle();
+  expect(logged).toEqual(['El sistema de camas no está disponible.']);
+  expect(await connector.lookup('x', signal)).toEqual({ kind: 'unavailable' });
+
+  const second = await runSimulator({ timeScale: 0, port: Number(new URL(first.url).port) });
+  const request = { patientId: 'PAC-9', key: keyWith(SEED, succeeds) };
+  expect(await connector.requestBox(request, observer, signal)).toMatchObject({ box: 'BOX-2' });
+
+  // Pierde el espacio sin que nadie lo note: el primer intento falla y el segundo lo encuentra.
+  await second.removeSpace(TURN);
+  const again = connector.requestBox(request, observer, signal);
+  await until(() => notes.length === 4);
+  expect(notes.at(-1)).toMatchObject({ outcome: { kind: 'network' } });
+  await timers.advance(250);
+  expect(await again).toMatchObject({ kind: 'assigned', box: 'BOX-2', attempts: 2 });
+});
+
+test('si camas no responde al eliminar un turno, lo elimina antes de volver a crearlo', async () => {
+  const simulator = await runSimulator({ timeScale: 0 });
+  let isBroken = true;
+  const removed: string[] = [];
+  const { gateway, diary } = open(simulator, {
+    async removeSpace(id) {
+      if (isBroken) throw new Error('sin línea');
+      removed.push(id);
+      await simulator.removeSpace(id);
+    },
+  });
+  diary.push(entered(5));
+  gateway.open(TURN, SEED);
   gateway.close(TURN);
-  expect(delivered.at(-1)).toBe(`sin ${TURN}`);
+  await gateway.settle();
+  expect(removed).toEqual([]);
+  isBroken = false;
+  diary.length = 0;
+  gateway.open(TURN, SEED);
+  await gateway.settle();
+  expect(removed).toEqual([TURN]);
+  expect(await heard(simulator)).toBe(0);
 });
 
 test('cancelar una ronda la corta aunque el simulador siga trabajando', async () => {
@@ -169,6 +277,7 @@ test('cerrar un turno corta lo que está en curso y elimina su espacio', async (
   await until(async () => ((await assignments(spaceUrl(simulator))) as unknown[]).length === 1);
 
   gateway.close(TURN);
+  await gateway.settle();
   expect(await outcome).toEqual({ kind: 'cancelled' });
   expect(timers.pending).toBe(0);
   expect((await send('GET', `${spaceUrl(simulator)}/estado`)).status).toBe(404);

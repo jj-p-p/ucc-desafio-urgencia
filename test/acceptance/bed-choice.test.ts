@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test } from 'vitest';
-import { startService } from '../../src/service.ts';
+import { startSystems } from '../support/systems.ts';
 import { type Client, createClient, type Turn } from './client.ts';
 import {
   arrival,
@@ -45,7 +45,7 @@ test('en la jornada, a las 12:00 da el único box donde no hay nadie', async () 
 test('ocho personas pedidas a la vez pasan cada una al box que le dieron; tras una salida y un reinicio, la novena recibe el que quedó vacío', async () => {
   const files = temporaryFiles();
   const names = Array.from({ length: 9 }, (_, index) => `PAC-${index + 1}`);
-  const service = await startService({
+  const service = await startSystems({
     ...files,
     bedTimeScale: 0.2,
     host: '127.0.0.1',

@@ -7,10 +7,22 @@
  *
  * Cada espacio es un sistema de camas independiente y cuelga de `/espacios/{id}`. La raíz es el
  * espacio `principal`, que cumple el contrato tal como está escrito.
+ *
+ * Fuera del contrato, para la demostración:
+ * - PUT    /espacios/{id}  {"semilla","caido"} -> 200 HeardBody. Lo crea si no existe.
+ * - POST   /espacios/{id}/movimientos  {"movimientos": Movement[]} -> 200 HeardBody | 503 caído
+ * - DELETE /espacios/{id}  -> 200, exista o no.
+ * Caído responde 503 a lo que recibe el sistema de camas; en `/asignar`, tras la latencia del
+ * intento. Se decide al recibir la solicitud: una anterior a la caída ya tiene su box y lo informa.
  */
 
 export interface StateBody {
   asignaciones: Array<{ paciente_id: string; clave: string; box: string }>;
+}
+
+export interface HeardBody {
+  /** Secuencia del último movimiento recibido, o 0. */
+  ultimo_movimiento: number;
 }
 
 export interface SimulatorOptions {
@@ -55,22 +67,5 @@ export type Movement = {
 export interface RunningSimulator {
   /** Por ejemplo `http://127.0.0.1:53124`, sin barra final. */
   readonly url: string;
-  /** Control de la demostración, fuera del contrato HTTP. Crear un espacio que existe no hace nada. */
-  createSpace(id: string, seed: number): void;
-  removeSpace(id: string): void;
-  /**
-   * Caído: no asigna nada y responde 503. En `/asignar`, tras la latencia del intento. Se decide al
-   * recibir la solicitud: una anterior a la caída ya tiene su box y lo informa. No sobrevive a un
-   * reinicio.
-   */
-  setDown(id: string, down: boolean): void;
-  isDown(id: string): boolean;
-  /**
-   * Secuencia del último movimiento recibido, para saber desde dónde seguir. Null si no puede recibir:
-   * está caído o el espacio no existe.
-   */
-  lastHeard(id: string): number | null;
-  /** Se guardan. Caído no recibe ninguno; repetir uno no hace nada. */
-  hear(id: string, movements: readonly Movement[]): void;
   close(): Promise<void>;
 }

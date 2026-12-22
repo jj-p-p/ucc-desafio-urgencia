@@ -34,8 +34,9 @@ function readOptions(): SimulatorOptions {
 try {
   const simulator = await startSimulator(readOptions());
   process.stdout.write(`Sistema de camas simulado en ${simulator.url}\n`);
-  process.once('SIGINT', () => simulator.close());
-  process.once('SIGTERM', () => simulator.close());
+  const stop = () => void simulator.close();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
 } catch (error) {
   // Sin relanzar: en Windows, Node 24.14 puede abortar al salir por una excepción sin capturar.
   process.stderr.write(`${error instanceof Error ? error.message : error}\n`);

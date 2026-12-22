@@ -149,40 +149,6 @@ test('cada espacio escucha lo suyo; uno eliminado o desconocido no guarda nada',
   expect([store.occupants('a'), store.lastHeard('a')]).toEqual([[], 0]);
 });
 
-test('un archivo anterior, sin el box ni los movimientos, abre con las mismas asignaciones', () => {
-  const path = join(temporaryDirectory(), 'camas.sqlite');
-  const old = new DatabaseSync(path);
-  old.exec(`
-    CREATE TABLE spaces (id TEXT PRIMARY KEY, seed REAL NOT NULL) STRICT;
-    CREATE TABLE keys (
-      space_id TEXT NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
-      key TEXT NOT NULL,
-      patient_id TEXT NOT NULL,
-      attempts INTEGER NOT NULL,
-      position INTEGER,
-      PRIMARY KEY (space_id, key),
-      UNIQUE (space_id, position)
-    ) STRICT;
-    INSERT INTO spaces VALUES ('a', 1);
-    INSERT INTO keys VALUES ('a', 'x', 'PAC-1', 1, 1), ('a', 'y', 'PAC-2', 3, 8),
-      ('a', 'z', 'PAC-3', 1, 9), ('a', 'w', 'PAC-4', 2, NULL);
-  `);
-  old.close();
-
-  // Abrirlo dos veces: la segunda ya tiene la columna.
-  openSimulatorStore(path).close();
-  const store = openSimulatorStore(path);
-  onTestFinished(() => store.close());
-  expect(store.assignments('a').map(({ clave, box }) => [clave, box])).toEqual([
-    ['x', 'BOX-1'],
-    ['y', 'BOX-8'],
-    ['z', 'BOX-1'],
-  ]);
-  expect(store.lastHeard('a')).toBe(0);
-  expect(store.registerAttempt('a', 'w', 'PAC-4')).toBe(3);
-  expect(store.reserve('a', 'w')).toBe('BOX-2');
-});
-
 test('lista en el orden en que se asignó y omite las claves sin box', () => {
   const store = memoryStore();
   for (const key of ['a1', 'b2', 'c3']) store.registerAttempt('a', key, `PAC-${key}`);
@@ -212,11 +178,11 @@ test('crear un espacio que existe no cambia nada; eliminarlo borra solo lo suyo'
     store.reserve(space, 'x');
   }
   store.createSpace('a', 99);
-  expect(store.seedOf('a')).toBe(1);
+  expect(store.spaceOf('a')).toEqual({ id: 'a', seed: 1, down: false });
   expect(store.assignments('a')).toHaveLength(1);
 
   store.removeSpace('a');
-  expect(store.seedOf('a')).toBeNull();
+  expect(store.spaceOf('a')).toBeNull();
   expect(store.assignments('b')).toHaveLength(1);
   store.createSpace('a', 3);
   expect(store.assignments('a')).toEqual([]);
@@ -227,13 +193,14 @@ test('crea la carpeta del archivo y conserva todo al reabrirlo', () => {
   const path = join(temporaryDirectory(), 'nueva', 'camas.sqlite');
   const first = openSimulatorStore(path);
   first.createSpace('a', 12.5);
+  first.setDown('a', true);
   first.registerAttempt('a', 'x', 'PAC-1');
   first.reserve('a', 'x');
   first.registerAttempt('a', 'y', 'PAC-2');
   first.close();
 
   const second = openSimulatorStore(path);
-  expect(second.seedOf('a')).toBe(12.5);
+  expect(second.spaceOf('a')).toEqual({ id: 'a', seed: 12.5, down: true });
   expect(second.assignments('a')).toEqual([{ paciente_id: 'PAC-1', clave: 'x', box: 'BOX-1' }]);
   expect(second.registerAttempt('a', 'y', 'PAC-2')).toBe(2);
   expect(second.reserve('a', 'y')).toBe('BOX-2');

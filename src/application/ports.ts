@@ -104,16 +104,15 @@ export interface ApplicationDependencies {
 
 /**
  * Lo que la aplicación necesita del sistema de camas de cada turno.
- * `createBedGateway(options): BedGateway` en src/bed-gateway.ts une conector y simulador.
+ * `createBedGateway(options): BedGateway` en src/bed-gateway.ts.
  */
 export interface BedGateway {
   /** Abrir dos veces devuelve el mismo conector. */
   open(turnId: string, seed: number): BedConnector;
-  /** Cancela las rondas en curso y elimina el espacio del simulador. */
+  /** Cancela las rondas en curso y elimina el espacio del sistema de camas. */
   close(turnId: string): void;
   /** Lanza si el turno no está abierto. */
   setDown(turnId: string, down: boolean): void;
-  isDown(turnId: string): boolean;
   readonly timeScale: number;
 }
 
