@@ -70,9 +70,15 @@ const allowed: Record<
     round_started: { status: 'requesting', attempt: 0, pendingSince: null },
     care_started: { status: 'superseded', usedBox: 'BOX-9' },
   },
-  superseded: { reservation_checked: { status: 'orphaned', box: 'BOX-1', usedBox: 'BOX-9' } },
-  orphaned: { released_by_hand: { status: 'closed', box: 'BOX-1' } },
-  closed: {},
+  superseded: {
+    round_started: { status: 'requesting', attempt: 0, pendingSince: null },
+    reservation_checked: { status: 'orphaned', box: 'BOX-1', usedBox: 'BOX-9' },
+  },
+  orphaned: {
+    round_started: { status: 'requesting', attempt: 0, pendingSince: null },
+    released_by_hand: { status: 'closed', box: 'BOX-1' },
+  },
+  closed: { round_started: { status: 'requesting', attempt: 0, pendingSince: null } },
 };
 
 describe('cada señal en cada estado', () => {

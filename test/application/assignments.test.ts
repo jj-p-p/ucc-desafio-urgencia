@@ -581,6 +581,80 @@ describe('empieza la atención', () => {
     ]);
   });
 
+  test('si falta el cierre anterior, su inicio de atención se rechaza, pero igual cierra la solicitud', async () => {
+    const { send, request, beds, timers, app, turnId } = pausedTurn();
+    beds.reply = () => 503;
+    send(...waiting('P', '10:00', 2));
+    request();
+    await timers.advance(FAILED_ROUND);
+    send(arrival('L0', '07:00'), triage('T0', '07:00', 4), careStart('I0', '07:30'));
+    expect(send(careStart('I', '10:40'))).toMatchObject([{ resultado: 'rechazado' }]);
+    beds.reply = () => 'ok';
+    beds.calls.length = 0;
+    await timers.advance(4 * PROBE_PAUSE);
+    expect(beds.keys).toEqual([]);
+    expect(app.patient(turnId, 'P').asignaciones).toMatchObject([{ estado: 'cerrada', box: null }]);
+  });
+
+  test('un inicio rechazado anterior al triage no cierra la solicitud de quien se clasificó después', async () => {
+    const { send, request, timers, board } = pausedTurn();
+    send(arrival('L', '10:00'), careStart('I', '10:02'), triage('T', '10:05', 2));
+    request();
+    await timers.advance(0);
+    send(triage('T0', '07:00', 4), careStart('I0', '07:30'), arrival('L0', '07:00'));
+    expect(board().por_aclarar).toMatchObject([{ paciente_id: 'P', causa: 'falta_cierre' }]);
+    // Una hora imposible tampoco dice nada.
+    send(careStart('IX', '2027-12-16T10:30'));
+    send(discharge('A0', '09:00'));
+    expect(assignmentOf(board())).toMatchObject({ estado: 'asignado', box: 'BOX-1' });
+  });
+
+  test('si un evento atrasado deshace el inicio, se retoma la misma solicitud y su box', async () => {
+    const { send, request, timers, beds, board } = pausedTurn();
+    // La hora del inicio está mal: se rechaza y la persona sigue en la cola.
+    send(arrival('L', '10:00'), careStart('I', '10:02', 'P', 'BOX-7'), triage('T', '10:05', 2));
+    const { clave } = request();
+    await timers.advance(0);
+    // Con la visita anterior a medias, ese inicio vale por un momento.
+    send(arrival('L0', '07:00'), triage('T0', '07:00', 4));
+    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: true }]);
+    // Aunque además se conozca una llegada anterior de la misma espera.
+    send(careStart('I0', '07:30'), discharge('A0', '09:00'), arrival('L1', '09:55'));
+
+    expect(patients(board())).toEqual(['P']);
+    expect(request().clave).toBe(clave);
+    await timers.advance(0);
+    expect(assignmentOf(board())).toMatchObject({ clave, estado: 'asignado', box: 'BOX-1' });
+    expect(beds.boxes.size).toBe(1);
+    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: false }]);
+  });
+
+  test('un inicio con hora futura no deja registros adelantados al reloj', async () => {
+    const { send, request, timers, app, turnId, log } = pausedTurn();
+    send(...waiting('P', '10:00', 2), ...waiting('Q', '10:00', 2));
+    request('P');
+    request('Q');
+    await timers.advance(0);
+    for (const name of ['P', 'Q']) {
+      send(
+        arrival(`L0-${name}`, '07:00', name),
+        triage(`T0-${name}`, '07:00', 4, name),
+        careStart(`I0-${name}`, '07:30', name),
+      );
+    }
+    // El de P se rechaza y solo dice que ya la atienden; el de Q se acepta al llegar su triage.
+    send(careStart('IP', '14:00', 'P', 'BOX-7'), discharge('AP', '09:00', 'P'));
+    send(discharge('AQ', '14:10', 'Q'), arrival('LQ', '14:20', 'Q'));
+    send(careStart('IQ', '14:40', 'Q', 'BOX-7'), triage('TQ', '14:30', 2, 'Q'));
+    for (const name of ['P', 'Q']) {
+      expect(app.patient(turnId, name).asignaciones).toMatchObject([{ estado: 'box_sin_uso' }]);
+    }
+    const early = log().filter(({ tipo, hora, registrada_a_las }) => {
+      return tipo !== 'evento_rechazado' && hora > registrada_a_las;
+    });
+    expect(early).toEqual([]);
+  });
+
   test('el inicio de una visita anterior no cierra la solicitud', async () => {
     const { send, request, timers, app, turnId } = pausedTurn();
     send(...waiting('P', '10:00', 2));
@@ -620,6 +694,40 @@ describe('una sola clave por espera', () => {
     expect(assignmentOf(board())?.box).toBe('BOX-1');
     expect(request().clave).toBe(keyFor('P'));
     expect(beds.keys).toHaveLength(1);
+  });
+
+  test('quien estaba por aclarar y recibe la llegada que faltaba conserva su clave y su box', async () => {
+    const { send, request, timers, beds, board } = pausedTurn();
+    send(...waiting('P', '10:00', 2));
+    request();
+    await timers.advance(0);
+    send(
+      arrival('L0', '07:00'),
+      triage('T0', '07:00', 4),
+      careStart('I0', '07:30'),
+      discharge('A0', '10:30'),
+    );
+    expect(board().por_aclarar).toMatchObject([{ paciente_id: 'P', causa: 'falta_llegada' }]);
+    send(arrival('L2', '10:31'), triage('T2', '10:31', 2));
+    expect(assignmentOf(board())).toMatchObject({ clave: keyFor('P'), box: 'BOX-1' });
+    expect(board().siguiente_sin_box).toBeNull();
+    expect(request().clave).toBe(keyFor('P'));
+    await timers.advance(0);
+    expect(beds.boxes.size).toBe(1);
+
+    send(careStart('I2', '10:40', 'P', 'BOX-7'));
+    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ paciente_id: 'P', vigente: true }]);
+  });
+
+  test('quien vuelve después de una atención rechazada usa otra clave', async () => {
+    const { send, request, timers } = pausedTurn();
+    send(...waiting('P', '10:00', 2));
+    request();
+    await timers.advance(0);
+    send(arrival('L0', '07:00'), triage('T0', '07:00', 4), careStart('I0', '07:30'));
+    send(careStart('I', '10:30'), discharge('A0', '10:40'));
+    send(arrival('L2', '11:00'), triage('T2', '11:00', 3));
+    expect(request().clave).toBe('2026-12-16:P:L2');
   });
 
   test('quien vuelve tras el alta usa otra clave', async () => {

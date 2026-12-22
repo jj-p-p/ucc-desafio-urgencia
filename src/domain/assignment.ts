@@ -23,12 +23,14 @@ function next(state: AssignmentState, signal: AssignmentSignal): AssignmentState
     case 'assigned':
       return signal.type === 'care_started' ? settle(state.box, signal.box) : null;
     case 'superseded':
+      if (signal.type === 'round_started') return start();
       // Una confirmación tardía tampoco sirve aquí: solo `GET /estado` dice qué quedó reservado.
       return signal.type === 'reservation_checked' ? settle(signal.box, state.usedBox) : null;
     case 'orphaned':
+      if (signal.type === 'round_started') return start();
       return signal.type === 'released_by_hand' ? { status: 'closed', box: state.box } : null;
     case 'closed':
-      return null;
+      return signal.type === 'round_started' ? start() : null;
   }
 }
 

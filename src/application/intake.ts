@@ -54,6 +54,7 @@ function moveTo(draft: TurnDraft, target: Minute): void {
   deliverScript(draft, target);
   draft.updateTurn({ clock: Math.max(draft.clock, target) });
   recordFacts(draft);
+  settleCareStarts(draft);
 }
 
 function deliverScript(draft: TurnDraft, until: Minute): void {

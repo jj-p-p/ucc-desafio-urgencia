@@ -59,18 +59,34 @@ export function pendingSince(state: AssignmentState): Minute | null {
 }
 
 /**
- * Solicitud abierta de esa espera. Mientras alguien espera no puede tener una terminada: agregar
- * eventos nunca deshace un inicio de atención sin dejar otra atención en su lugar.
+ * Visita que hoy corresponde a la espera con que se pidió el box. Si esa llegada quedó dentro de una
+ * visita anterior que ya estaba en atención, es la siguiente: cuando se corrija el orden de los
+ * eventos, la persona volverá a la cola con otra llegada, pero la espera es la misma.
  */
-export function openAssignmentOf(
+export function visitOf(projection: Projection, arrivalId: string): Episode | null {
+  const episode = engine.episodeOf(projection, arrivalId);
+  const arrival = projection.events.find(({ id }) => id === arrivalId);
+  if (!episode || !arrival) return null;
+  if (!episode.careStart || episode.careStart.at >= arrival.at) return episode;
+  const visits = projection.episodes.get(arrival.patientId) ?? [];
+  return visits.find(({ arrivedAt }) => arrivedAt >= arrival.at) ?? null;
+}
+
+/**
+ * Solicitud de alguien que está en la cola. Puede estar terminada: un evento atrasado puede dejar sin
+ * efecto la atención que la cerró. Sigue siendo la misma espera y se retoma con la misma clave.
+ */
+export function assignmentFor(
   { projection, assignments }: TurnState,
   { patientId, arrivalId }: Episode,
 ): AssignmentRecord | null {
-  for (const record of assignments.values()) {
-    if (record.patientId !== patientId || !isOpen(record)) continue;
-    if (engine.episodeOf(projection, record.arrivalId)?.arrivalId === arrivalId) return record;
-  }
-  return null;
+  const own = [...assignments.values()].filter((record) => record.patientId === patientId);
+  const isSame = (visit: Episode | null) => visit?.arrivalId === arrivalId;
+  return (
+    own.find((record) => isOpen(record) && isSame(visitOf(projection, record.arrivalId))) ??
+    own.find((record) => isSame(engine.episodeOf(projection, record.arrivalId))) ??
+    null
+  );
 }
 
 /** Clave que viaja al sistema de camas. Se fija al pedir box por primera vez en esa espera. */
@@ -181,24 +197,37 @@ function onlyInvalidLately({ attempts }: TurnState, key: string): boolean {
 
 // ---------------------------------------------------------------- Atención y box sin uso
 
-/**
- * Cierra las solicitudes de quienes ya están en atención. El inicio de una visita anterior a la
- * llegada con que se pidió el box no cuenta.
- */
+/** Cierra las solicitudes de quienes ya están en atención. */
 export function settleCareStarts(draft: TurnDraft): void {
   for (const record of draft.state.assignments.values()) {
     if (!isOpen(record)) continue;
-    const careStart = careStartFor(draft.state.projection, record.arrivalId);
-    if (!careStart) continue;
+    const careStart = careStartFor(draft, record);
+    // Un inicio recién aceptado puede tener una hora a la que el reloj todavía no llega.
+    if (!careStart || careStart.at > draft.clock) continue;
     interruptAttempt(draft, record.key);
     apply(draft, record.key, { type: 'care_started', box: careStart.box }, careStart.at);
   }
 }
 
-function careStartFor(projection: Projection, arrivalId: string): Episode['careStart'] {
-  const careStart = engine.episodeOf(projection, arrivalId)?.careStart;
-  const arrival = projection.events.find(({ id }) => id === arrivalId);
-  return careStart && arrival && careStart.at >= arrival.at ? careStart : null;
+function careStartFor(
+  { state: { projection }, clock }: TurnDraft,
+  { patientId, arrivalId }: AssignmentRecord,
+): Episode['careStart'] {
+  const visit = visitOf(projection, arrivalId);
+  if (visit) return visit.careStart;
+  // Mientras falte el cierre de la visita anterior, su inicio de atención se rechaza. Igual dice que
+  // ya la atienden: seguir pidiendo reservaría un box que nadie va a usar.
+  const { events, rejections } = projection;
+  const arrivedAt = events.find(({ id }) => id === arrivalId)?.at ?? Infinity;
+  const later = events.filter(
+    (event) =>
+      event.patientId === patientId &&
+      event.at >= arrivedAt &&
+      rejections.get(event.id) !== 'outside_window',
+  );
+  const triagedAt = later.find(({ kind }) => kind === 'triage')?.at ?? Infinity;
+  const start = later.find((event) => event.kind === 'care_start' && event.at >= triagedAt);
+  return start?.kind === 'care_start' ? { at: Math.min(start.at, clock), box: start.box } : null;
 }
 
 export function settleReservation(draft: TurnDraft, key: string, box: string | null): void {

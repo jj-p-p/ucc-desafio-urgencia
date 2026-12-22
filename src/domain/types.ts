@@ -275,6 +275,10 @@ export type AssignmentState =
   | { readonly status: 'closed'; readonly box: string | null };
 
 export type AssignmentSignal =
+  /**
+   * También retoma una solicitud terminada: un evento atrasado puede dejar sin efecto la atención
+   * que la cerró, y esa persona vuelve a la cola con la misma clave.
+   */
   | { readonly type: 'round_started' }
   | { readonly type: 'attempt_started'; readonly attempt: 1 | 2 | 3 }
   | { readonly type: 'box_confirmed'; readonly box: string }

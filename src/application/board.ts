@@ -15,7 +15,7 @@ import { parser } from '../domain/parse.ts';
 import { RULES } from '../domain/rules.ts';
 import type { Minute, UnresolvedCause } from '../domain/types.ts';
 import { alertsOf } from './alerts.ts';
-import { isOpen, pendingSince } from './assignments.ts';
+import { isOpen, pendingSince, visitOf } from './assignments.ts';
 import { BACKGROUND } from './limits.ts';
 import type { AssignmentRecord } from './ports.ts';
 import { unresolvedText } from './texts.ts';
@@ -94,7 +94,7 @@ function assignmentsInQueue(state: TurnState): Map<string, AssignmentView> {
 
   function isForCurrentVisit({ patientId, arrivalId }: AssignmentRecord): boolean {
     const current = engine.currentEpisode(projection, patientId);
-    return current?.arrivalId === engine.episodeOf(projection, arrivalId)?.arrivalId;
+    return current?.arrivalId === visitOf(projection, arrivalId)?.arrivalId;
   }
 }
 

@@ -2,11 +2,11 @@ import type { BedConnector, RoundOutcome } from '../beds/types.ts';
 import type { AssignmentView, ErrorCode } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
 import {
+  assignmentFor,
   beginRound,
   finishAttempt,
   finishRound,
   keyOf,
-  openAssignmentOf,
   recordBedFailure,
   requestByHand,
   settleReservation,
@@ -266,7 +266,7 @@ export function createBedDesk(
         `${patientId} no está en la cola: solo se pide box para quien ya tiene triage y espera atención.`,
       );
     }
-    const known = openAssignmentOf(state, episode);
+    const known = assignmentFor(state, episode);
     if (known && (known.state.status === 'assigned' || live.has(known.key))) {
       return assignmentView(state, known);
     }
