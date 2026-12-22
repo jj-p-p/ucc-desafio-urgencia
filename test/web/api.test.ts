@@ -1,6 +1,6 @@
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { Board } from '../../src/contract.ts';
-import { ApiError, createApi, errorText, openStream } from '../../web/src/lib/api.ts';
+import { type Api, ApiError, createApi, errorText, openStream } from '../../web/src/lib/api.ts';
 import { board, receipt } from './sample.ts';
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -87,6 +87,40 @@ describe('solicitudes', () => {
   });
 });
 
+describe('órdenes de una persona', () => {
+  const visita = 'EV-1:0';
+  test.each<[string, (api: Api) => Promise<{ cambio: boolean }>, string]>([
+    ['llegada', (api) => api.arrival('t', 'PAC-1', {}), 'pacientes/PAC-1/llegada'],
+    [
+      'triage',
+      (api) => api.triage('t', 'PAC-1', { visita, categoria: 2 }),
+      'pacientes/PAC-1/triage',
+    ],
+    ['paso', (api) => api.care('t', 'PAC-1', { visita, box: 'B' }), 'pacientes/PAC-1/atencion'],
+    [
+      'salida',
+      (api) => api.discharge('t', 'PAC-1', { visita, tipo: 'alta' }),
+      'pacientes/PAC-1/salida',
+    ],
+    [
+      'llamado',
+      (api) => api.call('t', 'PAC-1', { visita, box: 'B', vez: 1 }),
+      'pacientes/PAC-1/llamado',
+    ],
+    ['extensión', (api) => api.extend('t', '2026-12-17T06:00'), 'extension'],
+    [
+      'anulación',
+      (api) => api.annul('t', 'a/b', { motivo: 'no_entro' }),
+      'eventos/a%2Fb/anulacion',
+    ],
+  ])('%s: distingue lo que cambió de lo que ya estaba así', async (_, send, path) => {
+    const { api, fetcher } = apiWith(() => json(201, {}));
+    expect((await send(api)).cambio).toBe(true);
+    expect(fetcher.mock.calls[0]).toMatchObject([`/api/turnos/t/${path}`, { method: 'POST' }]);
+    expect((await send(apiWith(() => json(200, {})).api)).cambio).toBe(false);
+  });
+});
+
 describe('errores', () => {
   test('muestra el mensaje del servicio con sus detalles', async () => {
     const { api } = apiWith(() =>
@@ -103,14 +137,14 @@ describe('errores', () => {
     expect(errorText(error)).toBe('No está en la cola. Ya salió.');
   });
 
-  test('dice cuándo volver a intentar si el tope se libera solo', async () => {
+  test('ante demasiadas solicitudes solo el servicio dice cuánto esperar, y la sesión lo respeta', async () => {
     const body = {
       error: { codigo: 'demasiadas_solicitudes', mensaje: 'Demasiadas solicitudes.' },
     };
     const { api } = apiWith(() => json(429, body, { 'Retry-After': '30' }));
-    expect(errorText(await failure(api.board('t')))).toBe(
-      'Demasiadas solicitudes. Intenta de nuevo en 30 s.',
-    );
+    const error = await failure(api.board('t'));
+    expect(errorText(error)).toBe('Demasiadas solicitudes.');
+    expect(error.retryAfterSeconds).toBe(30);
   });
 
   test.each<[string, () => Response | Promise<Response>]>([
@@ -160,7 +194,7 @@ describe('errores', () => {
 
   test('una falla del propio tablero no muestra detalles internos', () => {
     const message = errorText(new TypeError('x is undefined'));
-    expect(message).toContain('Recarga la página');
+    expect(message).toContain('Actualiza la página');
     expect(message).not.toContain('undefined');
   });
 });

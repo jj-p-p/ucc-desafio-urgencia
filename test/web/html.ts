@@ -11,7 +11,8 @@ export function text(markup: string): string {
     .replace(/<[^>]+>/g, ' ')
     .replaceAll('&gt;', '>')
     .replace(/\s+/g, ' ')
-    .replace(/ (?=[.,;])/g, '')
+    .replace(/ (?=[.,;?])/g, '')
+    .replaceAll('¿ ', '¿')
     .trim();
 }
 

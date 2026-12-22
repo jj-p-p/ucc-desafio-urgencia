@@ -8,6 +8,7 @@ export function createRefresher<T>(
   load: () => Promise<T>,
   onData: (data: T) => void,
   onError: (error: unknown) => void,
+  restMs = REST_MS,
 ) {
   let busy = false;
   let again = false;
@@ -27,7 +28,7 @@ export function createRefresher<T>(
     timer = setTimeout(() => {
       busy = false;
       if (again) void run();
-    }, REST_MS);
+    }, restMs);
   }
 
   return {

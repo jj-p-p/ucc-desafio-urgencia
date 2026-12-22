@@ -37,7 +37,7 @@ const warning = (text: string, short = text): Mark => ({ tone: 'warning', text, 
 const quiet = (text: string, short = text): Mark => ({ tone: 'quiet', text, short });
 
 export interface RowContext {
-  board: Pick<Board, 'boxes' | 'sistema_camas' | 'por_aclarar'>;
+  board: Pick<Board, 'boxes' | 'sistema_camas' | 'por_aclarar' | 'turno'>;
   ended: boolean;
   /** Asked here and refused because there were too many at once. */
   refused?: ReadonlySet<string>;
@@ -96,7 +96,10 @@ export interface RowActions {
   main: { tipo: RowAction; text: string; short?: string; box: string | null; plain: boolean };
 }
 
-/** `calls`: whether calling exists for this turn. A C1 is taken in person, never called. */
+/** Whether this turn can call people to the waiting room. */
+export const hasCalls = ({ turno }: Pick<Board, 'turno'>) => turno.codigo_llamados !== '';
+
+/** A C1 is taken in person, never called. */
 export function actionsOf(row: QueueRow, { board, ended }: RowContext): RowActions {
   if (ended) {
     return {
@@ -125,7 +128,7 @@ export function actionsOf(row: QueueRow, { board, ended }: RowContext): RowActio
   if (box) {
     const { llamado } = row;
     const second =
-      row.categoria_triage === 1
+      row.categoria_triage === 1 || !hasCalls(board)
         ? null
         : llamado
           ? ({ tipo: 'llamado', text: T.BS.called(llamado.vez, llamado.minutos) } as const)

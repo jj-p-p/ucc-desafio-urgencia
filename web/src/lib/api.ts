@@ -1,21 +1,37 @@
 import {
+  type AnnulmentOrder,
   API_PREFIX,
+  type ArrivalOrder,
   type AssignmentView,
   type BatchReceipt,
   type Board,
+  type CallAnnulmentOrder,
+  type CallOrder,
+  type CallResponse,
+  type CareOrder,
+  type ClarificationOrder,
   type ClockCommand,
   type CreateTurnRequest,
+  type DischargeOrder,
   type ErrorCode,
   type ErrorResponse,
   type EventReceipt,
+  type HandoverResponse,
   type IncomingEvent,
+  type LocalDateTime,
+  type LogResponse,
   type MetricsResponse,
+  type OrderResponse,
   type PatientResponse,
+  type PublicCalls,
+  type QueueResponse,
   type SimulatorCommand,
   type SimulatorView,
   STREAM_BOARD_EVENT,
   STREAM_END_EVENT,
+  type TriageOrder,
 } from '../../../src/contract.ts';
+import { ER1, ER3 } from './texts.ts';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 /** Un lote cede el paso a los demás entre grupos, así que puede tardar más. */
@@ -33,17 +49,17 @@ export class ApiError extends Error {
   }
 }
 
+/** The service already says what to do next: nothing is added to its phrase. */
 export function errorText(error: unknown): string {
-  if (!(error instanceof ApiError)) return 'Algo falló en esta pantalla. Recarga la página.';
-  if (error.retryAfterSeconds === null) return error.message;
-  return `${error.message} Intenta de nuevo en ${error.retryAfterSeconds} s.`;
+  if (!(error instanceof ApiError)) return ER3;
+  return error.code === 'solicitud_invalida' && error.message === '' ? ER3 : error.message;
 }
 
 function hasError(body: unknown): body is ErrorResponse {
   return typeof body === 'object' && body !== null && 'error' in body;
 }
 
-const noConnection = () => new ApiError('sin_conexion', 'No hay conexión con el servicio.');
+const noConnection = () => new ApiError('sin_conexion', ER1);
 
 function toApiError(body: unknown, response: Response): ApiError {
   if (!hasError(body)) {
@@ -60,16 +76,21 @@ function toApiError(body: unknown, response: Response): ApiError {
   );
 }
 
+/** Whether an order changed something, or it was already so. */
+export interface Done {
+  cambio: boolean;
+}
+
 export type Api = ReturnType<typeof createApi>;
 
 export function createApi(fetcher: typeof fetch = (input, init) => fetch(input, init)) {
-  async function call<T>(
+  async function exchange<T>(
     method: string,
     path: string,
     body?: string,
     contentType = 'application/json',
     timeoutMs = REQUEST_TIMEOUT_MS,
-  ): Promise<T> {
+  ): Promise<{ body: T; created: boolean }> {
     let response: Response;
     let parsed: unknown;
     try {
@@ -87,11 +108,26 @@ export function createApi(fetcher: typeof fetch = (input, init) => fetch(input, 
     }
     // Un evento rechazado llega con 409, pero trae su recibo: no es una falla de la solicitud.
     const isReceipt = response.status === 409 && !hasError(parsed);
-    if (parsed !== null && (response.ok || isReceipt)) return parsed as T;
+    if (parsed !== null && (response.ok || isReceipt)) {
+      return { body: parsed as T, created: response.status === 201 };
+    }
     throw toApiError(parsed, response);
   }
 
+  const call = async <T>(...request: Parameters<typeof exchange>): Promise<T> =>
+    (await exchange<T>(...request)).body;
+
   const turn = (id: string) => `/turnos/${encodeURIComponent(id)}`;
+  const person = (id: string, patientId: string) =>
+    `${turn(id)}/pacientes/${encodeURIComponent(patientId)}`;
+  /** What a person says on the board happened. */
+  const order =
+    <Order, Answer = OrderResponse>(path: string) =>
+    async (id: string, patientId: string, order: Order): Promise<Answer & Done> => {
+      const url = `${person(id, patientId)}/${path}`;
+      const { body, created } = await exchange<Answer>('POST', url, JSON.stringify(order));
+      return { ...body, cambio: created };
+    };
 
   return {
     createTurn: (request: CreateTurnRequest) =>
@@ -119,6 +155,35 @@ export function createApi(fetcher: typeof fetch = (input, init) => fetch(input, 
     metrics: (id: string) => call<MetricsResponse>('GET', `${turn(id)}/metricas`),
     controlClock: (id: string, command: ClockCommand) =>
       call<Board>('PUT', `${turn(id)}/reloj`, JSON.stringify(command)),
+    arrival: order<ArrivalOrder>('llegada'),
+    triage: order<TriageOrder>('triage'),
+    care: order<CareOrder>('atencion'),
+    discharge: order<DischargeOrder>('salida'),
+    clarify: order<ClarificationOrder>('aclaracion'),
+    call: order<CallOrder, CallResponse>('llamado'),
+    annulCall: order<CallAnnulmentOrder, CallResponse>('llamado/anulacion'),
+    annul: async (id: string, eventId: string, order: AnnulmentOrder) => {
+      const url = `${turn(id)}/eventos/${encodeURIComponent(eventId)}/anulacion`;
+      const { body, created } = await exchange<OrderResponse>('POST', url, JSON.stringify(order));
+      return { ...body, cambio: created };
+    },
+    /** With the end the screen shows: two at a time extend it once. */
+    extend: async (id: string, fin: LocalDateTime) => {
+      const url = `${turn(id)}/extension`;
+      const { body, created } = await exchange<Board>('POST', url, JSON.stringify({ fin }));
+      return { board: body, cambio: created };
+    },
+    handover: (id: string, since: LocalDateTime) =>
+      call<HandoverResponse>('GET', `${turn(id)}/relevo?desde=${since}`),
+    log: (id: string, before: number | null) =>
+      call<LogResponse>(
+        'GET',
+        `${turn(id)}/bitacora?orden=desc&limite=50${before === null ? '' : `&desde=${before}`}`,
+      ),
+    queueAt: (id: string, cut: LocalDateTime) =>
+      call<QueueResponse>('GET', `${turn(id)}/cola?corte=${cut}`),
+    publicCalls: (code: string) =>
+      call<PublicCalls>('GET', `/llamados/${encodeURIComponent(code)}`),
     controlSimulator: (id: string, command: SimulatorCommand) =>
       call<SimulatorView>('PUT', `${turn(id)}/simulador`, JSON.stringify(command)),
   };

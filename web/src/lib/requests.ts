@@ -1,5 +1,5 @@
 import type { AlertType, AssignmentView, Board, EpisodeView } from '../../../src/contract.ts';
-import * as T from './texts.ts';
+import * as T from './texts-views.ts';
 
 const sameBox = (a: string | null, b: string | null) =>
   a !== null && b !== null && a.toLowerCase() === b.toLowerCase();
