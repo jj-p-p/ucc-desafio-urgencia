@@ -73,7 +73,6 @@ export const SCHEMA = `
     corrects INTEGER,
     PRIMARY KEY (turn_id, sequence)
   ) STRICT, WITHOUT ROWID;
-  CREATE INDEX log_by_patient ON log (turn_id, patient_id);
   CREATE INDEX log_by_corrected ON log (turn_id, corrects);
   ${appendOnly('log')}
   -- Una llave foránea de la tabla a sí misma haría lo mismo, pero eliminar un turno con miles de

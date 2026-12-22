@@ -2,7 +2,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Store } from '../../src/application/ports.ts';
 import { openStore } from '../../src/persistence/store.ts';
 import { contents, fillTurn, logEntry, receipt, turn } from './records.ts';
@@ -103,6 +103,15 @@ describe('archivo', () => {
     expect(contents(open(copy), 'a')).toEqual(saved);
   });
 
+  test('cada transacción espera al disco: lo confirmado sobrevive a un corte de energía', () => {
+    const exec = vi.spyOn(DatabaseSync.prototype, 'exec');
+    open();
+    // Es un ajuste de cada conexión: no se puede leer desde otra.
+    const connection = exec.mock.contexts[0] as DatabaseSync;
+    const full = 2;
+    expect(connection.prepare('PRAGMA synchronous').get()?.synchronous).toBe(full);
+  });
+
   test('otra conexión puede leer mientras el servicio escribe', () => {
     const store = open();
     store.insertTurn(turn());
@@ -187,16 +196,21 @@ describe('eliminar un turno', () => {
     expect(contents(store, 'b')).toEqual(other);
   });
 
-  test('uno grande no cuesta más que haberlo escrito', () => {
+  test('con uno grande, ni leer sus hechos ni eliminarlo detiene el servicio', () => {
     const store = open();
     store.insertTurn(turn());
-    const entries = Array.from({ length: 6_000 }, () => logEntry());
-    const start = performance.now();
-    store.appendLog('turno-a', entries);
-    const written = performance.now();
-    store.deleteTurn('turno-a');
-    // Se comparan entre sí para no depender de la velocidad del equipo.
-    expect(performance.now() - written).toBeLessThan(written - start);
+    const entries = Array.from({ length: 6_000 }, (_, index) => logEntry({ factKey: `h${index}` }));
+    const elapsed = (work: () => void) => {
+      const start = performance.now();
+      work();
+      return performance.now() - start;
+    };
+    const writing = elapsed(() => store.appendLog('turno-a', entries));
+    const reading = elapsed(() => store.activeFacts('turno-a'));
+    const deleting = elapsed(() => store.deleteTurn('turno-a'));
+    // Se comparan con escribirlo para no depender del equipo. Recorrer la bitácora una vez por
+    // entrada tarda más de 25 veces eso; lo normal es menos de una.
+    expect(Math.max(reading, deleting)).toBeLessThan(writing * 5);
   });
 
   test('eliminar uno que no existe no hace nada', () => {
