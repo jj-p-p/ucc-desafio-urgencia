@@ -110,6 +110,16 @@ describe('qué eventos mueven el reloj', () => {
     });
   });
 
+  test('uno rechazado que se acepta al avanzar la jornada también lo mueve', () => {
+    const { send, advanceTo, board } = officialTurn();
+    // PAC-202 llega a las 06:05 en la jornada.
+    expect(send(triage('X-1', '06:10', 3, 'PAC-202'))).toMatchObject([
+      { resultado: 'rechazado', codigo_rechazo: 'sin_llegada' },
+    ]);
+    expect(advanceTo('06:05').reloj.hora).toBe(time('06:10'));
+    expect(board().cola.map(({ paciente_id }) => paciente_id)).toContain('PAC-202');
+  });
+
   test('la jornada puede contradecir al evento que adelantó el reloj: se rechaza y el avance queda', () => {
     const { send, board } = officialTurn();
     // PAC-201 llega a las 06:00 y tiene triage a las 06:12 en la jornada.
@@ -133,6 +143,36 @@ describe('recibos', () => {
     expect(send(triage('T', '08:00', 2))).toMatchObject([
       { resultado: 'duplicado', codigo_rechazo: null, motivo: null },
     ]);
+  });
+
+  test('cada rechazo lleva su código, y el evento se muestra como no aceptado', () => {
+    const { send, board } = emptyTurn();
+    const receipts = send(
+      triage('R1', '07:00', 3),
+      arrival('L', '07:01'),
+      careStart('R2', '07:02'),
+      triage('T', '07:03', 3),
+      discharge('R3', '07:04'),
+      triage('R4', '07:05', 3),
+      careStart('I', '07:06'),
+      discharge('A', '07:07'),
+      discharge('R5', '07:08'),
+    );
+    const codes = {
+      R1: 'sin_llegada',
+      R2: 'sin_triage',
+      R3: 'sin_atencion',
+      R4: 'etapa_ya_registrada',
+      R5: 'episodio_cerrado',
+    };
+    const rejected = receipts.filter(({ resultado }) => resultado === 'rechazado');
+    expect(
+      Object.fromEntries(
+        rejected.map(({ event_id, codigo_rechazo }) => [event_id, codigo_rechazo]),
+      ),
+    ).toEqual(codes);
+    const shown = board().eventos_recientes.filter(({ vigente }) => !vigente.aceptado);
+    expect(shown.map(({ event_id }) => event_id).sort()).toEqual(Object.keys(codes));
   });
 
   test('acepta el primer y el último minuto de la ventana, y ninguno más', () => {

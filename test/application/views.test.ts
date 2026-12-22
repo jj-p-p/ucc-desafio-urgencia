@@ -67,8 +67,11 @@ describe('tablero', () => {
     const { send, board } = emptyTurn();
     send(...waiting('P', '07:00', 4), careStart('I', '07:10'), discharge('A', '07:20'));
     send(arrival('L1', '08:00', 'Z'), arrival('L2', '08:00', 'M'), arrival('L3', '09:00'));
-    expect(board().esperando_triage.map(({ paciente_id }) => paciente_id)).toEqual(['M', 'Z', 'P']);
-    expect(board().resumen).toMatchObject({ en_atencion: 0, sin_triage: 3 });
+    // A igual hora vale el identificador, no el orden en que se recibieron.
+    send(arrival('L4', '08:00', 'N'));
+    const shown = board().esperando_triage.map(({ paciente_id }) => paciente_id);
+    expect(shown).toEqual(['M', 'N', 'Z', 'P']);
+    expect(board().resumen).toMatchObject({ en_atencion: 0, sin_triage: 4 });
   });
 
   test('una hora pasada no muestra el box de una visita posterior', () => {
@@ -139,6 +142,8 @@ describe('avisos', () => {
       },
     ]);
     expect(board().cola[0]?.motivo).toBe('escalada de C3 a C2: espera 180 min > 2 x 60 min');
+    send(careStart('I', '10:01'));
+    expect(alerts(board(), 'escalamiento')).toMatchObject([{ vigente: false }]);
   });
 
   test('la saturación sigue vigente solo mientras se supere el umbral', () => {
@@ -348,6 +353,14 @@ describe('por aclarar', () => {
         mensaje:
           'P tiene un evento con hora 07:00 del 2062-12-16, que no corresponde a este turno. Falta enviarlo de nuevo con la hora correcta y otro identificador.',
       },
+    ]);
+  });
+
+  test('el aviso habla solo de los eventos de esa persona', () => {
+    const { send, board } = emptyTurn();
+    send(arrival('L', '07:00', 'OTRA'), triage('T', '07:05', 3));
+    expect(board().por_aclarar).toMatchObject([
+      { mensaje: 'P tiene triage C3 de las 07:05, pero no su llegada.' },
     ]);
   });
 

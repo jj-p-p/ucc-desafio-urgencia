@@ -127,9 +127,18 @@ describe('crear un turno', () => {
     expect(clock({ accion: 'avanzar', hasta: '08:00' })).toMatchObject([
       expect.stringMatching(/^hasta: /),
     ]);
+    expect(details(() => app.createTurn({ datos: 'vacio', inicio: '08:00' }))).toMatchObject([
+      expect.stringMatching(/^inicio: /),
+    ]);
     expect(details(() => app.queue(turno_id, 'x'))).toMatchObject([
       expect.stringMatching(/^corte: /),
     ]);
+  });
+
+  test('sin una jornada de ejemplo cargada solo se puede partir vacío', () => {
+    const { app } = startService({ officialEvents: [] });
+    expect(errorCode(() => app.createTurn({ datos: 'oficial' }))).toBe('solicitud_invalida');
+    expect(errorCode(() => app.createTurn({ datos: 'vacio', inicio: time('06:00') }))).toBeNull();
   });
 
   test('si no se puede guardar, no queda un turno ni su espacio de camas', () => {
@@ -148,6 +157,7 @@ describe('crear un turno', () => {
     for (let count = 1; count < LIMITS.maxTurns; count++) create();
     expect(app.activeTurns()).toBe(LIMITS.maxTurns);
     expect(errorCode(create)).toBe('sin_capacidad');
+    expect(create).toThrow('demasiados turnos abiertos');
     app.removeTurn(first.turno.turno_id);
     expect(errorCode(create)).toBeNull();
   });
@@ -264,6 +274,17 @@ describe('vencimiento', () => {
     expect(app.activeTurns()).toBe(0);
   });
 
+  test('una solicitud ya cerrada tampoco alarga el plazo', async () => {
+    const { app, turnId, timers, send } = emptyTurn();
+    send(...waiting('P', '07:00'));
+    app.requestBox(turnId, 'P');
+    await timers.advance(0);
+    send(careStart('I', '07:05', 'P', 'BOX-1'));
+    expect(app.patient(turnId, 'P').asignaciones).toMatchObject([{ estado: 'cerrada' }]);
+    await timers.advance(minutes(121));
+    expect(app.activeTurns()).toBe(0);
+  });
+
   test('el último uso se guarda como máximo una vez por minuto', async () => {
     const { timers, board, store, app, turnId } = officialTurn();
     const saved = () => store.turns()[0]?.lastUsedAt;
@@ -346,6 +367,7 @@ describe('pantallas', () => {
     }
     const last = create();
     expect(errorCode(() => app.subscribe(last, quiet))).toBe('sin_capacidad');
+    expect(() => app.subscribe(last, quiet)).toThrow('demasiadas pantallas conectadas');
     leave();
     expect(errorCode(() => app.subscribe(last, quiet))).toBeNull();
   });
@@ -359,6 +381,7 @@ describe('rondas a la vez', () => {
     for (const name of people) send(...waiting(name, '07:00'));
     for (const name of people.slice(0, 8)) app.requestBox(turnId, name);
     expect(errorCode(() => app.requestBox(turnId, 'P8'))).toBe('demasiadas_solicitudes');
+    expect(() => app.requestBox(turnId, 'P8')).toThrow('demasiadas solicitudes de box en curso');
     expect(board().siguiente_sin_box).toBe('P8');
     // Repetir una en curso no ocupa otro lugar.
     expect(errorCode(() => app.requestBox(turnId, 'P0'))).toBeNull();

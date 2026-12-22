@@ -13,6 +13,7 @@ import type {
   ErrorCode,
   IncomingEvent,
 } from '../../src/contract.ts';
+import type { ClinicalEvent } from '../../src/domain/types.ts';
 import { openStore } from '../../src/persistence/store.ts';
 import { officialDay } from '../domain/helpers.ts';
 import { FakeTimers } from '../support/fake-timers.ts';
@@ -34,13 +35,15 @@ export interface BedCall {
 
 /**
  * `ok` asigna y responde. `lost` asigna, pero la respuesta no llega. `silent` no hace nada.
- * Un número es ese código HTTP, sin asignar. Un objeto es un cuerpo 200 tal cual.
+ * `broken` corta la conexión. Un número es ese código HTTP, sin asignar. Un objeto es un cuerpo 200
+ * tal cual.
  */
-export type BedReply = 'ok' | 'lost' | 'silent' | number | { readonly body: unknown };
+export type BedReply = 'ok' | 'lost' | 'silent' | 'broken' | number | { readonly body: unknown };
 
 /** Cumple el contrato de un sistema de camas idempotente; `reply` decide la suerte de cada llamada. */
 export class FakeBeds implements BedGateway {
-  readonly timeScale = 1;
+  /** Vale para los turnos que se abran después de cambiarla. */
+  timeScale = 1;
   readonly calls: BedCall[] = [];
   readonly opened: Array<{ turnId: string; seed: number }> = [];
   readonly closed: string[] = [];
@@ -68,7 +71,7 @@ export class FakeBeds implements BedGateway {
       transport,
       timers: this.#timers,
       random: () => 0,
-      timeScale: 1,
+      timeScale: this.timeScale,
     });
     this.#connectors.set(turnId, connector);
     return connector;
@@ -102,6 +105,7 @@ export class FakeBeds implements BedGateway {
     this.calls.push(call);
     const reply = this.isDown(call.turnId) ? 503 : this.reply(call);
     if (reply === 'silent') return new Promise(() => {});
+    if (reply === 'broken') return Promise.reject(new Error('Conexión cortada.'));
     if (typeof reply === 'number') return Promise.resolve({ status: reply, body: null });
     if (typeof reply === 'object') return Promise.resolve({ status: 200, body: reply.body });
     const { key, patientId } = call;
@@ -135,6 +139,7 @@ export interface Service {
 interface ServiceOptions {
   readonly store?: Store;
   readonly timers?: FakeTimers;
+  readonly officialEvents?: readonly ClinicalEvent[];
 }
 
 /** Aplicación con reloj manual. La hora del equipo avanza junto con los temporizadores. */
@@ -166,7 +171,7 @@ function boot(
     bootId: `arranque-${bootNumber}`,
     newTurnId: () => `${turnIds()}-${bootNumber}`,
     newSeed: () => 42,
-    officialEvents: officialDay(),
+    officialEvents: options.officialEvents ?? officialDay(),
     beds,
     log: (message, data) => logs.push(data ? { message, data } : { message }),
   });

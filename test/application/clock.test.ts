@@ -9,6 +9,7 @@ import {
   HOUR,
   MINUTE,
   officialTurn,
+  startService,
   time,
   triage,
   waiting,
@@ -105,6 +106,24 @@ describe('ritmo real', () => {
     expect(second.app.board(first.turnId).reloj.hora).toBe(time('06:03'));
   });
 
+  test('el minuto se cuenta desde que partió el turno, también tras un reinicio', async () => {
+    const service = startService();
+    service.shiftWallClock(20_000);
+    const { turno_id } = service.app.createTurn({ datos: 'vacio', inicio: time('06:00') }).turno;
+    const hourOf = ({ app }: Pick<typeof service, 'app'>) => app.board(turno_id).reloj.hora;
+    await service.timers.advance(59_999);
+    expect(hourOf(service)).toBe(time('06:00'));
+    await service.timers.advance(1);
+    expect(hourOf(service)).toBe(time('06:01'));
+
+    await service.timers.advance(30_000);
+    const after = service.restart();
+    await after.timers.advance(29_999);
+    expect(hourOf(after)).toBe(time('06:01'));
+    await after.timers.advance(1);
+    expect(hourOf(after)).toBe(time('06:02'));
+  });
+
   test('si atrasan la hora del equipo, el turno sigue avanzando desde donde estaba', async () => {
     const { timers, board, shiftWallClock } = emptyTurn();
     await timers.advance(10 * MINUTE);
@@ -146,6 +165,25 @@ describe('reproducir la jornada', () => {
     app.controlClock(turnId, { accion: 'reproducir', velocidad: 15 });
     await timers.advance(1_000);
     expect(board().reloj.hora).toBe(time('06:15'));
+  });
+
+  test('al volver a ritmo real sigue en marcha sin pantallas', async () => {
+    const { app, turnId, timers, board } = officialTurn();
+    app.controlClock(turnId, { accion: 'reproducir', velocidad: 5 });
+    await timers.advance(1_000);
+    app.controlClock(turnId, { accion: 'reproducir', velocidad: 'real' });
+    await timers.advance(20 * MINUTE);
+    expect(board().reloj).toMatchObject({ hora: time('06:25'), estado: 'en_marcha' });
+  });
+
+  test('recibir eventos seguidos no detiene la reproducción', async () => {
+    const { app, turnId, timers, board, send } = officialTurn();
+    app.controlClock(turnId, { accion: 'reproducir', velocidad: 5 });
+    for (let count = 0; count < 20; count++) {
+      await timers.advance(100);
+      send(arrival('X', '06:00', 'X'));
+    }
+    expect(board().reloj.hora).toBe(time('06:10'));
   });
 
   test('guarda a lo más una vez por paso y solo si cambió el minuto', async () => {
@@ -248,6 +286,19 @@ describe('órdenes del reloj', () => {
     const { app, turnId, log } = officialTurn();
     app.controlClock(turnId, { accion: 'pausar' });
     expect(log()).toEqual([]);
+  });
+
+  test('avanzar hasta la hora actual no es un error', () => {
+    const { advanceTo, board } = emptyTurn();
+    advanceTo('08:00');
+    expect(errorCode(() => advanceTo('08:00'))).toBeNull();
+    expect(board().reloj.hora).toBe(time('08:00'));
+  });
+
+  test('en pausa, llegar al fin no anota otra pausa', () => {
+    const { advanceTo, log } = officialTurn();
+    expect(advanceTo('2026-12-17T06:00').reloj.estado).toBe('en_pausa');
+    expect(log().filter(({ tipo }) => tipo === 'reloj')).toEqual([]);
   });
 
   test('una espera se mide con la hora clínica, no con la del equipo', () => {

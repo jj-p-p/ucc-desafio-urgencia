@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { ApplicationError } from '../../src/application/errors.ts';
 import {
   arrival,
   careStart,
@@ -11,6 +12,7 @@ import {
 } from './support.ts';
 
 const PROBE_PAUSE = 15_000;
+const watch = { board: () => {}, ended: () => {} };
 
 /** Lo que una persona lee en la bitácora, en orden. */
 const details = (turn: Pick<ReturnType<typeof emptyTurn>, 'log'>) =>
@@ -39,6 +41,54 @@ test('la bitácora cuenta la visita completa', () => {
     'Empezó la atención de Q en BOX-3 (J).',
     'Hospitalización de Q (H).',
   ]);
+  expect(turn.log().at(-1)).toMatchObject({
+    estado_anterior: 'en_atencion',
+    estado_nuevo: 'hospitalizacion',
+  });
+  expect(turn.app.patient(turn.turnId, 'Q').episodios).toMatchObject([
+    { etapa: 'hospitalizacion' },
+  ]);
+});
+
+test('lo que no se puede hacer se explica a quien lo pidió', async () => {
+  const turn = emptyTurn();
+  const { app, turnId } = turn;
+  const messageOf = (work: () => unknown) => {
+    try {
+      work();
+    } catch (error) {
+      if (error instanceof ApplicationError) return error.message;
+    }
+    return null;
+  };
+  turn.send(...waiting('P', '07:00'), arrival('L', '07:00', 'Q'));
+  app.requestBox(turnId, 'P');
+  await turn.timers.advance(0);
+  for (let count = 0; count < 4; count++) app.subscribe(turnId, { ...watch });
+  expect([
+    messageOf(() => app.board('otro')),
+    messageOf(() => app.patient(turnId, 'X')),
+    messageOf(() => app.requestBox(turnId, 'X')),
+    messageOf(() => app.requestBox(turnId, 'Q')),
+    messageOf(() => app.confirmRelease(turnId, 'otra')),
+    messageOf(() => app.confirmRelease(turnId, '2026-12-16:P:P-llegada')),
+    messageOf(() => app.subscribe(turnId, { ...watch })),
+    messageOf(() => turn.advanceTo('06:59')),
+  ]).toEqual([
+    'El turno no existe o venció.',
+    'No hay eventos de esa persona.',
+    'No hay eventos de esa persona.',
+    'Q no está en la cola: solo se pide box para quien ya tiene triage y espera atención.',
+    'No existe esa solicitud de box.',
+    'Esa solicitud no tiene un box por liberar.',
+    'Este turno ya tiene 4 pantallas conectadas.',
+    'El reloj ya marca 2026-12-16T07:00 y no retrocede.',
+  ]);
+  turn.advanceTo('2026-12-17T06:00');
+  expect(messageOf(() => app.controlClock(turnId, { accion: 'reproducir', velocidad: 1 }))).toBe(
+    'El turno ya llegó a su fin.',
+  );
+  expect(messageOf(() => turn.advanceTo('mañana'))).toBe('La solicitud no es válida.');
 });
 
 test('cada rechazo explica qué falta', () => {
@@ -141,6 +191,30 @@ test('las solicitudes de box se cuentan con su resultado', async () => {
     ['solicitando', 'asignado', 'BOX-1 asignado a Q.'],
     ['asignado', 'cerrada', 'Solicitud de Q cerrada, con BOX-1.'],
   ]);
+});
+
+test('cada intento dice cómo terminó', async () => {
+  const turn = emptyTurn();
+  turn.app.controlClock(turn.turnId, { accion: 'pausar' });
+  turn.send(...waiting('P', '07:00'));
+  const replies = ['lost', 'broken', { body: null }, 409] as const;
+  turn.beds.reply = () => replies[turn.beds.calls.length - 1] ?? 503;
+  turn.app.requestBox(turn.turnId, 'P');
+  await turn.timers.advance(5_000 + PROBE_PAUSE);
+  const attempts = turn.log().filter(({ tipo }) => tipo === 'intento_de_asignacion');
+  expect(attempts.map(({ detalle }) => detalle)).toEqual([
+    'Ronda 1, intento 1: sin respuesta a tiempo.',
+    'Ronda 1, intento 2: error de red.',
+    'Ronda 1, intento 3: respuesta inválida.',
+    'Ronda 2, intento 1: solicitud rechazada.',
+  ]);
+});
+
+test('una reproducción que nadie mira anota por qué se detuvo', async () => {
+  const turn = officialTurn();
+  turn.app.controlClock(turn.turnId, { accion: 'reproducir', velocidad: 1 });
+  await turn.timers.advance(6 * 60_000);
+  expect(details(turn).at(-1)).toBe('En pausa: 5 min sin pantallas conectadas.');
 });
 
 test('el reloj y el simulador anotan cada orden', async () => {

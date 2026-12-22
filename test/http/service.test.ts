@@ -103,7 +103,7 @@ test('una falla interna deja una línea JSON en la salida de errores, sin el acc
 });
 
 test.each([
-  ['{"event_id":"EV-1"}', 'paciente_id'],
+  ['{"event_id":"EV-1"}', /paciente_id.*; .*fecha_hora/],
   ['{mal', 'debe ser un objeto'],
 ])('una jornada con la línea %s dice cuál es y por qué', async (line, reason) => {
   const eventsFile = join(temporaryDirectory(), 'eventos.jsonl');

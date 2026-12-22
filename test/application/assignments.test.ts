@@ -13,6 +13,8 @@ import {
   keyFor,
   patients,
   shortcuts,
+  startService,
+  time,
   triage,
   waiting,
 } from './support.ts';
@@ -113,6 +115,9 @@ describe('pedir box', () => {
     expect(errorCode(() => request())).toBe('estado_no_permite');
     send(triage('T', '07:00', 3), careStart('I', '07:01'));
     expect(errorCode(() => request())).toBe('estado_no_permite');
+    // Se sabe de esa persona, aunque todavía no tenga una visita.
+    send(triage('T-Q', '07:02', 3, 'Q'));
+    expect(errorCode(() => request('Q'))).toBe('estado_no_permite');
   });
 
   test('siguiente_sin_box es la primera persona a la que nadie ha pedido box', () => {
@@ -274,6 +279,56 @@ describe('sistema de camas con fallas', () => {
     });
   });
 
+  test('una conexión cortada se reintenta y cuenta como falla, también tras un reinicio', async () => {
+    const { send, request, beds, timers, app, turnId, board, restart } = pausedTurn();
+    beds.reply = () => 'broken';
+    send(...waiting('P', '07:00'));
+    request();
+    await timers.advance(FAILED_ROUND);
+    expect(assignmentOf(board())).toMatchObject({
+      estado: 'pendiente_de_box',
+      ultimo_resultado: 'error_de_red',
+    });
+    expect(app.metrics(turnId).camas.intentos_por_resultado.error_de_red).toBe(3);
+    const failing = { estado: 'con_fallas', fallas_seguidas: 3 };
+    expect(board().sistema_camas).toMatchObject(failing);
+    expect(restart().app.board(turnId).sistema_camas).toMatchObject(failing);
+  });
+
+  test('mientras se repite un intento se sigue viendo el último resultado', async () => {
+    const { send, request, beds, timers, board } = pausedTurn();
+    beds.reply = () => (beds.calls.length === 1 ? 503 : 'silent');
+    send(...waiting('P', '07:00'));
+    request();
+    await timers.advance(1_000);
+    expect(assignmentOf(board())).toMatchObject({
+      estado: 'solicitando',
+      intento_actual: 2,
+      ultimo_resultado: 'no_disponible',
+    });
+  });
+
+  test('el segundo plano sigue la escala de tiempo del sistema de camas', async () => {
+    const { app, beds, timers } = startService();
+    beds.timeScale = 0.2;
+    const { turno_id } = app.createTurn({ datos: 'vacio', inicio: time('07:00') }).turno;
+    beds.reply = () => 503;
+    for (const event of waiting('P', '07:00')) app.receive(turno_id, event);
+    app.requestBox(turno_id, 'P');
+    await timers.advance(0.2 * FAILED_ROUND);
+    expect(beds.keys).toHaveLength(3);
+    await timers.advance(0.2 * PROBE_PAUSE - 1);
+    expect(beds.keys).toHaveLength(3);
+    beds.reply = () => 'lost';
+    await timers.advance(1);
+    expect(beds.keys).toHaveLength(4);
+    app.receive(turno_id, careStart('I', '07:01', 'P', 'BOX-7'));
+    await timers.advance(0.2 * 10_000 - 1);
+    expect(beds.lookups).toBe(0);
+    await timers.advance(1);
+    expect(beds.lookups).toBe(1);
+  });
+
   test('una sola respuesta de otro tipo evita la revisión', async () => {
     const { send, request, beds, timers, board } = pausedTurn();
     beds.reply = () => (beds.calls.length === 5 ? 503 : { body: null });
@@ -315,7 +370,9 @@ describe('sistema de camas con fallas', () => {
     expect(alerts(board(), 'sistema_camas_caido')).toEqual([]);
     await timers.advance(PROBE_PAUSE + FAILED_ROUND);
     expect(board().sistema_camas).toMatchObject({ estado: 'caido', fallas_seguidas: 15 });
-    expect(alerts(board(), 'sistema_camas_caido')).toMatchObject([{ nivel: 1, vigente: true }]);
+    expect(alerts(board(), 'sistema_camas_caido')).toMatchObject([
+      { nivel: 1, vigente: true, mensaje: expect.stringContaining('15 fallas seguidas') },
+    ]);
 
     await timers.advance(PROBE_PAUSE + FAILED_ROUND);
     expect(alerts(board(), 'sistema_camas_caido')).toHaveLength(1);
@@ -325,6 +382,49 @@ describe('sistema de camas con fallas', () => {
     expect(board().sistema_camas.ultimo_exito_en).not.toBeNull();
     expect(alerts(board(), 'sistema_camas_caido')).toMatchObject([{ vigente: false }]);
     expect(log().at(-2)?.detalle).toBe('El sistema de camas volvió a responder.');
+    expect(
+      log()
+        .filter(({ tipo, paciente_id }) => tipo === 'asignacion' && paciente_id === null)
+        .map(({ estado_anterior, estado_nuevo }) => [estado_anterior, estado_nuevo]),
+    ).toEqual([
+      ['disponible', 'caido'],
+      ['caido', 'disponible'],
+    ]);
+  });
+
+  test('la caída general sigue vigente aunque después haya otros avisos', async () => {
+    const { send, request, beds, timers, board } = pausedTurn();
+    beds.reply = () => 503;
+    send(...waiting('P', '07:00'));
+    request();
+    await timers.advance(5 * (PROBE_PAUSE + FAILED_ROUND));
+    send(triage('T', '07:00', 4, 'X'));
+    expect(alerts(board(), 'evento_rechazado')).toHaveLength(1);
+    expect(alerts(board(), 'sistema_camas_caido')).toMatchObject([{ vigente: true }]);
+  });
+
+  test('un aviso resuelto no revive por la solicitud de otra persona ni por un pedido nuevo', async () => {
+    const { send, request, beds, timers, board } = pausedTurn();
+    const isCurrent = (type: 'pendiente_de_box' | 'requiere_revision', patientId: string) =>
+      alerts(board(), type)
+        .filter(({ paciente_id }) => paciente_id === patientId)
+        .map(({ vigente }) => vigente);
+    beds.reply = ({ patientId }) => (patientId === 'R' ? 409 : 503);
+    send(...waiting('P', '07:00', 1), ...waiting('Q', '07:00', 3), ...waiting('R', '07:00', 5));
+    for (const name of ['P', 'Q', 'R']) request(name);
+    await timers.advance(FAILED_ROUND);
+    expect(isCurrent('requiere_revision', 'R')).toEqual([true]);
+
+    // P consigue box y la ronda de fondo de Q queda sin respuesta.
+    beds.reply = ({ patientId }) => (patientId === 'P' ? 'ok' : 'silent');
+    await timers.advance(PROBE_PAUSE);
+    expect(assignmentOf(board(), 'Q')?.estado).toBe('solicitando');
+    expect(isCurrent('pendiente_de_box', 'P')).toEqual([false]);
+    expect(isCurrent('pendiente_de_box', 'Q')).toEqual([true]);
+
+    request('R');
+    expect(assignmentOf(board(), 'R')?.estado).toBe('solicitando');
+    expect(isCurrent('requiere_revision', 'R')).toEqual([false]);
   });
 
   test('con el tope de rondas ocupado, el segundo plano espera su lugar', async () => {
@@ -446,6 +546,34 @@ describe('empieza la atención', () => {
     ]);
   });
 
+  test('si empieza en el mismo minuto de la llegada también cierra la solicitud', async () => {
+    const { send, request, timers, app, turnId } = pausedTurn();
+    send(...waiting('P', '07:00'));
+    request();
+    await timers.advance(0);
+    send(careStart('I', '07:00', 'P', 'BOX-1'));
+    expect(app.patient(turnId, 'P').asignaciones).toMatchObject([{ estado: 'cerrada' }]);
+  });
+
+  test('con dos boxes sin uso de la misma persona, liberar uno mantiene el aviso del otro', async () => {
+    const { send, request, timers, board, app, turnId } = pausedTurn();
+    send(...waiting('P', '07:00'));
+    const { clave } = request();
+    await timers.advance(0);
+    send(careStart('I', '07:05', 'P', 'BOX-7'), discharge('A', '07:10'));
+    send(arrival('L2', '08:00'), triage('T2', '08:00', 3));
+    request();
+    await timers.advance(0);
+    send(careStart('I2', '08:05', 'P', 'BOX-8'));
+    const current = () => alerts(board(), 'box_sin_uso').map(({ vigente }) => vigente);
+    expect(current()).toEqual([true, true]);
+    app.confirmRelease(turnId, clave);
+    expect(alerts(board(), 'box_sin_uso')).toMatchObject([
+      { vigente: true, mensaje: expect.stringContaining('BOX-2') },
+      { vigente: false, mensaje: expect.stringContaining('BOX-1') },
+    ]);
+  });
+
   test('liberar a mano cierra la solicitud una sola vez', async () => {
     const { send, request, timers, board, app, turnId } = pausedTurn();
     send(...waiting('P', '07:00'));
@@ -458,7 +586,9 @@ describe('empieza la atención', () => {
 
     expect(release()).toMatchObject({ estado: 'cerrada', box: 'BOX-1' });
     expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: false }]);
+    const { version } = board();
     expect(errorCode(() => release())).toBe('estado_no_permite');
+    expect(board().version).toBe(version);
   });
 
   test('con la solicitud en curso no se envía más, y 10 segundos después se detecta el box sin uso', async () => {
@@ -509,6 +639,39 @@ describe('empieza la atención', () => {
     expect(assignmentOf(board(), 'Q')?.estado).toBe('asignado');
   });
 
+  test('si se corta una ronda de fondo, también se consulta a los 10 segundos', async () => {
+    const { send, request, beds, timers } = pausedTurn();
+    beds.reply = () => 503;
+    send(...waiting('P', '07:00'));
+    request();
+    await timers.advance(FAILED_ROUND);
+    beds.reply = () => 'silent';
+    await timers.advance(PROBE_PAUSE);
+    send(careStart('I', '07:01', 'P', 'BOX-7'));
+    await timers.advance(9_999);
+    expect(beds.lookups).toBe(0);
+    await timers.advance(1);
+    expect(beds.lookups).toBe(1);
+  });
+
+  test('la ronda de otra persona no adelanta ni posterga la consulta', async () => {
+    const { send, request, beds, timers, board } = pausedTurn();
+    beds.reply = () => 503;
+    send(...waiting('P', '07:00'), ...waiting('Q', '07:00'));
+    request('P');
+    await timers.advance(FAILED_ROUND + PROBE_PAUSE - 1_000);
+    beds.reply = ({ patientId }) => (patientId === 'Q' ? 'lost' : 'ok');
+    request('Q');
+    send(careStart('I', '07:01', 'Q', 'BOX-7'));
+    // Un segundo después, P consigue su box de fondo. Consultar ya sería demasiado pronto para Q.
+    await timers.advance(9_999);
+    expect(assignmentOf(board(), 'P')?.estado).toBe('asignado');
+    expect(beds.lookups).toBe(0);
+    await timers.advance(1);
+    expect(beds.lookups).toBe(1);
+    expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ paciente_id: 'Q', vigente: true }]);
+  });
+
   test('si no quedó nada reservado, se cierra sin aviso', async () => {
     const { send, request, beds, timers, board, app, turnId } = pausedTurn();
     beds.reply = () => 503;
@@ -543,6 +706,21 @@ describe('empieza la atención', () => {
     expect(board().sistema_camas.estado).toBe('disponible');
     await timers.advance(10 * PROBE_PAUSE);
     expect(beds.lookups).toBe(22);
+  });
+
+  test('si la consulta responde, las pendientes se prueban enseguida', async () => {
+    const { send, request, beds, timers } = pausedTurn();
+    beds.reply = () => 503;
+    send(...waiting('P', '07:00', 1), ...waiting('Q', '07:00', 3));
+    request('P');
+    request('Q');
+    await timers.advance(FAILED_ROUND);
+    send(careStart('I', '07:01', 'P'));
+    await timers.advance(PROBE_PAUSE + FAILED_ROUND);
+    beds.reply = ({ key }) => (key === null ? 'ok' : 503);
+    beds.calls.length = 0;
+    await timers.advance(PROBE_PAUSE);
+    expect(beds.calls.map(({ key }) => key)).toEqual([null, keyFor('Q')]);
   });
 
   test('si no se puede guardar lo consultado, se consulta otra vez', async () => {
@@ -779,6 +957,22 @@ describe('reinicio', () => {
     expect(after.beds.keys).toEqual([]);
   });
 
+  test('cada consulta pendiente conserva su propio plazo', async () => {
+    const before = pausedTurn();
+    before.beds.reply = () => 'lost';
+    before.send(...waiting('A', '07:00'), ...waiting('B', '07:00'));
+    before.request('A');
+    await before.timers.advance(6_000);
+    before.request('B');
+    before.send(careStart('IA', '07:01', 'A'), careStart('IB', '07:01', 'B'));
+    const { beds, timers } = before.restart();
+    beds.reply = () => 'ok';
+    await timers.advance(9_999);
+    expect(beds.lookups).toBe(1);
+    await timers.advance(1);
+    expect(beds.lookups).toBe(2);
+  });
+
   test('la caída simulada sigue antes de retomar solicitudes, y la general sigue avisada', async () => {
     const before = pausedTurn();
     before.app.controlSimulator(before.turnId, { caido: true });
@@ -794,6 +988,38 @@ describe('reinicio', () => {
     expect(board.simulador.caido).toBe(true);
     expect(board.sistema_camas).toMatchObject({ estado: 'caido', fallas_seguidas: 18 });
     expect(alerts(board, 'sistema_camas_caido')).toEqual([alert]);
+  });
+
+  test('una caída que se supo por consultas, que no se guardan, sigue avisada', async () => {
+    const before = pausedTurn();
+    before.beds.reply = () => 'lost';
+    before.send(...waiting('P', '07:00'));
+    before.request();
+    before.send(careStart('I', '07:01', 'P', 'BOX-7'));
+    before.beds.reply = () => 503;
+    await before.timers.advance(20 * PROBE_PAUSE);
+    expect(before.board().sistema_camas.estado).toBe('caido');
+    const after = before.restart().app.board(before.turnId);
+    expect(after.sistema_camas.estado).toBe('caido');
+    expect(alerts(after, 'sistema_camas_caido')).toMatchObject([{ vigente: true }]);
+  });
+
+  test('las fallas anteriores al último éxito no cuentan, aunque sean de otra solicitud', async () => {
+    const before = pausedTurn();
+    before.send(...waiting('A', '07:00'), ...waiting('B', '07:00'));
+    // A pide primero, pero su éxito es posterior a las fallas de B.
+    before.beds.reply = () => 409;
+    before.request('A');
+    await before.timers.advance(1);
+    before.beds.reply = () => 503;
+    before.request('B');
+    await before.timers.advance(FAILED_ROUND);
+    before.beds.reply = () => 'ok';
+    before.request('A');
+    await before.timers.advance(0);
+    const { sistema_camas } = before.board();
+    expect(sistema_camas).toMatchObject({ estado: 'disponible', fallas_seguidas: 0 });
+    expect(before.restart().app.board(before.turnId).sistema_camas.fallas_seguidas).toBe(0);
   });
 
   test('conserva la cuenta de fallas seguidas, de cualquier tipo, desde el último éxito', async () => {
@@ -984,6 +1210,41 @@ test('las métricas separan cada resultado, los boxes sin uso y el pendiente má
     pendiente_mas_antiguo_min: 5,
     boxes_sin_uso: 1,
   });
+});
+
+test('las métricas distinguen quién sigue pendiente y desde cuándo espera el más antiguo', async () => {
+  const { send, request, beds, timers, app, turnId, advanceTo, board } = pausedTurn();
+  send(...waiting('A', '07:00'), ...waiting('B', '07:00'), ...waiting('C', '07:00'));
+  request('A');
+  await timers.advance(0);
+  expect(app.metrics(turnId).camas).toMatchObject({
+    pendientes: 0,
+    pendiente_mas_antiguo_min: null,
+  });
+  expect(board().resumen.pendientes_de_box).toBe(0);
+  beds.reply = () => 503;
+  request('B');
+  await timers.advance(FAILED_ROUND);
+  advanceTo('07:05');
+  request('C');
+  await timers.advance(FAILED_ROUND);
+  advanceTo('07:12');
+  expect(app.metrics(turnId).camas).toMatchObject({
+    pendientes: 2,
+    pendiente_mas_antiguo_min: 12,
+  });
+  expect(board().resumen.pendientes_de_box).toBe(2);
+});
+
+test('el historial de una persona incluye los intentos de su solicitud', async () => {
+  const { send, request, timers, app, turnId } = pausedTurn();
+  send(...waiting('P', '07:00'));
+  request();
+  await timers.advance(0);
+  const attempts = app
+    .patient(turnId, 'P')
+    .historial.filter(({ tipo }) => tipo === 'intento_de_asignacion');
+  expect(attempts).toMatchObject([{ paciente_id: 'P', estado_nuevo: 'asignado' }]);
 });
 
 test('la bitácora cuenta la solicitud de principio a fin, sin repetir cada reintento', async () => {

@@ -42,7 +42,7 @@ test('resuelve cada línea por separado y numera las que no se leen', async () =
     `\uFEFF${JSON.stringify(arrival('L', '07:00'))}`,
     '',
     '{ roto',
-    JSON.stringify({ tipo: 'alta' }),
+    JSON.stringify({ paciente_id: 'P', tipo: 'alta', fecha_hora: '07:00' }),
     JSON.stringify(arrival('L', '07:00')),
     JSON.stringify(triage('T', '07:05', 3, 'Q')),
     '',
@@ -56,6 +56,8 @@ test('resuelve cada línea por separado y numera las que no se leen', async () =
     invalidos: [{ linea: 3, mensaje: 'no es JSON válido' }, { linea: 4 }],
     sin_procesar: null,
   });
+  // Dos problemas en la misma línea se leen por separado.
+  expect(receipt.invalidos[1]?.mensaje).toMatch(/event_id.*; .*fecha_hora/);
   expect(receipt.resultados.map(({ event_id, resultado }) => [event_id, resultado])).toEqual([
     ['L', 'aceptado'],
     ['L', 'duplicado'],
@@ -109,6 +111,7 @@ describe('topes del turno', () => {
     expect(receipt.sin_procesar).toMatchObject({
       desde_linea: LIMITS.maxEventsPerTurn + 2,
       cantidad: 3,
+      mensaje: 'El turno llegó a su tope de eventos y no admite más.',
     });
     const [last, extra] = events.slice(LIMITS.maxEventsPerTurn - 1);
     if (!last || !extra) throw new Error('Faltan eventos.');
@@ -136,6 +139,24 @@ describe('topes del turno', () => {
     expect(receipt.rechazados).toBe(LIMITS.maxEventsPerTurn - officialEvents().length);
     expect(turn.advanceTo('19:00').reloj.eventos_por_reproducir).toBe(0);
   }, 30_000);
+
+  test('la jornada pendiente también tiene su lugar entre las recepciones', async () => {
+    const turn = officialTurn();
+    const line = JSON.stringify(arrival('X', '06:00', 'X'));
+    const text = Array(LIMITS.maxReceiptsPerTurn).fill(line).join('\n');
+    const pending = officialEvents().length;
+    expect((await sendBatch(turn, text)).sin_procesar).toMatchObject({ cantidad: pending });
+    expect(turn.advanceTo('19:00').reloj.eventos_por_reproducir).toBe(0);
+    expect(turn.app.metrics(turn.turnId).eventos.recibidos).toBe(LIMITS.maxReceiptsPerTurn);
+  }, 30_000);
+
+  test('la jornada ya entregada deja de reservar lugar', async () => {
+    const turn = officialTurn();
+    turn.advanceTo('19:00');
+    const receipt = await sendBatch(turn, toLines(outsideWindow(LIMITS.maxEventsPerTurn)));
+    const distinct = new Set(officialEvents().map(({ event_id }) => event_id)).size;
+    expect(receipt.rechazados).toBe(LIMITS.maxEventsPerTurn - distinct);
+  }, 30_000);
 });
 
 describe('un lote que no termina', () => {
@@ -152,12 +173,22 @@ describe('un lote que no termina', () => {
   test('si el servicio se cierra a mitad, dice desde qué línea falta', async () => {
     const turn = emptyTurn();
     const receipt = turn.app.receiveBatch(turn.turnId, toLines(arrivals(120)));
-    const closed = turn.app.close();
+    let isClosed = false;
+    const closed = turn.app.close().then(() => {
+      isClosed = true;
+    });
+    // Después de cerrar se cierra la base: el lote tiene que haber terminado antes.
+    await new Promise(setImmediate);
+    expect(isClosed).toBe(false);
     await turn.timers.advance(0);
     await closed;
     expect(await receipt).toMatchObject({
       aceptados: 50,
-      sin_procesar: { desde_linea: 51, cantidad: 70 },
+      sin_procesar: {
+        desde_linea: 51,
+        cantidad: 70,
+        mensaje: 'El servicio se está deteniendo.',
+      },
     });
     expect(turn.store.receipts(turn.turnId)).toHaveLength(50);
   });
