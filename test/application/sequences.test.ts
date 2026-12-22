@@ -1,7 +1,8 @@
 import fc from 'fast-check';
 import { expect, test } from 'vitest';
 import { boardOf } from '../../src/application/board.ts';
-import type { Store } from '../../src/application/ports.ts';
+import { ApplicationError } from '../../src/application/errors.ts';
+import type { OrderResult, Store } from '../../src/application/ports.ts';
 import { loadTurnState } from '../../src/application/turn-state.ts';
 import type { AlertView, Board, CategoryNumber, IncomingEvent } from '../../src/contract.ts';
 import {
@@ -80,6 +81,18 @@ const step = fc.oneof(
     arbitrary: fc.oneof(oneEvent, visit).map((events) => ({ type: 'send' as const, events })),
   },
   { weight: 5, arbitrary: fc.nat(2).map((place) => ({ type: 'request' as const, place })) },
+  {
+    weight: 8,
+    arbitrary: fc
+      .record({
+        ...who,
+        kind: fc.constantFrom(...KINDS),
+        box: fc.constantFrom('BOX-1', 'BOX-2'),
+        /** Minutos antes de la hora del turno, o sin hora. */
+        ago: fc.option(fc.nat(90), { nil: undefined }),
+      })
+      .map((value) => ({ type: 'order' as const, ...value })),
+  },
   {
     weight: 3,
     arbitrary: fc
@@ -172,6 +185,8 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
       ).toBe(clave);
       return;
     }
+    case 'order':
+      return runOrder(action, app, turnId);
     case 'wait':
       return timers.advance(action.ms);
     case 'play':
@@ -192,6 +207,44 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
           if (estado === 'box_sin_uso') app.confirmRelease(turnId, clave);
         }
       }
+  }
+}
+
+/**
+ * Una orden del tablero cambia algo y se ve, dice que ya era así, o la rechazan: en los dos últimos
+ * casos nada cambia. Repetirla enseguida nunca registra otra vez.
+ */
+function runOrder(
+  { kind, patient, category, box, ago }: Extract<Step, { type: 'order' }>,
+  app: Service['app'],
+  turnId: string,
+): void {
+  const before = app.board(turnId);
+  const hora =
+    ago === undefined ? undefined : timeAt(Date.parse(`${before.reloj.hora}Z`) - ago * MINUTE);
+  const time = hora === undefined ? {} : { hora };
+  const isKnown = errorCode(() => app.patient(turnId, patient)) === null;
+  const visita = isKnown ? app.patient(turnId, patient).episodios.at(-1)?.visita : undefined;
+  const seen = { visita: visita ?? 'ninguna:0', ...time };
+  const send = () => {
+    if (kind === 'llegada') return app.registerArrival(turnId, patient, time);
+    if (kind === 'triage')
+      return app.registerTriage(turnId, patient, { ...seen, categoria: category });
+    if (kind === 'inicio_atencion') return app.startCare(turnId, patient, { ...seen, box });
+    return app.endCare(turnId, patient, { ...seen, tipo: 'alta' });
+  };
+  const isNew = changes(send);
+  expect(app.board(turnId).version !== before.version, 'cambia solo si es nueva').toBe(isNew);
+  // Una llegada que faltaba puede traer su triage: repetirla ya no es lo que hay, y se rechaza.
+  expect(changes(send), 'repetida enseguida').toBe(false);
+}
+
+function changes(send: () => OrderResult): boolean {
+  try {
+    return send().isNew;
+  } catch (error) {
+    if (error instanceof ApplicationError) return false;
+    throw error;
   }
 }
 
