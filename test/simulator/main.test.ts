@@ -106,7 +106,7 @@ describe('opciones y señales, en el proceso de la prueba', () => {
   test.each([
     ['una escala negativa', '--time-scale=-1'],
     ['una semilla que no es número', '--seed=uno'],
-    ['un puerto vacío', '--port='],
+    ['un puerto en blanco', '--port= '],
   ])('con %s explica el problema y marca el error', async (_, option) => {
     const { errors } = await execute(option);
     expect(process.exitCode).toBe(1);
