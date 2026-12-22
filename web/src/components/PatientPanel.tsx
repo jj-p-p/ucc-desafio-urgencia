@@ -58,6 +58,13 @@ interface AssignmentProps {
 
 function Assignment({ assignment, now, onRelease }: AssignmentProps) {
   const { busy, error, run } = useAction();
+
+  async function release() {
+    if (busy || !(await run(() => onRelease(assignment.clave)))) return;
+    // El botón está por desaparecer y se llevaría el foco.
+    document.getElementById('panel-titulo')?.focus();
+  }
+
   return (
     <section className="panel-block">
       <h3>Solicitud de box</h3>
@@ -91,12 +98,7 @@ function Assignment({ assignment, now, onRelease }: AssignmentProps) {
             {assignment.box} quedó reservado para {assignment.paciente_id}. Libéralo en el sistema
             de camas y confírmalo aquí.
           </p>
-          <button
-            type="button"
-            className="button"
-            aria-disabled={busy}
-            onClick={() => !busy && run(() => onRelease(assignment.clave))}
-          >
+          <button type="button" className="button" aria-disabled={busy} onClick={release}>
             Ya liberé {assignment.box}
           </button>
         </>
@@ -213,7 +215,9 @@ export function PatientPanel({ api, board, patientId, onRequest, onClose }: Pati
     >
       <div className="panel-content">
         <header>
-          <h2 id="panel-titulo">{patientId}</h2>
+          <h2 id="panel-titulo" tabIndex={-1}>
+            {patientId}
+          </h2>
           <button type="button" className="button" onClick={() => dialog.current?.close()}>
             <Icon name="close" />
             Cerrar

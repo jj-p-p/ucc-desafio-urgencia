@@ -802,6 +802,11 @@
     z-index: var(--z-sticky);
     inset-block-start: 0;
   }
+
+  /* Lo que recibe el foco al retroceder no queda tapado por la banda. */
+  html:has(.band) {
+    scroll-padding-block-start: 11rem;
+  }
 }
 
 @media (min-width: 48em) and (max-width: 79.99em) {

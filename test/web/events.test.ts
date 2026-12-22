@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import type { EventType, RecentEvent } from '../../src/contract.ts';
-import { batchText, laterChange, receiptText, toIncomingEvent } from '../../web/src/lib/events.ts';
+import {
+  batchText,
+  eventKeys,
+  laterChange,
+  receiptText,
+  toIncomingEvent,
+} from '../../web/src/lib/events.ts';
 import { receipt, recentEvent } from './sample.ts';
 
 const draft = {
@@ -102,4 +108,15 @@ describe('qué cambió desde la respuesta', () => {
   ])('%s', (_, part, expected) => {
     expect(laterChange(recentEvent(part))).toBe(expected);
   });
+});
+
+test('cada recepción conserva su clave al llegar otra, aunque la lista ya esté llena', () => {
+  const ids = ['EV-4', 'EV-3', 'EV-1', 'EV-2', 'EV-1'];
+  const events = ids.map((event_id) => recentEvent({ event_id }));
+  const before = eventKeys(events);
+  expect(new Set(before).size).toBe(5);
+  // Entra una y, con el tope alcanzado, sale la más antigua de otro evento.
+  const full = [...events.slice(0, 4), recentEvent({ event_id: 'EV-0' })];
+  const next = [recentEvent({ event_id: 'EV-5' }), ...full.slice(0, 4)];
+  expect(eventKeys(next).slice(1)).toEqual(eventKeys(full).slice(0, 4));
 });

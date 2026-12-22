@@ -32,6 +32,7 @@ export function QueueTable({ queue, alerts, readOnly, onOpen, onRequest }: Queue
         {queue.map((row) => (
           <tr
             key={row.paciente_id}
+            tabIndex={-1}
             data-level={levels.get(row.paciente_id)}
             data-exceeded={row.excedido_min > 0}
           >

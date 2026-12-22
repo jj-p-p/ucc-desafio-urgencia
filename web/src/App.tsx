@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CreateTurnRequest } from '../../src/contract.ts';
 import { AppHeader } from './components/AppHeader.tsx';
 import { ConnectionNotice } from './components/ConnectionNotice.tsx';
@@ -38,6 +38,15 @@ export function App({ api, session, storage }: AppProps) {
     saveTheme(storage, theme);
     saveView(storage, savedView);
   }, [storage, theme, view, savedView]);
+
+  const shownStart = useRef(showStart);
+  useEffect(() => {
+    if (shownStart.current === showStart) return;
+    shownStart.current = showStart;
+    // Cambió la pantalla completa y con ella se fue lo que tenía el foco.
+    const title = document.getElementById(showStart ? 'titulo-inicio' : 'cola');
+    title?.focus({ preventScroll: true });
+  }, [showStart]);
 
   async function create(request: CreateTurnRequest) {
     await session.create(request);

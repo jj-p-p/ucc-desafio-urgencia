@@ -70,3 +70,19 @@ export function laterChange(event: RecentEvent): string | null {
   if (event.vigente.aceptado) return 'Después se aceptó.';
   return `Después dejó de valer. ${event.vigente.motivo ?? ''}`.trim();
 }
+
+/**
+ * Una clave por recepción, que no cambia al llegar otras. El mismo evento puede repetirse: se
+ * numera del más antiguo al más nuevo. La lista viene del más nuevo al más antiguo.
+ */
+export function eventKeys(events: readonly RecentEvent[]): string[] {
+  const seen = new Map<string, number>();
+  return events
+    .toReversed()
+    .map(({ event_id }) => {
+      const count = (seen.get(event_id) ?? 0) + 1;
+      seen.set(event_id, count);
+      return `${event_id}#${count}`;
+    })
+    .toReversed();
+}

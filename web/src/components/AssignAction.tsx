@@ -24,16 +24,21 @@ export function AssignAction({ patientId, assignment, primary, onRequest }: Assi
   const [accepted, setAccepted] = useState(false);
   const asked = useRef(false);
   const container = useRef<HTMLDivElement>(null);
+  /** React no avisa la pérdida de foco de lo que él mismo quita: sigue en verdadero. */
+  const buttonFocused = useRef(false);
   const label = requestLabel(assignment);
   const waiting = busy || accepted;
 
   // Solo depende de la asignación: cada tablero trae una nueva y con ella termina la espera.
   useEffect(() => {
     setAccepted(false);
-    if (!asked.current || label !== null) return;
+    if (label !== null) return;
     asked.current = false;
-    // El botón que tenía el foco desapareció: sin esto, el teclado volvería al inicio de la página.
-    if (document.activeElement === document.body) container.current?.focus();
+    // El botón que tenía el foco desapareció, por la solicitud o por un reintento de fondo.
+    if (buttonFocused.current && document.activeElement === document.body) {
+      container.current?.focus();
+    }
+    buttonFocused.current = false;
   }, [assignment]);
 
   async function request() {
@@ -53,6 +58,12 @@ export function AssignAction({ patientId, assignment, primary, onRequest }: Assi
           className={primary ? 'button button-primary' : 'button'}
           aria-disabled={waiting}
           onClick={request}
+          onFocus={() => {
+            buttonFocused.current = true;
+          }}
+          onBlur={() => {
+            buttonFocused.current = false;
+          }}
         >
           {waiting ? 'Pidiendo' : label}
           <span className="visually-hidden"> para {patientId}</span>

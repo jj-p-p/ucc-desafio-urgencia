@@ -38,7 +38,9 @@ export function StartScreen({ expired, onCreate, onBack }: StartScreenProps) {
           </p>
         </div>
       )}
-      <h2>Quién sigue y a quién se le pasó el tiempo</h2>
+      <h2 id="titulo-inicio" tabIndex={-1}>
+        Quién sigue y a quién se le pasó el tiempo
+      </h2>
       <p>Abre un turno para ver su cola. Cada turno es independiente de los demás.</p>
       {error && <ErrorState message={error} />}
       <div className="start-options">

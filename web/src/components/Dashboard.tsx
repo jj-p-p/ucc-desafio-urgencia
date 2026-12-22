@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Board } from '../../../src/contract.ts';
+import { useKeptFocus } from '../hooks.ts';
 import type { Api } from '../lib/api.ts';
 import type { View } from '../lib/preferences.ts';
 import { AlertBand } from './AlertBand.tsx';
@@ -50,6 +51,7 @@ export function Dashboard({ api, board, view, onBoard, onPointer, onNewTurn }: D
   const turnId = board.turno.turno_id;
   const room = view === 'sala';
   const now = board.reloj.hora;
+  const keptFocus = useKeptFocus(board);
   const requestBox = (patientId: string) => api.requestBox(turnId, patientId);
 
   function closePanel() {
@@ -63,64 +65,66 @@ export function Dashboard({ api, board, view, onBoard, onPointer, onNewTurn }: D
 
   return (
     <>
-      <AlertBand alerts={board.alertas} hasList={!room} onOpen={setSelected} />
-      {!room && <SectionNav board={board} />}
-      <div className="layout">
-        <main className="queue-area" onPointerMove={onPointer} onPointerDown={onPointer}>
-          <NextPatientCard
-            queue={board.cola}
-            nextWithoutBox={board.siguiente_sin_box}
-            readOnly={room}
-            onOpen={setSelected}
-            onRequest={requestBox}
-          />
-          <SummaryStrip summary={board.resumen} />
-          <section className="queue-section" aria-labelledby="cola">
-            <h2 id="cola" tabIndex={-1}>
-              Cola
-            </h2>
-            {board.cola.length === 0 ? (
-              <EmptyState>{emptyText(board)}</EmptyState>
-            ) : (
-              <QueueTable
-                queue={board.cola}
-                alerts={board.alertas}
-                readOnly={room}
-                onOpen={setSelected}
-                onRequest={requestBox}
-              />
-            )}
-          </section>
-        </main>
-        {!room && (
-          <aside className="side" aria-label="Seguimiento">
-            <UnresolvedList rows={board.por_aclarar} now={now} onOpen={setSelected} />
-            <UntriagedList rows={board.esperando_triage} now={now} onOpen={setSelected} />
-            <DemoControls api={api} board={board} onBoard={onBoard} onNewTurn={onNewTurn} />
-            <AlertList rows={board.alertas} now={now} onOpen={setSelected} />
-            <details className="section">
-              <summary>
-                <h2>Eventos recibidos</h2>
-              </summary>
-              <EventLog rows={board.eventos_recientes} now={now} onOpen={setSelected} />
-            </details>
-            <details
-              className="section"
-              onToggle={(event) => setMetricsOpen(event.currentTarget.open)}
-            >
-              <summary>
-                <h2>Métricas</h2>
-              </summary>
-              {metricsOpen && (
-                <LiveMetrics
-                  api={api}
-                  turnId={turnId}
-                  version={`${board.arranque}:${board.version}`}
+      <div {...keptFocus}>
+        <AlertBand alerts={board.alertas} hasList={!room} onOpen={setSelected} />
+        {!room && <SectionNav board={board} />}
+        <div className="layout">
+          <main className="queue-area" onPointerMove={onPointer} onPointerDown={onPointer}>
+            <NextPatientCard
+              queue={board.cola}
+              nextWithoutBox={board.siguiente_sin_box}
+              readOnly={room}
+              onOpen={setSelected}
+              onRequest={requestBox}
+            />
+            <SummaryStrip summary={board.resumen} />
+            <section className="queue-section" aria-labelledby="cola">
+              <h2 id="cola" tabIndex={-1}>
+                Cola
+              </h2>
+              {board.cola.length === 0 ? (
+                <EmptyState>{emptyText(board)}</EmptyState>
+              ) : (
+                <QueueTable
+                  queue={board.cola}
+                  alerts={board.alertas}
+                  readOnly={room}
+                  onOpen={setSelected}
+                  onRequest={requestBox}
                 />
               )}
-            </details>
-          </aside>
-        )}
+            </section>
+          </main>
+          {!room && (
+            <aside className="side" aria-label="Seguimiento">
+              <UnresolvedList rows={board.por_aclarar} now={now} onOpen={setSelected} />
+              <UntriagedList rows={board.esperando_triage} now={now} onOpen={setSelected} />
+              <DemoControls api={api} board={board} onBoard={onBoard} onNewTurn={onNewTurn} />
+              <AlertList rows={board.alertas} now={now} onOpen={setSelected} />
+              <details className="section">
+                <summary>
+                  <h2>Eventos recibidos</h2>
+                </summary>
+                <EventLog rows={board.eventos_recientes} now={now} onOpen={setSelected} />
+              </details>
+              <details
+                className="section"
+                onToggle={(event) => setMetricsOpen(event.currentTarget.open)}
+              >
+                <summary>
+                  <h2>Métricas</h2>
+                </summary>
+                {metricsOpen && (
+                  <LiveMetrics
+                    api={api}
+                    turnId={turnId}
+                    version={`${board.arranque}:${board.version}`}
+                  />
+                )}
+              </details>
+            </aside>
+          )}
+        </div>
       </div>
       {selected && (
         <PatientPanel

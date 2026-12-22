@@ -5,7 +5,7 @@ import type {
   UnresolvedRow,
   UntriagedRow,
 } from '../../../src/contract.ts';
-import { laterChange } from '../lib/events.ts';
+import { eventKeys, laterChange } from '../lib/events.ts';
 import { timeLabel } from '../lib/format.ts';
 import { ALERT_LABEL, EVENT_LABEL, RESULT_LABEL } from '../lib/labels.ts';
 import type { IconName } from './Icon.tsx';
@@ -125,14 +125,11 @@ const RESULT_STYLE: Readonly<Record<RecentEvent['resultado'], [Tone, IconName]>>
 };
 
 export function EventLog({ rows, now, onOpen }: ListProps<RecentEvent>) {
-  // El mismo evento puede llegar varias veces: se numeran del más antiguo al más nuevo.
-  const numbered = rows.map((row, index) => ({
-    row,
-    key: `${row.event_id}-${rows.length - index}`,
-  }));
+  const keys = eventKeys(rows);
+  const keyed = rows.map((row, index) => ({ row, key: keys[index] ?? row.event_id }));
   if (rows.length === 0) return <EmptyState>Todavía no llegan eventos.</EmptyState>;
   return (
-    <ShortList items={numbered} limit={8} itemKey={({ key }) => key}>
+    <ShortList items={keyed} limit={8} itemKey={({ key }) => key}>
       {({ row }) => {
         const [tone, icon] = RESULT_STYLE[row.resultado];
         const change = laterChange(row);
