@@ -55,12 +55,14 @@ export function readNewTurn(value: unknown, script: readonly ClinicalEvent[]): N
   const seed = semilla === undefined ? null : Number(semilla);
 
   if (datos === 'oficial') {
-    if (inicio !== undefined) throw invalid('inicio: solo se indica en un turno vacío');
+    if (inicio !== undefined) throw invalid('inicio: no se indica con la jornada de ejemplo');
     const first = script[0];
     if (!first) throw invalid('datos: no hay una jornada de ejemplo cargada');
     return { source: datos, startsAt: first.at, seed };
   }
-  if (datos !== 'vacio') throw invalid('datos: debe ser oficial o vacio');
+  if (datos !== 'vacio' && datos !== 'en_vivo') {
+    throw invalid('datos: debe ser oficial, vacio o en_vivo');
+  }
   const startsAt = readTime(inicio, 'inicio');
   const { from, to } = eventWindow(startsAt);
   // En los extremos del calendario, el turno tendría horas que no se pueden escribir.

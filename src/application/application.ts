@@ -9,6 +9,7 @@ import { dueMinute, pause, play } from './clock.ts';
 import { ApplicationError } from './errors.ts';
 import { advanceClock, hasRoomFor, receiveEvent } from './intake.ts';
 import { LIMITS } from './limits.ts';
+import { isLive, refuseIfAhead, requireFreeClock } from './live-turn.ts';
 import { metricsOf } from './metrics.ts';
 import type { Application, ApplicationDependencies, TurnRecord } from './ports.ts';
 import {
@@ -123,7 +124,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
         );
       }
       const now = wallClock().toISOString();
-      const isReal = source === 'vacio';
+      const isReal = source !== 'oficial';
       const record: TurnRecord = {
         id: dependencies.newTurnId(),
         source,
@@ -162,12 +163,16 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
     receive: (turnId, event) =>
       use(turnId, (turn) => {
         const parsed = readEvent(event);
-        return turn.commit((draft) => {
+        const receipt = turn.commit((draft) => {
+          const refusal = refuseIfAhead(draft, parsed);
+          if (refusal !== null) return refusal;
           if (!hasRoomFor(draft, parsed)) {
             throw new ApplicationError('limite_del_turno', FULL_TURN_TEXT);
           }
           return receiveEvent(draft, parsed);
         });
+        if (typeof receipt === 'string') throw new ApplicationError('solicitud_invalida', receipt);
+        return receipt;
       }),
 
     async receiveBatch(turnId, text) {
@@ -248,6 +253,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
       boardAfter(turnId, (turn) => {
         const parsed = readClockCommand(command);
         const { turn: record } = turn.state;
+        requireFreeClock(record, parsed.action === 'play' ? parsed.speed : null);
         if (parsed.action === 'pause') {
           if (isRunning(turn.state)) {
             turn.commit((draft) => pause(draft, 'Reloj en pausa.'));
@@ -256,6 +262,8 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
           if (record.clock >= endOf(record)) {
             throw new ApplicationError('estado_no_permite', 'El turno ya llegó a su fin.');
           }
+          // Ya va a la hora real: volver a contar desde ahora lo atrasaría unos segundos.
+          if (isLive(record)) return;
           turn.commit((draft) => play(draft, parsed.speed));
         } else {
           checkTarget(record, parsed.until);
