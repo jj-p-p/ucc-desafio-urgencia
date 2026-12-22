@@ -2,11 +2,15 @@ import type {
   AlertView,
   AssignmentView,
   Board,
+  BoxView,
+  CareRow,
   EventReceipt,
   MetricsResponse,
   PatientResponse,
   QueueRow,
   RecentEvent,
+  UnresolvedRow,
+  UntriagedRow,
 } from '../../src/contract.ts';
 
 /** Piezas válidas del contrato para armar tableros; cada prueba cambia solo lo que le importa. */
@@ -47,6 +51,57 @@ export function queueRow(part: Partial<QueueRow> = {}): QueueRow {
     paso_por_registrar: null,
     ...part,
   };
+}
+
+export function untriagedRow(part: Partial<UntriagedRow> = {}): UntriagedRow {
+  return {
+    paciente_id: 'PAC-300',
+    hora_llegada: '2026-12-16T06:58',
+    espera_min: 7,
+    visita: 'EV-0300:0',
+    evento_anulable: null,
+    ...part,
+  };
+}
+
+export function unresolvedRow(part: Partial<UnresolvedRow> = {}): UnresolvedRow {
+  return {
+    paciente_id: 'PAC-301',
+    causa: 'falta_llegada',
+    categoria: 2,
+    desde: '2026-12-16T06:40',
+    eventos: ['EV-0301'],
+    mensaje: 'PAC-301 tiene un triage C2 sin su llegada.',
+    visita: null,
+    hora_categoria: '2026-12-16T06:40',
+    origen: 'sistema',
+    ...part,
+  };
+}
+
+export function careRow(part: Partial<CareRow> = {}): CareRow {
+  return {
+    paciente_id: 'PAC-203',
+    visita: 'EV-0203:1',
+    evento_anulable: null,
+    box: 'BOX-1',
+    categoria_triage: 3,
+    desde: '2026-12-16T06:30',
+    minutos: 35,
+    ...part,
+  };
+}
+
+/** BOX-1 a BOX-8, con lo que se indique en algunos. */
+export function boxes(parts: Record<string, Partial<BoxView>> = {}): BoxView[] {
+  return [1, 2, 3, 4, 5, 6, 7, 8].map((number) => ({
+    box: `BOX-${number}`,
+    en_atencion: [],
+    asignado_a: [],
+    sin_uso: [],
+    paso_por_registrar: null,
+    ...parts[`BOX-${number}`],
+  }));
 }
 
 export function alert(part: Partial<AlertView> = {}): AlertView {
@@ -142,13 +197,7 @@ export function board(part: Partial<Board> = {}): Board {
     esperando_triage: [],
     por_aclarar: [],
     en_atencion: [],
-    boxes: [1, 2, 3, 4, 5, 6, 7, 8].map((number) => ({
-      box: `BOX-${number}`,
-      en_atencion: [],
-      asignado_a: [],
-      sin_uso: [],
-      paso_por_registrar: null,
-    })),
+    boxes: boxes(),
     alertas: [],
     sistema_camas: {
       estado: 'disponible',

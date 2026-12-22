@@ -23,6 +23,40 @@ export function timeLabel(value: LocalDateTime, now: LocalDateTime): string {
   return `${day}-${month} ${clockTime(value)}`;
 }
 
+const dayMonth = (value: LocalDateTime) => `${value.slice(8, 10)}-${value.slice(5, 7)}`;
+
+/** «08:05», or «23:59 del 16-12» when it is not the day of `now`. */
+export function hourLabel(value: LocalDateTime, now: LocalDateTime): string {
+  if (value.slice(0, 10) === now.slice(0, 10)) return clockTime(value);
+  return dayHourLabel(value);
+}
+
+/** Always with its date: twelve hours later may be another day. */
+export function dayHourLabel(value: LocalDateTime): string {
+  return `${clockTime(value)} del ${dayMonth(value)}`;
+}
+
+/** Minutes up to 119, hours from 120: «39 min», «2 h», «10 h 50 min». */
+export function durationLabel(minutes: number): string {
+  if (minutes < 120) return `${minutes} min`;
+  const rest = minutes % 60;
+  const hours = `${Math.floor(minutes / 60)} h`;
+  return rest === 0 ? hours : `${hours} ${rest} min`;
+}
+
+/** For the narrow row: always with a unit, without the final «min» once it says «h». */
+export function shortDurationLabel(minutes: number): string {
+  return minutes < 120 ? durationLabel(minutes) : durationLabel(minutes).replace(/ min$/, '');
+}
+
+export function addMinutes(value: LocalDateTime, minutes: number): LocalDateTime {
+  return new Date(Date.parse(`${value}Z`) + minutes * 60_000).toISOString().slice(0, 16);
+}
+
+export function minutesBetween(from: LocalDateTime, to: LocalDateTime): number {
+  return (Date.parse(`${to}Z`) - Date.parse(`${from}Z`)) / 60_000;
+}
+
 /** Hora del equipo con el formato del contrato, para proponer el inicio de un turno. */
 export function toLocalDateTime(date: Date): LocalDateTime {
   const two = (value: number) => String(value).padStart(2, '0');
