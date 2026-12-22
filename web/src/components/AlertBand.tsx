@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import type { AlertView } from '../../../src/contract.ts';
+import type { AlertView, QueueRow } from '../../../src/contract.ts';
 import { bandGroups } from '../lib/alerts.ts';
 import { ALERT_LABEL } from '../lib/labels.ts';
 import { Icon } from './Icon.tsx';
@@ -10,6 +10,7 @@ const SHOWN = 4;
 
 interface AlertBandProps {
   alerts: readonly AlertView[];
+  queue: readonly QueueRow[];
   /** La página incluye la lista de alertas, donde están todos. */
   hasList: boolean;
   onOpen: (patientId: string) => void;
@@ -26,8 +27,8 @@ function MoreAlerts({ count, linked }: { count: number; linked: boolean }) {
   );
 }
 
-export function AlertBand({ alerts, hasList, onOpen }: AlertBandProps) {
-  const groups = bandGroups(alerts);
+export function AlertBand({ alerts, queue, hasList, onOpen }: AlertBandProps) {
+  const groups = bandGroups(alerts, queue);
   if (groups.length === 0) return null;
   // Con varios avisos, la banda dice solo qué y quiénes: así no empuja hacia abajo a quien sigue.
   // El motivo de cada uno está en la lista de alertas.

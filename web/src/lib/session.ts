@@ -1,5 +1,5 @@
 import type { Board, CreateTurnRequest } from '../../../src/contract.ts';
-import { newAlertsText } from './alerts.ts';
+import { announcementText } from './alerts.ts';
 import { type Api, ApiError, errorText, type StreamHandlers } from './api.ts';
 import { createBoardGate } from './board-gate.ts';
 import type { TurnMemory } from './preferences.ts';
@@ -67,7 +67,7 @@ export function createSession({ api, openStream, memory }: SessionDependencies) 
 
   const gate = createBoardGate((board) => {
     const previous = state.fase === 'lista' ? state.board : null;
-    const anuncio = newAlertsText(previous, board);
+    const anuncio = announcementText(previous, board);
     set({ fase: 'lista', board, sinConexionDesde: lostSince, anuncio });
   });
 

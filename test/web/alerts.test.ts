@@ -1,18 +1,26 @@
 import { describe, expect, test } from 'vitest';
-import { bandGroups, levelsByPatient, newAlertsText } from '../../web/src/lib/alerts.ts';
-import { alert, board } from './sample.ts';
+import { announcementText, bandGroups, levelsByPatient } from '../../web/src/lib/alerts.ts';
+import { alert, assignment, board, queueRow } from './sample.ts';
 
-test('la banda junta por tipo solo los avisos de nivel 1 vigentes, sin reordenarlos', () => {
-  const groups = bandGroups([
-    alert({ alerta_id: '1', tipo: 'pendiente_de_box', nivel: 1, paciente_id: 'PAC-2' }),
-    alert({ alerta_id: '2', tipo: 'sistema_camas_caido', nivel: 1, paciente_id: null }),
-    alert({ alerta_id: '3', tipo: 'pendiente_de_box', nivel: 1, paciente_id: 'PAC-1' }),
-    alert({ alerta_id: '4', tipo: 'pendiente_de_box', nivel: 1, vigente: false }),
-    alert({ alerta_id: '5', tipo: 'saturacion', nivel: 2 }),
-  ]);
+test('la banda junta por tipo solo los avisos de nivel 1 vigentes, en el orden de la cola', () => {
+  const pending = { tipo: 'pendiente_de_box', nivel: 1 } as const;
+  const groups = bandGroups(
+    [
+      alert({ ...pending, alerta_id: 'fuera', paciente_id: 'PAC-9' }),
+      alert({ ...pending, alerta_id: 'segunda', paciente_id: 'PAC-2' }),
+      alert({ alerta_id: 'camas', tipo: 'sistema_camas_caido', nivel: 1, paciente_id: null }),
+      alert({ ...pending, alerta_id: 'primera', paciente_id: 'PAC-1' }),
+      alert({ ...pending, alerta_id: 'resuelta', vigente: false }),
+      alert({ alerta_id: 'saturacion', tipo: 'saturacion', nivel: 2 }),
+    ],
+    [
+      queueRow({ paciente_id: 'PAC-1', posicion: 1 }),
+      queueRow({ paciente_id: 'PAC-2', posicion: 2 }),
+    ],
+  );
   expect(groups.map(({ tipo, alertas }) => [tipo, alertas.map((item) => item.alerta_id)])).toEqual([
-    ['pendiente_de_box', ['1', '3']],
-    ['sistema_camas_caido', ['2']],
+    ['pendiente_de_box', ['primera', 'segunda', 'fuera']],
+    ['sistema_camas_caido', ['camas']],
   ]);
 });
 
@@ -36,17 +44,27 @@ describe('anuncio para el lector de pantalla', () => {
 
   test('dice solo las alertas que no estaban', () => {
     const fresh = alert({ alerta_id: 'nueva', mensaje: 'Nueva.' });
-    expect(newAlertsText(board({ alertas: [known] }), board({ alertas: [fresh, known] }))).toBe(
+    expect(announcementText(board({ alertas: [known] }), board({ alertas: [fresh, known] }))).toBe(
       'Nueva.',
     );
+  });
+
+  test('dice una sola vez el box que se confirmó', () => {
+    const queue = (part: Parameters<typeof assignment>[0]) =>
+      board({ cola: [queueRow({ asignacion: assignment(part) })] });
+    const pending = queue({ estado: 'pendiente_de_box' });
+    const assigned = queue({ estado: 'asignado', box: 'BOX-3' });
+    expect(announcementText(pending, assigned)).toBe('BOX-3 asignado a PAC-204.');
+    expect(announcementText(assigned, assigned)).toBe('');
+    expect(announcementText(board(), pending)).toBe('');
   });
 
   test('calla con el primer tablero y al cambiar de turno', () => {
     const next = board({ alertas: [known] });
     const other = board();
     other.turno = { ...other.turno, turno_id: 'otro' };
-    expect(newAlertsText(null, next)).toBe('');
-    expect(newAlertsText(other, next)).toBe('');
+    expect(announcementText(null, next)).toBe('');
+    expect(announcementText(other, next)).toBe('');
   });
 
   test('omite lo informativo y lo que ya no está vigente', () => {
@@ -54,7 +72,7 @@ describe('anuncio para el lector de pantalla', () => {
       alert({ alerta_id: 'n3', nivel: 3 }),
       alert({ alerta_id: 'resuelta', vigente: false }),
     ];
-    expect(newAlertsText(board(), board({ alertas }))).toBe('');
+    expect(announcementText(board(), board({ alertas }))).toBe('');
   });
 
   test.each([
@@ -65,6 +83,6 @@ describe('anuncio para el lector de pantalla', () => {
     const alertas = Array.from({ length: count }, (_, index) =>
       alert({ alerta_id: `n${index}`, mensaje: `M${index + 1}` }),
     );
-    expect(newAlertsText(board(), board({ alertas }))).toBe(expected);
+    expect(announcementText(board(), board({ alertas }))).toBe(expected);
   });
 });

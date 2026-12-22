@@ -80,7 +80,7 @@ export function Dashboard(props: DashboardProps) {
   return (
     <>
       <div {...keptFocus}>
-        <AlertBand alerts={board.alertas} hasList={!room} onOpen={setSelected} />
+        <AlertBand alerts={board.alertas} queue={board.cola} hasList={!room} onOpen={setSelected} />
         {!room && <SectionNav board={board} />}
         <div className="layout">
           <main className="queue-area" onPointerMove={onPointer} onPointerDown={onPointer}>

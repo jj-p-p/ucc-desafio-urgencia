@@ -265,7 +265,7 @@ describe('cola', () => {
 
 describe('banda de avisos', () => {
   const band = (alerts: Parameters<typeof AlertBand>[0]['alerts']) =>
-    text(html(<AlertBand alerts={alerts} hasList onOpen={() => {}} />));
+    text(html(<AlertBand alerts={alerts} queue={[]} hasList onOpen={() => {}} />));
 
   test('un solo aviso se muestra con su mensaje completo', () => {
     const only = alert({ tipo: 'pendiente_de_box', nivel: 1, mensaje: 'Seguimos intentando.' });
@@ -292,7 +292,7 @@ describe('banda de avisos', () => {
     expect(band(pending(4))).toBe('Pendiente de box (4) PAC-0 PAC-1 PAC-2 PAC-3');
     expect(band(pending(20))).toBe('Pendiente de box (20) PAC-0 PAC-1 PAC-2 PAC-3 y 16 más');
     const markup = (hasList: boolean) =>
-      html(<AlertBand alerts={pending(5)} hasList={hasList} onOpen={() => {}} />);
+      html(<AlertBand alerts={pending(5)} queue={[]} hasList={hasList} onOpen={() => {}} />);
     expect(markup(true)).toContain('href="#alertas"');
     expect(text(markup(false))).toContain('y 1 más');
     expect(markup(false)).not.toContain('href');
@@ -307,7 +307,10 @@ describe('banda de avisos', () => {
   });
 
   test('sin avisos de nivel 1 no ocupa lugar', () => {
-    expect(html(<AlertBand alerts={[alert({ nivel: 2 })]} hasList onOpen={() => {}} />)).toBe('');
+    const markup = html(
+      <AlertBand alerts={[alert({ nivel: 2 })]} queue={[]} hasList onOpen={() => {}} />,
+    );
+    expect(markup).toBe('');
   });
 });
 
