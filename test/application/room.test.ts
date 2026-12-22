@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { ApplicationError } from '../../src/application/errors.ts';
 import { LIMITS } from '../../src/application/limits.ts';
 import type { CategoryNumber, IncomingEvent } from '../../src/contract.ts';
@@ -16,7 +16,13 @@ import {
 
 type Turn = ReturnType<typeof emptyTurn>;
 
-const PEOPLE = 237;
+/** Con los topes reales, llegar al borde toma varios segundos en cada prueba. */
+vi.mock('../../src/application/limits.ts', async (load) => {
+  const { LIMITS: real, ...rest } = await load<typeof import('../../src/application/limits.ts')>();
+  return { ...rest, LIMITS: { ...real, maxEventsPerTurn: 304, maxReceiptsPerTurn: 912 } };
+});
+
+const PEOPLE = 25;
 const FULL =
   'Este turno llegó a su tope de registros: aquí ya no se guarda nada más. La cola sigue a la vista. Registra en un turno nuevo lo que ocurra desde ahora.';
 const noChanges = (patientId: string) =>
@@ -54,7 +60,7 @@ function messageOf(work: () => unknown): string | null {
 const records = ({ board }: Turn) => board().turno.registros;
 
 describe('lugar para las personas del turno', () => {
-  test('entran 237, y a todas les alcanza para empeorar cuatro veces, pasar y salir', async () => {
+  test('entran las que caben, y a todas les alcanza para empeorar cuatro veces, pasar y salir', async () => {
     const turn = emptyTurn();
     const arrivals = await sendBatch(turn, [
       ...forEveryone((id) => arrival(`${id}-L`, '07:00', id)),
@@ -90,19 +96,7 @@ describe('lugar para las personas del turno', () => {
     expect(records(turn)).toEqual({ estado: 'lleno', quedan: 0 });
     expect(messageOf(() => turn.arrive('OTRA'))).toBe(`No se registró la llegada de OTRA. ${FULL}`);
     expect(messageOf(() => turn.send(filler()))).toMatch(/^No se registró la llegada de RELLENO\./);
-  }, 60_000);
-
-  test('avisa con 400 registros libres o menos, y cuenta personas', async () => {
-    const turn = emptyTurn();
-    expect(records(turn)).toEqual({ estado: 'con_lugar', quedan: PEOPLE });
-    await sendBatch(
-      turn,
-      people.slice(0, 187).map((id) => arrival(`${id}-L`, '07:00', id)),
-    );
-    expect(records(turn)).toEqual({ estado: 'con_lugar', quedan: 50 });
-    turn.send(arrival('L', '07:00', 'P187'));
-    expect(records(turn)).toEqual({ estado: 'por_llenarse', quedan: 49 });
-  }, 30_000);
+  });
 
   test('quien sale, o entra a box, devuelve lugar', () => {
     const turn = emptyTurn();
@@ -117,7 +111,7 @@ describe('lugar para las personas del turno', () => {
     const turn = emptyTurn();
     turn.advanceTo('2026-12-17T06:00');
     for (let times = 0; times < 20; times++) turn.extend();
-    expect(records(turn)).toEqual({ estado: 'con_lugar', quedan: PEOPLE });
+    expect(records(turn).quedan).toBe(PEOPLE);
   });
 });
 
@@ -145,7 +139,7 @@ describe('con el margen casi gastado', () => {
     enough.passTo('BOX-2');
     enough.leave();
     expect(patients(enough.board())).toEqual([]);
-  }, 30_000);
+  });
 
   test('corregir ocupa un registro más; la salida ya tiene el suyo', async () => {
     const tight = await nearlyFull(0);
@@ -157,7 +151,7 @@ describe('con el margen casi gastado', () => {
 
     const enough = await nearlyFull(1);
     expect(correct(enough, 'BOX-2').isNew).toBe(true);
-  }, 30_000);
+  });
 
   test('empeorar siempre tiene lugar; otro triage que no cambia nada, no', async () => {
     const turn = emptyTurn();
@@ -169,7 +163,7 @@ describe('con el margen casi gastado', () => {
     turn.passTo('BOX-1');
     turn.leave();
     expect(errorCode(() => turn.arrive())).toBe('limite_del_turno');
-  }, 30_000);
+  });
 
   test('un evento atrasado que devuelve a alguien a la cola no ocupa el lugar de los demás', async () => {
     const setup = async (spare: number) => {
@@ -190,7 +184,7 @@ describe('con el margen casi gastado', () => {
     expect(enough.board().cola).toMatchObject([
       { paciente_id: 'P', hora_triage: time('09:05'), categoria_triage: 5 },
     ]);
-  }, 30_000);
+  });
 });
 
 test('aclarar solo ocupa una recepción, y nunca una reservada', async () => {
@@ -204,4 +198,4 @@ test('aclarar solo ocupa una recepción, y nunca una reservada', async () => {
   expect(eventos).not.toEqual([]);
   expect(turn.clarify(eventos).isNew).toBe(true);
   expect(messageOf(() => turn.send(line))).toBe(noChanges('P'));
-}, 30_000);
+});

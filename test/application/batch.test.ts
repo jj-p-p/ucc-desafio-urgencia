@@ -105,6 +105,17 @@ test('un grupo también termina a los 50 ms', async () => {
 });
 
 describe('topes del turno', () => {
+  test('caben 237 personas nuevas, y avisa con 400 registros libres o menos', async () => {
+    const turn = emptyTurn();
+    const records = () => turn.board().turno.registros;
+    expect(records()).toEqual({ estado: 'con_lugar', quedan: 237 });
+    const arrivals = Array.from({ length: 188 }, (_, n) => arrival(`L${n}`, '07:00', `P${n}`));
+    await sendBatch(turn, toLines(arrivals.slice(0, 187)));
+    expect(records()).toEqual({ estado: 'con_lugar', quedan: 50 });
+    await sendBatch(turn, toLines(arrivals.slice(187)));
+    expect(records()).toEqual({ estado: 'por_llenarse', quedan: 49 });
+  });
+
   test('2.000 eventos distintos y ninguno más; un repetido todavía se admite', async () => {
     const turn = emptyTurn();
     const events = outsideWindow(LIMITS.maxEventsPerTurn + 3);
