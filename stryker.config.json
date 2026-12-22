@@ -3,7 +3,15 @@
   "testRunner": "vitest",
   "plugins": ["@stryker-mutator/vitest-runner"],
   "tsconfigFile": "tsconfig.stryker-omitido.json",
-  "mutate": ["src/domain/**/*.ts", "src/beds/**/*.ts", "!src/**/types.ts"],
+  "mutate": [
+    "src/**/*.ts",
+    "!src/**/types.ts",
+    "!src/**/main.ts",
+    "!src/contract.ts",
+    "!src/application/ports.ts",
+    "web/src/lib/**/*.ts",
+    "!web/src/lib/labels.ts"
+  ],
   "coverageAnalysis": "perTest",
   "reporters": ["clear-text", "json"],
   "thresholds": {

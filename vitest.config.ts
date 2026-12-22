@@ -7,7 +7,8 @@ export default defineConfig({
     include: ['test/**/*.test.ts', 'test/**/*.test.tsx'],
     exclude: ['test/e2e/**', 'node_modules/**'],
     environment: 'node',
-    testTimeout: 5_000,
+    // Algunas pruebas usan HTTP y procesos reales: con el equipo ocupado, 5 segundos no alcanzan.
+    testTimeout: 20_000,
     restoreMocks: true,
     coverage: {
       provider: 'v8',
