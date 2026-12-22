@@ -61,6 +61,29 @@ test.each([
   );
 });
 
+const orders = [
+  [`${base}/pacientes/PAC-204/llegada`, 'registerArrival', 'PAC-204'],
+  [`${base}/pacientes/PAC-204/triage`, 'registerTriage', 'PAC-204'],
+  [`${base}/pacientes/PAC-204/atencion`, 'startCare', 'PAC-204'],
+  [`${base}/pacientes/PAC-204/salida`, 'endCare', 'PAC-204'],
+] as const;
+
+test.each(orders)(
+  'POST %s responde 201 si cambió algo y 200 si ya era así',
+  async (path, name, id) => {
+    const { url, application } = await runHttp();
+    const body = { visita: 'EV-1:0' };
+    expect(await sendJson(url, 'POST', path, body)).toMatchObject({
+      status: 201,
+      json: application.order.response,
+    });
+    application.order = { ...application.order, isNew: false };
+    expect((await sendJson(url, 'POST', path, body)).status).toBe(200);
+    const call = [name, TURN, id, body];
+    expect(application.calls).toEqual([call, call]);
+  },
+);
+
 test('la salud informa los turnos activos', async () => {
   const { url } = await runHttp();
   expect(await get(url, '/api/salud')).toMatchObject({

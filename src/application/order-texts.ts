@@ -1,0 +1,53 @@
+import type { ClinicalEvent, Episode, Minute } from '../domain/types.ts';
+import { factText, timeText, whereText } from './texts.ts';
+
+/** Por qué una orden del tablero no cambió nada, y qué hacer. */
+
+const refused = (event: ClinicalEvent) => `No se registró ${factText(event)} de ${event.patientId}`;
+
+export function futureText(event: ClinicalEvent, clock: Minute): string {
+  return `${refused(event)}: la hora enviada, ${timeText(event.at, clock)}, es posterior a la del turno, ${timeText(clock, clock)}. Revisa la hora y regístralo otra vez.`;
+}
+
+export function endedText(event: ClinicalEvent, endedAt: string): string {
+  return `${refused(event)}: el turno terminó a las ${endedAt}. Si ocurrió antes, regístralo con su hora. Si es de ahora, extiende el turno.`;
+}
+
+/** `visit` es la vigente. */
+export function earlierText(
+  event: ClinicalEvent,
+  latest: Minute,
+  visit: Episode | null,
+  now: Minute,
+): string {
+  const { patientId, at } = event;
+  return `${refused(event)} a las ${timeText(at, now)}: lo último que figura es de las ${timeText(latest, now)}. ${whereText(patientId, visit, now)} Revisa la hora o corrige primero ese registro.`;
+}
+
+export function displacesText(event: ClinicalEvent, visit: Episode | null, now: Minute): string {
+  return `${refused(event)}: con esa hora dejaría de contar otro registro suyo. ${whereText(event.patientId, visit, now)} Revisa la hora o corrige primero ese registro.`;
+}
+
+export function changedText(patientId: string, visit: Episode | null, now: Minute): string {
+  return `No se registró nada: los datos de ${patientId} cambiaron. ${whereText(patientId, visit, now)} Abre ${patientId} antes de seguir.`;
+}
+
+export function unknownPersonText(patientId: string): string {
+  return `No se registró nada. ${patientId} no figura en este turno. Revisa el código; si llegó, registra su llegada.`;
+}
+
+export function alreadyInCareText(
+  patientId: string,
+  { box, at }: NonNullable<Episode['careStart']>,
+  now: Minute,
+): string {
+  return `${patientId} ya pasó a ${box} a las ${timeText(at, now)}. No se cambió nada.`;
+}
+
+export function alreadyLeftText(patientId: string, closedAt: Minute, now: Minute): string {
+  return `No se registró la salida de ${patientId}: ya figura una a las ${timeText(closedAt, now)}. Si esa está mal, corrígela primero. Si volvió, registra su llegada.`;
+}
+
+export function alreadyTriagedText(patientId: string, category: number): string {
+  return `${patientId} ya tiene triage C${category}. No se cambió nada. Si empeoró o se anotó mal, usa Cambiar categoría.`;
+}

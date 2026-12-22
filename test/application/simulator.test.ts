@@ -36,6 +36,7 @@ async function realService(store: Store, database: string, now = 0) {
     bootId: `arranque-${now}`,
     newTurnId: () => 'turno',
     newSeed: () => 7,
+    newEventId: () => 'orden',
     officialEvents: [],
     beds: createBedGateway({ simulator, timers, random: () => 0, timeScale: 1 }),
     log: () => {},

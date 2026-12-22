@@ -25,6 +25,62 @@ function lateTurn(options: Parameters<typeof emptyTurn>[0] = {}) {
   return { ...turn, end, request };
 }
 
+describe('órdenes con el turno terminado', () => {
+  const END = '2026-12-17T06:00';
+  const BEFORE = '2026-12-17T05:59';
+
+  /** Alguien en cada etapa, con todo registrado antes del fin. */
+  function endedTurn() {
+    const turn = lateTurn();
+    turn.arrive('LLEGO');
+    turn.send(...waiting('ESPERA', LATE), ...waiting('DENTRO', LATE));
+    turn.passTo('BOX-1', {}, 'DENTRO');
+    turn.end();
+    return turn;
+  }
+  type Turn = ReturnType<typeof endedTurn>;
+
+  const orders: Array<[string, (turn: Turn, order?: object) => unknown, string]> = [
+    ['llegada', (turn, order) => turn.arrive('NUEVA', order), 'la llegada de NUEVA'],
+    ['triage', (turn, order) => turn.classify(2, order, 'LLEGO'), 'el triage C2 de LLEGO'],
+    [
+      'atención',
+      (turn, order) => turn.passTo('BOX-2', order, 'ESPERA'),
+      'el paso a BOX-2 de ESPERA',
+    ],
+    ['salida', (turn, order) => turn.leave('alta', order, 'DENTRO'), 'el alta de DENTRO'],
+  ];
+
+  test.each(orders)(
+    '%s: a la hora del fin no se registra; con una hora anterior, sí',
+    (_, run, what) => {
+      const turn = endedTurn();
+      const { version } = turn.board();
+      const message = `No se registró ${what}: el turno terminó a las 06:00. Si ocurrió antes, regístralo con su hora. Si es de ahora, extiende el turno.`;
+      expect(() => run(turn)).toThrow(message);
+      expect(() => run(turn, { hora: END })).toThrow(message);
+      expect(errorCode(() => run(turn))).toBe('estado_no_permite');
+      expect(turn.board().version).toBe(version);
+      expect(run(turn, { hora: BEFORE })).toMatchObject({ isNew: true });
+    },
+  );
+
+  test('repetir sin hora lo que ya es así responde que ya estaba', () => {
+    const turn = endedTurn();
+    const { version } = turn.board();
+    expect(turn.arrive('LLEGO').isNew).toBe(false);
+    expect(turn.classify(3, {}, 'ESPERA').isNew).toBe(false);
+    expect(turn.passTo('BOX-1', {}, 'DENTRO').isNew).toBe(false);
+    expect(turn.board().version).toBe(version);
+  });
+
+  test('un minuto antes del fin se registra a la hora del turno', () => {
+    const turn = lateTurn();
+    turn.advanceTo(BEFORE);
+    expect(turn.arrive('NUEVA').isNew).toBe(true);
+  });
+});
+
 describe('box con el turno terminado', () => {
   test('no se pide, tampoco si ya está pendiente o ya tiene uno', async () => {
     const { send, request, end, timers, beds } = lateTurn();

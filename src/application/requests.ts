@@ -32,7 +32,7 @@ function unwrap<T>(parsed: Parsed<T>, field?: string): T {
   throw invalid(...parsed.issues.map((issue) => (field ? `${field}: ${issue}` : issue)));
 }
 
-function fieldsOf(value: unknown): Record<string, unknown> {
+export function fieldsOf(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw invalid('el cuerpo debe ser un objeto');
   }

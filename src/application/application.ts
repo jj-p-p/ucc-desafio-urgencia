@@ -7,11 +7,13 @@ import type { RoundCounter } from './bed-desk.ts';
 import { queueRows, simulatorView } from './board.ts';
 import { dueMinute, pause, play } from './clock.ts';
 import { ApplicationError } from './errors.ts';
+import { refuseExternal } from './external-events.ts';
 import { advanceClock, hasRoomFor, receiveEvent } from './intake.ts';
 import { LIMITS } from './limits.ts';
-import { isLive, refuseIfAhead, requireFreeClock } from './live-turn.ts';
+import { isLive, requireFreeClock } from './live-turn.ts';
 import { metricsOf } from './metrics.ts';
-import type { Application, ApplicationDependencies, TurnRecord } from './ports.ts';
+import type { OrderRequest } from './orders.ts';
+import type { Application, ApplicationDependencies, OrderResult, TurnRecord } from './ports.ts';
 import {
   invalid,
   readClockCommand,
@@ -20,6 +22,7 @@ import {
   readSimulatorCommand,
   readTime,
 } from './requests.ts';
+import { endCare, registerArrival, registerTriage, startCare } from './steps.ts';
 import { FULL_TURN_TEXT } from './texts.ts';
 import { openTurnSession, type TurnSession } from './turn-session.ts';
 import { endOf, isRunning, loadTurnState, newTurnState, type TurnState } from './turn-state.ts';
@@ -111,6 +114,11 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
     return find(turnId).board();
   }
 
+  function order(run: (request: OrderRequest) => OrderResult) {
+    return (turnId: string, patientId: string, command: unknown) =>
+      use(turnId, (turn) => run({ turn, patientId, command, newEventId: dependencies.newEventId }));
+  }
+
   // -------------------------------------------------------------- Casos de uso
 
   return {
@@ -164,7 +172,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
       use(turnId, (turn) => {
         const parsed = readEvent(event);
         const receipt = turn.commit((draft) => {
-          const refusal = refuseIfAhead(draft, parsed);
+          const refusal = refuseExternal(draft, parsed);
           if (refusal !== null) return refusal;
           if (!hasRoomFor(draft, parsed)) {
             throw new ApplicationError('limite_del_turno', FULL_TURN_TEXT);
@@ -213,6 +221,11 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
           evento_anulable: null,
         };
       }),
+
+    registerArrival: order(registerArrival),
+    registerTriage: order(registerTriage),
+    startCare: order(startCare),
+    endCare: order(endCare),
 
     requestBox: (turnId, patientId) => use(turnId, (turn) => turn.beds.request(patientId)),
 

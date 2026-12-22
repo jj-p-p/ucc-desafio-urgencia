@@ -52,6 +52,7 @@ export async function startService(config: ServiceConfig): Promise<RunningServic
     bootId: randomUUID(),
     newTurnId: () => randomBytes(16).toString('base64url'),
     newSeed: () => randomInt(1_000_000),
+    newEventId: randomUUID,
     officialEvents,
     beds: createBedGateway({
       simulator,

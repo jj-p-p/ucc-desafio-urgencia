@@ -17,6 +17,7 @@ import type {
   LogResponse,
   LogType,
   MetricsResponse,
+  OrderResponse,
   PatientResponse,
   QueueResponse,
   SimulatorView,
@@ -42,6 +43,11 @@ export interface Application {
   /** Texto en JSON Lines. Nunca rechaza por el tope del turno: lo informa en `sin_procesar`. */
   receiveBatch(turnId: string, lines: string): Promise<BatchReceipt>;
   patient(turnId: string, patientId: string): PatientResponse;
+  /** Lo que una persona dice en el tablero. El servicio pone el código y, si no viene, la hora. */
+  registerArrival(turnId: string, patientId: string, order: unknown): OrderResult;
+  registerTriage(turnId: string, patientId: string, order: unknown): OrderResult;
+  startCare(turnId: string, patientId: string, order: unknown): OrderResult;
+  endCare(turnId: string, patientId: string, order: unknown): OrderResult;
   /** Guarda la solicitud y vuelve de inmediato; la ronda sigue en segundo plano. */
   requestBox(turnId: string, patientId: string): AssignmentView;
   confirmRelease(turnId: string, key: string): AssignmentView;
@@ -54,6 +60,12 @@ export interface Application {
   activeTurns(): number;
   /** Corta rondas y temporizadores. Lo que quede a medias se recupera al volver a partir. */
   close(): Promise<void>;
+}
+
+export interface OrderResult {
+  /** Falso si lo pedido ya era así: no se registró nada. */
+  readonly isNew: boolean;
+  readonly response: OrderResponse;
 }
 
 export interface BoardListener {
@@ -72,6 +84,8 @@ export interface ApplicationDependencies {
   /** Identificador aleatorio de al menos 128 bits, apto para una URL. */
   readonly newTurnId: () => string;
   readonly newSeed: () => number;
+  /** Al azar y sin prefijo, para los eventos que se registran en el tablero. */
+  readonly newEventId: () => string;
   /** Eventos de la jornada oficial, en el orden del archivo e incluidos los repetidos. */
   readonly officialEvents: readonly ClinicalEvent[];
   readonly beds: BedGateway;

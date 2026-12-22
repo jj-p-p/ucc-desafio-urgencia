@@ -61,6 +61,8 @@ const RECEIPT_STATUS: Readonly<Record<EventReceipt['resultado'], number>> = {
   rechazado: 409,
 };
 
+type OrderName = 'registerArrival' | 'registerTriage' | 'startCare' | 'endCare';
+
 /** Las rutas de `src/contract.ts`, en el mismo orden. */
 export function createRoutes(
   application: Application,
@@ -68,6 +70,16 @@ export function createRoutes(
   newTurns: OriginLimit,
 ): readonly Route[] {
   const ok = (body: unknown): Reply => ({ status: 200, body });
+  /** Orden del tablero: 201 si cambió algo, 200 si lo pedido ya era así. */
+  const order = (path: string, name: OrderName): Route => ({
+    method: 'POST',
+    path: `${TURN}/${path}`,
+    accepts: JSON_BODY,
+    run({ turnId, id, body }) {
+      const { isNew, response } = application[name](turnId, id, body);
+      return { status: isNew ? 201 : 200, body: response };
+    },
+  });
 
   return [
     {
@@ -133,6 +145,10 @@ export function createRoutes(
       path: `${TURN}/pacientes/:paciente`,
       run: ({ turnId, id }) => ok(application.patient(turnId, id)),
     },
+    order('pacientes/:paciente/llegada', 'registerArrival'),
+    order('pacientes/:paciente/triage', 'registerTriage'),
+    order('pacientes/:paciente/atencion', 'startCare'),
+    order('pacientes/:paciente/salida', 'endCare'),
     {
       method: 'POST',
       path: `${TURN}/pacientes/:paciente/asignacion`,

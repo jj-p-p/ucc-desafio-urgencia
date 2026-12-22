@@ -166,6 +166,7 @@ function boot(
   const logs: LogLine[] = [];
   let shift = 0;
   const turnIds = numbered('turno');
+  const eventIds = numbered(`orden-${bootNumber}`);
   const app = createApplication({
     store,
     timers,
@@ -173,6 +174,7 @@ function boot(
     bootId: `arranque-${bootNumber}`,
     newTurnId: () => `${turnIds()}-${bootNumber}`,
     newSeed: () => 42,
+    newEventId: eventIds,
     officialEvents: options.officialEvents ?? officialDay(),
     beds,
     log: (message, data) => logs.push(data ? { message, data } : { message }),
@@ -221,7 +223,22 @@ export function officialTurn(options: ServiceOptions = {}) {
 }
 
 export function shortcuts({ app }: Pick<Service, 'app'>, turnId: string) {
+  /** La marca que muestra el tablero para la visita actual de esa persona. */
+  const visitOf = (patientId = 'P') =>
+    app.patient(turnId, patientId).episodios.at(-1)?.visita ?? 'ninguna:0';
   return {
+    visitOf,
+    arrive: (patientId = 'P', order: object = {}) => app.registerArrival(turnId, patientId, order),
+    classify: (categoria: CategoryNumber, order: object = {}, patientId = 'P') =>
+      app.registerTriage(turnId, patientId, {
+        visita: visitOf(patientId),
+        categoria,
+        ...order,
+      }),
+    passTo: (box: string, order: object = {}, patientId = 'P') =>
+      app.startCare(turnId, patientId, { visita: visitOf(patientId), box, ...order }),
+    leave: (tipo: 'alta' | 'hospitalizacion' = 'alta', order: object = {}, patientId = 'P') =>
+      app.endCare(turnId, patientId, { visita: visitOf(patientId), tipo, ...order }),
     board: () => app.board(turnId),
     send: (...events: IncomingEvent[]) => events.map((event) => app.receive(turnId, event)),
     advanceTo: (hour: string) => app.controlClock(turnId, { accion: 'avanzar', hasta: time(hour) }),

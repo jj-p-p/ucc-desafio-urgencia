@@ -3,9 +3,9 @@ import { parser } from '../domain/parse.ts';
 import type { ClinicalEvent, Parsed } from '../domain/types.ts';
 import type { TurnDraft } from './draft.ts';
 import { ApplicationError } from './errors.ts';
+import { refuseExternal } from './external-events.ts';
 import { hasRoomFor, receiveEvent } from './intake.ts';
 import { LIMITS } from './limits.ts';
-import { refuseIfAhead } from './live-turn.ts';
 import { FULL_TURN_TEXT } from './texts.ts';
 import type { TurnSession } from './turn-session.ts';
 
@@ -81,7 +81,7 @@ function receiveGroup(
   let done = 0;
   for (const { number, text } of lines) {
     const event = parseLine(text);
-    const problem = event.ok ? refuseIfAhead(draft, event.value) : event.issues.join('; ');
+    const problem = event.ok ? refuseExternal(draft, event.value) : event.issues.join('; ');
     if (!event.ok || problem !== null) {
       batch.invalidos.push({ linea: number, mensaje: problem ?? '' });
     } else if (hasRoomFor(draft, event.value)) {

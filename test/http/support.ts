@@ -3,7 +3,7 @@ import { type ClientRequest, type IncomingHttpHeaders, request } from 'node:http
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, onTestFinished } from 'vitest';
-import type { Application, BoardListener } from '../../src/application/ports.ts';
+import type { Application, BoardListener, OrderResult } from '../../src/application/ports.ts';
 import type { BatchReceipt, Board, LogResponse, MetricsResponse } from '../../src/contract.ts';
 import { type HttpOptions, type RunningHttp, startHttp } from '../../src/http/server.ts';
 import { FakeTimers } from '../support/fake-timers.ts';
@@ -28,6 +28,7 @@ export class FakeApplication implements Application {
   };
   readonly page: LogResponse = { entradas: [], siguiente: null };
   readonly report: MetricsResponse = metrics();
+  order: OrderResult = { isNew: true, response: { episodio: null, evento_anulable: 'tablero-1' } };
 
   #record<T>(result: T, method: string, ...args: unknown[]): T {
     this.calls.push([method, ...args]);
@@ -54,6 +55,18 @@ export class FakeApplication implements Application {
   }
   patient(turnId: string, patientId: string) {
     return this.#record(patient(), 'patient', turnId, patientId);
+  }
+  registerArrival(turnId: string, patientId: string, order: unknown) {
+    return this.#record(this.order, 'registerArrival', turnId, patientId, order);
+  }
+  registerTriage(turnId: string, patientId: string, order: unknown) {
+    return this.#record(this.order, 'registerTriage', turnId, patientId, order);
+  }
+  startCare(turnId: string, patientId: string, order: unknown) {
+    return this.#record(this.order, 'startCare', turnId, patientId, order);
+  }
+  endCare(turnId: string, patientId: string, order: unknown) {
+    return this.#record(this.order, 'endCare', turnId, patientId, order);
   }
   requestBox(turnId: string, patientId: string) {
     return this.#record(assignment(), 'requestBox', turnId, patientId);
