@@ -47,6 +47,7 @@ Para todas, en su copia de trabajo: `pnpm typecheck`, `pnpm lint` y `pnpm test` 
 - Reproduce los dos cortes oficiales, los conteos, los rechazos y las 11 alertas.
 - Propiedades: cualquier orden da lo mismo, repetir no cambia nada, `ingest` equivale a `project`, nadie retrocede ni desaparece, y una misma clave de hecho tiene siempre el mismo contenido.
 - Lista «Por aclarar», `invalidated` y `episodeOf` con las secuencias de visita anterior atrasada de la estrategia.
+- `node test/domain/measure.ts` repite los tiempos del motor.
 - Una prueba repite las cifras de [supuestos.md](supuestos.md) que salen de los datos, incluidas las variantes descartadas.
 - Mutación de 80 % o más: `pnpm exec stryker run --mutate "src/domain/**/*.ts,!src/**/types.ts"`.
 

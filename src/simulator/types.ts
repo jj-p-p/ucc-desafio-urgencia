@@ -38,7 +38,11 @@ export interface RunningSimulator {
   /** Control de la demostración, fuera del contrato HTTP. Crear un espacio que existe no hace nada. */
   createSpace(id: string, seed: number): void;
   removeSpace(id: string): void;
-  /** Caído: no asigna nada y responde 503. En `/asignar`, tras la latencia del intento. */
+  /**
+   * Caído: no asigna nada y responde 503. En `/asignar`, tras la latencia del intento. Se decide al
+   * recibir la solicitud: una anterior a la caída ya tiene su box y lo informa. No sobrevive a un
+   * reinicio.
+   */
   setDown(id: string, down: boolean): void;
   isDown(id: string): boolean;
   close(): Promise<void>;

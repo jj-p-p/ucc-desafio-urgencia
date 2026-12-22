@@ -8,7 +8,7 @@ En una demostración abierta, varias personas la usan a la vez y sin cuenta. Nad
 
 ## Decisión
 
-Cada visita crea un **turno** con identificador aleatorio de al menos 128 bits. Todo cuelga de él: eventos, reloj, bitácora, asignaciones y espacio del simulador. Tener el identificador es tener acceso. No se usan cookies. El navegador lo guarda y vuelve al mismo turno al recargar.
+Cada visita crea un **turno** con identificador aleatorio de al menos 128 bits. Todo cuelga de él: eventos, reloj, bitácora, asignaciones y espacio del simulador. Tener el identificador es tener acceso. No se usan cookies. Cada pestaña recuerda su turno y vuelve a él al recargar; una pestaña nueva parte con el último abierto en ese navegador.
 
 Los topes están en `src/application/limits.ts`:
 
@@ -33,7 +33,7 @@ Al llegar a un tope que se libera solo se responde 429 o 503 con `Retry-After`. 
 
 - Los valores son estimaciones: falta una prueba de carga.
 - El plazo de 24 horas evita perder una solicitud en una caída larga, pero alguien podría ocupar cupos a propósito. Lo acota el tope por origen. El de turnos sale del costo de guardar ([ADR-0005](ADR-0005-sqlite-como-diario.md)).
-- El identificador va en la URL. Por eso no se escribe en los registros y la página no envía su dirección a otros sitios.
+- El identificador va en las rutas del API y, para compartir un turno, en `#turno=`, que el tablero quita de la dirección al abrir. Por eso no se escribe en los registros y la página no envía su dirección a otros sitios.
 - El origen se toma de la conexión. Solo si se configura un intermediario de confianza se usa `X-Forwarded-For`.
 - Personas detrás de una misma red comparten los topes por origen.
 - En un uso real, un turno no expiraría y habría cuentas con permisos.

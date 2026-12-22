@@ -55,7 +55,7 @@ Una prueba revisa 67 pares de color en ambos temas: 4,5 para texto y 3 para form
 | 2, revisar | Tiempo excedido en C2 a C5, por aclarar en los demás casos, saturación, box sin uso | Contador y marca en la fila |
 | 3, informar | Escalamiento, evento rechazado o en conflicto | Etiqueta o registro |
 
-El nivel lo decide el servidor (`AlertView.nivel`); la interfaz solo lo muestra. Sin sonido ni ventanas que bloqueen. Si hay varios avisos de nivel 1 del mismo tipo, la banda los agrupa. `aria-live="polite"` anuncia solo alertas nuevas, no cada actualización.
+El nivel lo decide el servidor (`AlertView.nivel`); la interfaz solo lo muestra. Sin sonido ni ventanas que bloqueen. Si hay varios avisos de nivel 1 del mismo tipo, la banda los agrupa, nombra como máximo a 4 personas y enlaza a la lista. `aria-live="polite"` anuncia solo alertas nuevas, no cada actualización.
 
 ## Componentes
 
@@ -74,16 +74,23 @@ El nivel lo decide el servidor (`AlertView.nivel`); la interfaz solo lo muestra.
 | `AlertList`, `EventLog` | Alertas del turno; eventos aceptados, repetidos y rechazados. Muestra lo que se respondió y, si cambió después, la situación vigente |
 | `MetricsView` | Esperas por categoría y reintentos |
 | `DemoControls` | Reloj y su ritmo, caída del sistema de camas y envío de eventos. Rotulado «Demostración» |
-| `ConnectionNotice`, `EmptyState`, `ErrorState` | Sin conexión, sin datos, error |
+| `StartScreen` | Elegir la jornada de ejemplo o un turno vacío, y volver a un turno abierto |
+| `ConnectionNotice`, `EmptyState`, `ErrorState` | Sin conexión, sin datos, error. El aviso de conexión va pegado abajo y también dentro del panel: no mueve la cola y se ve siempre |
 | `Icon` | Todos los SVG, con `currentColor` |
 
-Bajo 640 px, cada fila de la cola pasa a ser una tarjeta con los mismos datos y el mismo orden. No hay desplazamiento horizontal a 360 px.
+Bajo 80em, el seguimiento pasa debajo de la cola y aparecen accesos a cada sección. Bajo 640 px, cada fila de la cola pasa a ser una tarjeta con los mismos datos y el mismo orden. No hay desplazamiento horizontal a 360 px.
+
+## Actualización en vivo
+
+- Mientras el puntero se mueve sobre la cola, los tableros nuevos esperan hasta 1,5 segundos de quietud, con un máximo de 5: nadie debe pedir box para otra persona porque la fila cambió justo al hacer clic.
+- Tras 20 segundos sin mensajes, el tablero se vuelve a pedir. La antigüedad cuenta desde el último dato recibido.
 
 ## Teclado y lectores de pantalla
 
 - Primer elemento: enlace «Ir a la cola».
 - La cola es una tabla con encabezados; el orden de foco sigue el visual.
 - El panel lateral recibe el foco al abrir, se cierra con Escape y devuelve el foco a la fila.
+- Si una actualización quita el elemento con foco, este pasa al estado del box, a la fila que ocupó ese lugar o al título de la cola. Nunca a un botón.
 - Si una actualización saca de la cola a la persona elegida, el panel sigue abierto y muestra su nueva etapa.
 
 ## Textos
