@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 8099;
+const port = Number(process.env.URGENCIA_E2E_PORT ?? 8099);
 // En local usa el Chrome instalado; la integración continua instala el Chromium de Playwright.
 const channel = process.env.CI ? undefined : 'chrome';
 
