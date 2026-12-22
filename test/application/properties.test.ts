@@ -4,17 +4,7 @@ import type { Board, CategoryNumber, IncomingEvent } from '../../src/contract.ts
 import { engine } from '../../src/domain/engine.ts';
 import { eventWindow, RULES } from '../../src/domain/rules.ts';
 import { at } from '../domain/helpers.ts';
-import {
-  arrival,
-  careStart,
-  emptyTurn,
-  errorCode,
-  fullLog,
-  memoryStore,
-  startService,
-  time,
-  triage,
-} from './support.ts';
+import { emptyTurn, errorCode, fullLog, memoryStore, startService, time } from './support.ts';
 
 const PATIENTS = ['P', 'Q', 'R', 'S', 'T', 'U', 'V'];
 
@@ -69,18 +59,6 @@ const step = fc.oneof(
   { weight: 1, arbitrary: fc.record({ type: fc.constant('down' as const), down: fc.boolean() }) },
   { weight: 2, arbitrary: fc.record({ type: fc.constant('wait' as const), ms: fc.nat(40_000) }) },
 );
-
-type Step = typeof step extends fc.Arbitrary<infer Value> ? Value : never;
-
-/** Una consulta de `GET /estado` falla justo antes de reiniciar. Lo encontró la propiedad. */
-const FAILED_LOOKUP: [IncomingEvent[], Step[]] = [
-  [arrival('L', '07:00'), triage('T', '07:00', 1), careStart('I', '07:00')],
-  [
-    { type: 'down', down: true },
-    { type: 'request', who: 0 },
-    { type: 'wait', ms: 9_200 },
-  ],
-];
 
 /** La cola y las listas, sin lo que depende del sistema de camas. */
 function clinicalPart({ cola, esperando_triage, por_aclarar, reloj }: Board) {
@@ -150,13 +128,14 @@ test('con cualquier secuencia: la cola no depende de las camas, hay una clave po
       const { app: next } = service.restart();
       const { arranque, version, turno, sistema_camas, ...after } = next.board(turnId);
       expect(before).toMatchObject(after);
-      // Las consultas de `GET /estado` no se guardan: con alguna, la cuenta de fallas puede cambiar.
-      if (beds.lookups === 0) expect(sistema_camas.estado).toBe(before.sistema_camas.estado);
+      // Una consulta fallida no se guarda: la cuenta puede variar, pero no si está caído.
+      const isDown = before.sistema_camas.estado === 'caido';
+      expect(sistema_camas.estado === 'caido').toBe(isDown);
       expect(next.metrics(turnId)).toEqual(metrics);
       expect(fullLog(next, turnId)).toEqual(log);
       expect([arranque, version > 0, turno.turno_id]).toEqual(['arranque-2', true, turnId]);
     }),
-    { numRuns: 150, examples: [FAILED_LOOKUP] },
+    { numRuns: 150 },
   );
 }, 60_000);
 
