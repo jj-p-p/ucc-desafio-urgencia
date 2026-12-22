@@ -1,0 +1,20 @@
+import type { EventWindow, Minute, Rules } from './types.ts';
+
+/**
+ * Reglas del enunciado. Los objetivos coinciden con `tiempos_objetivo.json` y una prueba los
+ * compara. No son norma técnica ni indicación clínica.
+ */
+export const RULES: Rules = {
+  targets: { 1: 0, 2: 10, 3: 60, 4: 120, 5: 240 },
+  escalationFactor: 2,
+  escalatingCategories: [3, 4, 5],
+  saturation: { category: 3, threshold: 5, cooldown: 60 },
+};
+
+/** Duración máxima de un turno. */
+export const TURN_MINUTES = 1_440;
+
+/** Un turno acepta eventos desde un día antes de su inicio, por quienes ya estaban esperando. */
+export function eventWindow(startsAt: Minute): EventWindow {
+  return { from: startsAt - 1_440, to: startsAt + TURN_MINUTES };
+}

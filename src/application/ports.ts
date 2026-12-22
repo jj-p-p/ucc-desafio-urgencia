@@ -1,0 +1,194 @@
+/**
+ * Fronteras de la capa de aplicación.
+ * - `Application` la implementa src/application y la usa src/http.
+ * - `Store` lo implementa src/persistence y lo usa src/application.
+ */
+
+import type { BedConnector, Timers } from '../beds/types.ts';
+import type {
+  AssignmentView,
+  AttemptResult,
+  BatchReceipt,
+  Board,
+  ClockSpeed,
+  CreateTurnRequest,
+  EventReceipt,
+  Instant,
+  LogResponse,
+  LogType,
+  MetricsResponse,
+  PatientResponse,
+  QueueResponse,
+  SimulatorView,
+} from '../contract.ts';
+import type { AssignmentState, ClinicalEvent, Minute } from '../domain/types.ts';
+
+// ---------------------------------------------------------------- Aplicación
+
+/**
+ * Casos de uso. Reciben entradas sin validar (`unknown`) y lanzan `ApplicationError`.
+ *
+ * Cada método que cambia estado es síncrono: calcula, guarda en una transacción y recién entonces
+ * publica. Node no intercala otra solicitud en medio, así que no hacen falta bloqueos. La excepción
+ * es `receiveBatch`, que cede el control entre grupos; cada grupo sí es una transacción.
+ */
+export interface Application {
+  createTurn(request: unknown): Board;
+  removeTurn(turnId: string): void;
+  board(turnId: string): Board;
+  /** Sin `cutoff` usa la hora del turno. */
+  queue(turnId: string, cutoff?: string): QueueResponse;
+  receive(turnId: string, event: unknown): EventReceipt;
+  /** Texto en JSON Lines. Nunca rechaza por el tope del turno: lo informa en `sin_procesar`. */
+  receiveBatch(turnId: string, lines: string): Promise<BatchReceipt>;
+  patient(turnId: string, patientId: string): PatientResponse;
+  /** Guarda la solicitud y vuelve de inmediato; la ronda sigue en segundo plano. */
+  requestBox(turnId: string, patientId: string): AssignmentView;
+  confirmRelease(turnId: string, key: string): AssignmentView;
+  log(turnId: string, after: number, limit: number): LogResponse;
+  metrics(turnId: string): MetricsResponse;
+  controlClock(turnId: string, command: unknown): Board;
+  controlSimulator(turnId: string, command: unknown): SimulatorView;
+  /** Llama a `listener` con el tablero actual y luego con cada cambio. Devuelve cómo salir. */
+  subscribe(turnId: string, listener: BoardListener): () => void;
+  activeTurns(): number;
+  /** Corta rondas y temporizadores. Lo que quede a medias se recupera al volver a partir. */
+  close(): Promise<void>;
+}
+
+export interface BoardListener {
+  board(board: Board): void;
+  /** El turno se eliminó o expiró. */
+  ended(): void;
+}
+
+/** `createApplication(dependencies): Application` en src/application/application.ts. */
+export interface ApplicationDependencies {
+  readonly store: Store;
+  readonly timers: Timers;
+  readonly wallClock: () => Date;
+  /** Distinto en cada inicio del servicio. Va en `Board.arranque`. */
+  readonly bootId: string;
+  /** Identificador aleatorio de al menos 128 bits, apto para una URL. */
+  readonly newTurnId: () => string;
+  readonly newSeed: () => number;
+  /** Eventos de la jornada oficial, en el orden del archivo e incluidos los repetidos. */
+  readonly officialEvents: readonly ClinicalEvent[];
+  readonly beds: BedGateway;
+  readonly log: (message: string, data?: Record<string, string | number | boolean>) => void;
+}
+
+/**
+ * Lo que la aplicación necesita del sistema de camas de cada turno.
+ * `createBedGateway(options): BedGateway` en src/bed-gateway.ts une conector y simulador.
+ */
+export interface BedGateway {
+  open(turnId: string, seed: number): BedConnector;
+  close(turnId: string): void;
+  setDown(turnId: string, down: boolean): void;
+  isDown(turnId: string): boolean;
+  readonly timeScale: number;
+}
+
+// ---------------------------------------------------------------- Persistencia
+
+export interface TurnRecord {
+  readonly id: string;
+  readonly source: CreateTurnRequest['datos'];
+  readonly createdAt: Instant;
+  readonly lastUsedAt: Instant;
+  readonly startsAt: Minute;
+  readonly clock: Minute;
+  readonly speed: ClockSpeed;
+  /**
+   * En marcha a ritmo `real`: cuando eran las `since`, el turno marcaba `clock`. Permite recuperar
+   * los minutos que pasaron con el servicio detenido. Null en pausa o a otra velocidad.
+   */
+  readonly realTime: { readonly since: Instant; readonly clock: Minute } | null;
+  /** Eventos de la jornada oficial ya entregados. */
+  readonly scriptPosition: number;
+  readonly seed: number;
+  readonly bedSystemDown: boolean;
+}
+
+/** Cada recepción se guarda, también duplicados y rechazos. */
+export interface ReceiptRecord {
+  readonly sequence: number;
+  readonly receivedAt: Instant;
+  readonly turnClock: Minute;
+  readonly event: ClinicalEvent;
+  /** Resultado al recibirlo. El vigente sale de la proyección. */
+  readonly receipt: EventReceipt;
+}
+
+export interface LogRecord {
+  readonly sequence: number;
+  readonly type: LogType;
+  readonly at: Minute;
+  readonly turnClock: Minute;
+  readonly recordedAt: Instant;
+  readonly patientId: string | null;
+  readonly from: string | null;
+  readonly to: string | null;
+  readonly detail: string;
+  /** Clave del hecho del dominio, o null si no viene de la proyección. */
+  readonly factKey: string | null;
+  readonly corrects: number | null;
+}
+
+export interface AssignmentRecord {
+  readonly key: string;
+  readonly patientId: string;
+  /** Llegada vigente al pedir box. `Engine.episodeOf` dice a qué episodio corresponde hoy. */
+  readonly arrivalId: string;
+  readonly state: AssignmentState;
+  readonly rounds: number;
+  readonly requestedAt: Minute;
+  readonly requestedInstant: Instant;
+  readonly confirmedInstant: Instant | null;
+  readonly lastSentInstant: Instant | null;
+}
+
+export interface AttemptRecord {
+  readonly key: string;
+  readonly round: number;
+  readonly attempt: 1 | 2 | 3;
+  readonly startedAt: Instant;
+  /** Null mientras está en vuelo. */
+  readonly result: AttemptResult | null;
+  readonly elapsedMs: number | null;
+}
+
+/**
+ * Diario de entradas y registros. Todo es síncrono.
+ * La bitácora y las recepciones son de solo agregar: la base rechaza modificarlas.
+ */
+export interface Store {
+  /** Si `work` lanza, no queda nada guardado. No se anida. */
+  transaction<T>(work: () => T): T;
+
+  insertTurn(turn: TurnRecord): void;
+  updateTurn(turn: TurnRecord): void;
+  /** Borra el turno y todo lo suyo. Es la única forma de borrar. */
+  deleteTurn(turnId: string): void;
+  turns(): TurnRecord[];
+
+  appendReceipt(turnId: string, receipt: Omit<ReceiptRecord, 'sequence'>): ReceiptRecord;
+  /** En orden de recepción. */
+  receipts(turnId: string): ReceiptRecord[];
+
+  appendLog(turnId: string, entries: ReadonlyArray<Omit<LogRecord, 'sequence'>>): LogRecord[];
+  log(turnId: string, after: number, limit: number): LogRecord[];
+  patientLog(turnId: string, patientId: string): LogRecord[];
+  /** Hechos registrados que ninguna corrección ha dejado sin efecto: clave -> secuencia. */
+  activeFacts(turnId: string): Map<string, number>;
+
+  /** Crea o reemplaza el estado actual; el historial queda en la bitácora. */
+  saveAssignment(turnId: string, assignment: AssignmentRecord): void;
+  assignments(turnId: string): AssignmentRecord[];
+  /** Crea el intento, o lo completa si estaba en vuelo. Un intento completo no cambia. */
+  saveAttempt(turnId: string, attempt: AttemptRecord): void;
+  attempts(turnId: string): AttemptRecord[];
+
+  close(): void;
+}
