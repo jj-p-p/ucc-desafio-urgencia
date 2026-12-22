@@ -112,30 +112,41 @@ export function loadTurnState(store: Store, turn: TurnRecord): TurnState {
 }
 
 /**
- * Las consultas de `GET /estado` no se guardan, así que la cuenta puede quedar corta. Lo que no
- * puede perderse es si el sistema de camas estaba dado por caído: eso lo dice la bitácora.
+ * Las consultas de `GET /estado` no se guardan, así que la cuenta puede quedar corta o larga. Si el
+ * sistema de camas estaba dado por caído lo dice la bitácora: sin esa entrada la cuenta queda bajo
+ * el tope, para que la próxima falla dé el aviso.
  */
 function loadBedSystem(
   attempts: readonly AttemptRecord[],
   lastEntry: LogRecord | null,
 ): BedSystemHealth {
-  const cameBackAt = lastEntry?.to === BED_SYSTEM_UP ? lastEntry.recordedAt : null;
+  const cameBackAt = lastEntry?.to === BED_SYSTEM_UP ? Date.parse(lastEntry.recordedAt) : null;
   let failures = 0;
   let lastSuccessAt = cameBackAt;
-  const byTime = attempts.toSorted((a, b) => (a.startedAt < b.startedAt ? -1 : 1));
-  for (const { result, startedAt } of byTime) {
-    if (cameBackAt !== null && startedAt <= cameBackAt) continue;
+  // Cuenta cuándo terminó cada intento: varias rondas pueden ir a la vez.
+  const byEnd = attempts
+    .map(({ result, startedAt, elapsedMs }) => ({
+      result,
+      endedAt: Date.parse(startedAt) + (elapsedMs ?? 0),
+    }))
+    .sort((a, b) => a.endedAt - b.endedAt);
+  for (const { result, endedAt } of byEnd) {
+    if (cameBackAt !== null && endedAt <= cameBackAt) continue;
     if (result === 'asignado') {
       failures = 0;
-      lastSuccessAt = startedAt;
+      lastSuccessAt = endedAt;
     } else if (isBedSystemFailure(result)) {
       failures += 1;
     }
   }
-  if (lastEntry?.to === BED_SYSTEM_DOWN) {
-    failures = Math.max(failures, BACKGROUND.downAfterFailures);
-  }
-  return { failures, lastSuccessAt };
+  const { downAfterFailures } = BACKGROUND;
+  return {
+    failures:
+      lastEntry?.to === BED_SYSTEM_DOWN
+        ? Math.max(failures, downAfterFailures)
+        : Math.min(failures, downAfterFailures - 1),
+    lastSuccessAt: lastSuccessAt === null ? null : new Date(lastSuccessAt).toISOString(),
+  };
 }
 
 /** Un rechazo no cuenta: el sistema de camas respondió, aunque no lo que se quería. */

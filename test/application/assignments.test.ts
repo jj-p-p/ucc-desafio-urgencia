@@ -818,6 +818,42 @@ describe('reinicio', () => {
     expect(before.restart().app.board(before.turnId).sistema_camas).toEqual(expected);
   });
 
+  test('cuenta las fallas según cuándo terminó cada intento', async () => {
+    const before = pausedTurn();
+    before.beds.reply = ({ patientId }) => (patientId === 'P' ? 'lost' : 'ok');
+    before.send(...waiting('P', '07:00'), ...waiting('Q', '07:00'));
+    before.request('P');
+    await before.timers.advance(1_000);
+    before.request('Q');
+    await before.timers.advance(2_000);
+    const expected = before.board().sistema_camas;
+    expect(expected).toMatchObject({ estado: 'con_fallas', fallas_seguidas: 1 });
+    expect(before.restart().app.board(before.turnId).sistema_camas).toEqual(expected);
+  });
+
+  test('no da por caído un sistema que respondió una consulta, y si después cae, avisa', async () => {
+    const before = pausedTurn();
+    before.beds.reply = () => 503;
+    before.send(...waiting('P', '07:00'), ...waiting('Q', '07:00'));
+    before.request('P');
+    await before.timers.advance(FAILED_ROUND + 2 * (PROBE_PAUSE + FAILED_ROUND));
+    // La consulta por P responde y pone la cuenta en cero, pero no se guarda como intento.
+    before.send(careStart('I', '07:01', 'P'));
+    before.beds.reply = () => 'ok';
+    await before.timers.advance(PROBE_PAUSE);
+    before.beds.reply = () => 503;
+    before.request('Q');
+    await before.timers.advance(FAILED_ROUND + 2 * (PROBE_PAUSE + FAILED_ROUND));
+    expect(before.board().sistema_camas).toMatchObject({ fallas_seguidas: 9 });
+
+    const after = before.restart();
+    expect(after.app.board(before.turnId).sistema_camas.estado).toBe('con_fallas');
+    await after.timers.advance(2 * (PROBE_PAUSE + FAILED_ROUND));
+    const board = after.app.board(before.turnId);
+    expect(board.sistema_camas.estado).toBe('caido');
+    expect(alerts(board, 'sistema_camas_caido')).toMatchObject([{ vigente: true }]);
+  });
+
   test('tras volver el sistema solo cuenta las fallas nuevas', async () => {
     const before = pausedTurn();
     before.beds.reply = () => 503;
