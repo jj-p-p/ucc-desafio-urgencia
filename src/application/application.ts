@@ -70,8 +70,9 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
     store.deleteTurn(turnId);
     turns.delete(turnId);
     void turn.stop();
-    beds.close(turnId);
+    // Ya no existe: las pantallas deben saberlo aunque el sistema de camas falle al cerrar.
     turn.end();
+    beds.close(turnId);
   }
 
   function sweep(): void {

@@ -172,6 +172,18 @@ describe('eliminar un turno', () => {
     expect(beds.calls).toHaveLength(1);
   });
 
+  test('si el sistema de camas falla al cerrar, las pantallas igual saben que terminó', () => {
+    const { app, turnId, beds } = emptyTurn();
+    const view = screen();
+    app.subscribe(turnId, view.listener);
+    beds.close = () => {
+      throw new Error('Disco lleno.');
+    };
+    expect(() => app.removeTurn(turnId)).toThrow('Disco lleno.');
+    expect(view.ended).toBe(1);
+    expect(app.activeTurns()).toBe(0);
+  });
+
   test('si no se puede borrar, el turno sigue funcionando', () => {
     const faulty = faultyStore();
     const { app, turnId, board } = emptyTurn({ store: faulty.store });
