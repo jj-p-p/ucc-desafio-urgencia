@@ -18,12 +18,12 @@ export function unresolved(projection: Projection): readonly Unresolved[] {
   const people: Unresolved[] = [];
   for (const [patientId, rejected] of Map.groupBy(allRejected, (event) => event.patientId)) {
     const isInWindow = ({ id }: ClinicalEvent) => rejections.get(id) !== 'outside_window';
+    const signs = rejected.filter(({ kind }) => kind === 'arrival' || kind === 'triage');
     // Un inicio de atención también dice que ya no espera, aunque se haya rechazado.
-    const attended = rejected.findLast((event) => event.kind === 'care_start' && isInWindow(event));
-    const suspects = rejected.filter(
-      ({ kind, at }) =>
-        (kind === 'arrival' || kind === 'triage') && (!attended || at > attended.at),
+    const attended = rejected.findLast(
+      (event) => event.kind === 'care_start' && isInWindow(event) && !precedesTriage(event, signs),
     );
+    const suspects = signs.filter(({ at }) => !attended || at > attended.at);
     const explanation = explain(
       episodes.get(patientId)?.at(-1),
       suspects,
@@ -91,6 +91,16 @@ function explain(
     return { cause: 'more_urgent_triage', events };
   }
   return null;
+}
+
+/**
+ * Una atención no empieza entre la llegada y su triage: esa hora está mal, y no puede esconder a
+ * quien se clasificó después.
+ */
+function precedesTriage({ at }: ClinicalEvent, signs: readonly ClinicalEvent[]): boolean {
+  const previous = signs.findLast((sign) => sign.at <= at);
+  const next = signs.find((sign) => sign.at > at);
+  return previous?.kind === 'arrival' && next?.kind === 'triage';
 }
 
 /**

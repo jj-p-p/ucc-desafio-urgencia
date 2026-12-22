@@ -186,6 +186,21 @@ describe('falta el cierre', () => {
     expect(engine.unresolved(projection)).toEqual([]);
   });
 
+  test('un inicio con hora anterior a su triage no esconde a quien se clasificó después', () => {
+    const inCare = previousVisit.slice(0, 3);
+    for (const time of ['10:00', '10:04']) {
+      expect(unresolved(...inCare, ...currentVisit, careStart('I2', time))).toMatchObject([
+        { patientId: 'P', cause: 'missing_close', category: 2, eventIds: ['L2', 'T2'] },
+      ]);
+    }
+    // Sin un triage posterior, o desde el minuto del suyo, sí es la atención de esa visita.
+    const [l2] = currentVisit;
+    expect(unresolved(...inCare, l2, careStart('I2', '10:04'))).toEqual([]);
+    expect(unresolved(...inCare, ...currentVisit, careStart('I2', '10:05'))).toEqual([]);
+    const again = triage('T3', '10:30', 1);
+    expect(unresolved(...inCare, ...currentVisit, careStart('I2', '10:20'), again)).toEqual([]);
+  });
+
   test('un triage solo, durante la atención, es una reevaluación', () => {
     expect(unresolved(...inCare, triage('T', '08:00', 1))).toEqual([]);
   });
