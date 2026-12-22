@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # La misma versión que el Dockerfile.
+  NODE_VERSION: 24.14.1
+
+jobs:
+  revision:
+    name: pnpm ${{ matrix.tarea }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        tarea: [typecheck, lint, test:coverage]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm ${{ matrix.tarea }}
+
+  # Aparte: un aviso nuevo puede aparecer sin que cambie el código, y no debe tapar lo demás.
+  auditoria:
+    name: Auditoría de dependencias
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm audit --audit-level moderate
+
+  navegador:
+    name: Construcción y navegador
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - name: Guardar las trazas de lo que falló
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trazas
+          path: test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  imagen:
+    name: Imagen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t urgencia-sol1 .
+      - name: Parte con lo mínimo, responde y cierra con código 0
+        run: |
+          docker run -d --name urgencia-sol1 --init --stop-timeout 15 --read-only --cap-drop ALL \
+            --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v urgencia-sol1-datos:/data \
+            urgencia-sol1
+          healthy() { [ "$(docker inspect -f '{{.State.Health.Status}}' urgencia-sol1)" = healthy ]; }
+          for _ in $(seq 30); do healthy && break; sleep 1; done
+          healthy
+          curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
+          docker stop urgencia-sol1
+          test "$(docker inspect -f '{{.State.ExitCode}}' urgencia-sol1)" = 0
+      - name: Mostrar el registro del contenedor
+        if: failure()
+        run: docker logs urgencia-sol1
