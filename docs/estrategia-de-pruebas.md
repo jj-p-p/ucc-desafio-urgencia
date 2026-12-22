@@ -72,6 +72,13 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 | Pantalla abierta al reiniciar | Mostraba la versión 500 y acepta la 1 de otro arranque; descarta una menor del mismo | Comparar solo la versión |
 | Tablero repetido | La misma versión por la respuesta y por el stream no borra el anuncio del lector de pantalla | Descartar solo versiones menores |
 | Costo por evento | Se cuentan las revisiones, no el tiempo. Con 200 personas esperando, cada una se revisa al entrar y al salir; con 100 visitas en un minuto, cada evento se intenta como máximo dos veces | Volver a recorrer la cola en cada evento; reintentar todos los rechazados en cada vuelta |
+| Solicitud que sigue en otra visita | Box pedido con una llegada que quedó dentro de una visita anterior; al volver a la cola, misma clave y mismo box | Buscar la solicitud solo por episodio |
+| Secuencias al azar con cortes | Eventos, camas, reloj, fallas al guardar y reinicios: tras cada paso, el tablero es igual al reconstruido desde el diario | Publicar antes de guardar |
+| Orden de los avisos | Cinco pendientes de C1 a C5: la banda nombra primero a quien sigue | Ordenar por hora |
+| Corte con la pantalla abierta | Se mata y se revive el servicio: el tablero avisa, se reconecta y conserva a todos | No reconectar |
+| Vista de sala | Los códigos no abren nada ni hay cómo pedir box | Mostrar botones en sala |
+| Reenvío desde el formulario | Tras un rechazo, el siguiente envío lleva otro código; si falló la red, conserva el mismo | Conservar siempre el código |
+| Segundo servicio sobre el mismo diario | No parte y no escribe nada | Quitar el bloqueo |
 | Guardado durable | La conexión usa `synchronous=FULL` | Pasar a `NORMAL` |
 | Uso del turno | Con una pantalla conectada no expira; sin ella, a los 120 minutos; con box pendiente, a las 24 horas | Contar solo solicitudes |
 | Lote en el tope | El turno se llena a mitad del lote: `sin_procesar` dice desde qué línea; otra solicitud se atiende entre grupos | Guardar todo en un grupo |

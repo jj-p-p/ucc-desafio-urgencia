@@ -47,7 +47,7 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 
 /** Espera sugerida cuando quien lanza el error no sabe cuánto falta. */
 const RETRY_AFTER_S = 30;
-/** Al cerrar, plazo para terminar lo que está en curso. Docker corta el proceso a los 10 s. */
+/** Al cerrar, plazo para terminar lo que está en curso. Quien detenga el proceso debe esperar más. */
 const SHUTDOWN_GRACE_MS = 5_000;
 
 export async function startHttp(options: HttpOptions): Promise<RunningHttp> {

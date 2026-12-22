@@ -96,9 +96,11 @@ Es una máquina aparte ([ADR-0003](decisiones/ADR-0003-asignacion-separada.md)).
 | `pendiente_de_box` | No hubo respuesta útil; no se sabe si hay box | `solicitando`, `reemplazada` |
 | `asignado` | Box confirmado | `cerrada`, `box_sin_uso` |
 | `requiere_revision` | El sistema de camas rechazó la solicitud o insiste en respuestas inválidas | `solicitando` (a mano), `reemplazada` |
-| `reemplazada` | Empezó la atención sin box confirmado | `cerrada`, `box_sin_uso` |
-| `box_sin_uso` | Quedó reservado un box distinto del usado | `cerrada` (a mano) |
-| `cerrada` | Terminó | |
+| `reemplazada` | Empezó la atención sin box confirmado | `cerrada`, `box_sin_uso`, `solicitando` (*) |
+| `box_sin_uso` | Quedó reservado un box distinto del usado | `cerrada` (a mano), `solicitando` (*) |
+| `cerrada` | Terminó | `solicitando` (*) |
+
+(*) Solo al pedir box a mano, cuando un evento atrasado deshizo la atención que la cerró.
 
 ## Recorrido de un evento
 

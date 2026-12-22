@@ -17,12 +17,13 @@ Los topes están en `src/application/limits.ts`:
 | Turnos a la vez | 100 |
 | Sin uso | Se elimina a los 120 minutos; a las 24 horas si queda una solicitud de box sin resolver |
 | Eventos por turno | 2.000 únicos y 6.000 recepciones |
-| Pantallas conectadas | 4 por turno, 200 en total |
+| Pantallas conectadas | 10 por turno, 200 en total |
+| Cliente que no lee su respuesta | Se desconecta a los 15 segundos |
 | Lote de eventos | Grupos de 50 líneas o 50 ms; entre grupos se atiende a los demás |
 | Rondas al sistema de camas a la vez | 8 por turno, 100 en total |
 | Turnos nuevos por origen | 20 por hora |
 | Solicitudes por origen | 600 por minuto |
-| Cuerpo | 16 KiB; lote de 512 KiB |
+| Cuerpo | 16 KiB; lote de 512 KiB y 6.000 líneas |
 | Reloj sin pantallas conectadas | Se pausa a los 5 minutos, salvo a ritmo `real` |
 
 Al llegar a un tope que se libera solo se responde 429 o 503 con `Retry-After`. El de eventos por turno no se libera: responde 403 `limite_del_turno`, sin `Retry-After`. Si se alcanza a mitad de un lote, la respuesta dice desde qué línea no se guardó nada.
@@ -35,6 +36,8 @@ Al llegar a un tope que se libera solo se responde 429 o 503 con `Retry-After`. 
 - Los demás topes son estimaciones. Falta medir 200 pantallas a la vez y otros equipos.
 - El plazo de 24 horas evita perder una solicitud en una caída larga, pero alguien podría ocupar cupos a propósito. Lo acota el tope por origen. El de turnos sale del costo de guardar ([ADR-0005](ADR-0005-sqlite-como-diario.md)).
 - El identificador va en las rutas del API y, para compartir un turno, en `#turno=`, que el tablero quita de la dirección al abrir. Por eso no se escribe en los registros y la página no envía su dirección a otros sitios.
-- El origen se toma de la conexión. Solo si se configura un intermediario de confianza se usa `X-Forwarded-For`.
+- El origen se toma de la conexión. Solo si se configura un intermediario de confianza se usa `X-Forwarded-For`, que debe traer la dirección sin puerto.
+- En IPv6, el origen es el bloque /64: quien lo tiene puede usar cualquiera de sus direcciones. Una IPv4 escrita dentro de una IPv6 cuenta como IPv4.
+- La pantalla número 11 de un turno queda «Sin conexión» y se actualiza cada unos 15 segundos.
 - Personas detrás de una misma red comparten los topes por origen.
 - En un uso real, un turno no expiraría y habría cuentas con permisos.

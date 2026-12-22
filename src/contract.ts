@@ -401,7 +401,10 @@ export interface Board {
   cola: QueueRow[];
   esperando_triage: UntriagedRow[];
   por_aclarar: UnresolvedRow[];
-  /** Vigentes y las 50 más recientes sin vigencia, de más a menos urgente. */
+  /**
+   * Vigentes y las 50 más recientes sin vigencia, de más a menos urgente. Dentro de cada nivel, las
+   * vigentes van en el orden de la cola: la banda nombra solo a las primeras.
+   */
   alertas: AlertView[];
   sistema_camas: BedSystemView;
   simulador: SimulatorView;

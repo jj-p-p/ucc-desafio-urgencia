@@ -16,7 +16,10 @@ El sistema de camas demora hasta 6 segundos, falla 1 de cada 5 veces y se espera
 6. **La atención manda.** Si empieza con la solicitud abierta, no se envía nada más: repetir podría crear un box nuevo. Pasados 10 segundos del último envío se consulta `GET /estado`. Si quedó reservado un box distinto del usado, se avisa. Si la consulta falla, se repite en el mismo proceso de fondo, al final de cada vuelta, hasta tener respuesta.
 7. **Caída general** tras 15 fallas seguidas. Se cierra con el primer éxito y no detiene los intentos.
 8. **Respuestas inválidas insistentes.** Tras 3 rondas seguidas de una clave que solo dieron respuestas inválidas, pasa a `requiere_revision`.
-9. **Eventos atrasados.** La asignación guarda la llegada con que se pidió. Si esa llegada queda rechazada, pertenece al episodio que estaba abierto a esa hora. Un nuevo pedido para ese episodio devuelve la misma asignación. Solo la cierra una atención que empiece a la hora de esa llegada o después: el inicio de una visita anterior no cuenta. Si la persona queda «Por aclarar», su solicitud sigue abierta y se prueba después de las de la cola.
+9. **Eventos atrasados.** La asignación guarda la llegada con que se pidió. Si esa llegada queda rechazada, pertenece al episodio que estaba abierto a esa hora. Un nuevo pedido para ese episodio devuelve la misma asignación. Solo la cierra una atención que empiece a la hora de esa llegada o después: el inicio de una visita anterior no cuenta. Si la persona queda «Por aclarar», su solicitud sigue abierta y se prueba después de las de la cola. Además:
+   - Si esa llegada quedó dentro de una visita anterior ya en atención, la solicitud sigue en la visita siguiente, con la misma clave: es la misma espera, y otra clave reservaría un segundo box.
+   - Un inicio de atención rechazado, posterior al triage, también la cierra: dice que a la persona ya la atienden.
+   - Si un evento atrasado deja sin efecto el inicio que la cerró, pedir box la retoma con la misma clave.
 
 ## Alternativas
 
@@ -32,4 +35,4 @@ El sistema de camas demora hasta 6 segundos, falla 1 de cada 5 veces y se espera
 - Tras una caída, la primera en resolverse puede no ser la primera de la cola; desde ahí se vuelve al orden.
 - El box del evento manda sobre el asignado, y la diferencia se registra.
 - Si el sistema de camas olvida sus claves al reiniciarse, el contrato no permite evitar un segundo box.
-- Un evento atrasado puede cambiar el box usado después de cerrar la asignación. Queda en la bitácora; la asignación no se reabre.
+- Un evento atrasado puede cambiar el box usado después de cerrar la asignación. Queda en la bitácora; la asignación no se reabre sola.
