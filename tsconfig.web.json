@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "types": ["vite/client", "node"],
+    "jsx": "react-jsx"
+  },
+  "include": [
+    "web/**/*.ts",
+    "web/**/*.tsx",
+    "test/web/**/*.ts",
+    "test/web/**/*.tsx",
+    "test/e2e/**/*.ts",
+    "src/contract.ts"
+  ],
+  "exclude": ["node_modules"]
+}

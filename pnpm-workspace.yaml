@@ -1,0 +1,11 @@
+# Política de instalación. Motivos en docs/dependencias.md.
+minimumReleaseAge: 10080 # 7 días, en minutos
+ignoreScripts: true
+saveExact: true
+allowBuilds: {}
+
+# Corrigen avisos moderados que arrastra Stryker (solo desarrollo).
+# Se quitan cuando Stryker declare versiones corregidas.
+overrides:
+  qs: 6.17.1
+  minimatch: 11.0.11
