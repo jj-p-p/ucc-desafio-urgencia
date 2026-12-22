@@ -50,6 +50,8 @@ export function batchText(receipt: BatchReceipt): string {
     `${countLabel(receipt.duplicados, 'repetido', 'repetidos')} y`,
     `${countLabel(receipt.rechazados, 'rechazado', 'rechazados')}.`,
   ];
+  const rejected = receipt.resultados.find(({ resultado }) => resultado === 'rechazado');
+  if (rejected) parts.push(`Primer rechazo, ${rejected.event_id}: ${rejected.motivo}`);
   const [first] = receipt.invalidos;
   if (first) {
     const lines = countLabel(receipt.invalidos.length, 'línea', 'líneas');

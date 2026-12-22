@@ -41,7 +41,10 @@ export function EventForm({ api, turnId, now }: EventFormProps) {
       const incoming = toIncomingEvent({ ...draft, fecha_hora: draft.fecha_hora || now });
       const receipt = await api.sendEvent(turnId, incoming);
       setResult(receiptText(receipt));
-      if (receipt.resultado === 'aceptado') change({ event_id: newEventId(), fecha_hora: '' });
+      // El código recién usado ya quedó registrado, también si se rechazó: corregir el evento y
+      // enviarlo con el mismo sería un repetido sin efecto.
+      change({ event_id: newEventId() });
+      if (receipt.resultado === 'aceptado') change({ fecha_hora: '' });
     });
   }
 

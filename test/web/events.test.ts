@@ -63,6 +63,21 @@ describe('respuesta a un lote', () => {
     );
   });
 
+  test('con rechazos dice cuál fue el primero y por qué', () => {
+    const rejected = { resultado: 'rechazado', codigo_rechazo: 'fuera_de_ventana' } as const;
+    const text = batchText({
+      ...summary,
+      resultados: [
+        receipt(),
+        receipt({ ...rejected, event_id: 'EV-3', motivo: 'La hora no es de este turno.' }),
+        receipt({ ...rejected, event_id: 'EV-4', motivo: 'Otro.' }),
+      ],
+      invalidos: [],
+      sin_procesar: null,
+    });
+    expect(text).toMatch(/1 rechazado\. Primer rechazo, EV-3: La hora no es de este turno\.$/);
+  });
+
   test('completo', () => {
     expect(batchText({ ...summary, invalidos: [], sin_procesar: null })).toBe(
       '3 eventos recibidos: 1 aceptado, 1 repetido y 1 rechazado.',

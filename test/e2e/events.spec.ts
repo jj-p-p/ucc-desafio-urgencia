@@ -54,6 +54,23 @@ test('un evento aceptado, repetido o rechazado dice su resultado y queda en el r
   await expect(entries.nth(3)).toContainText(/Llegada.*Aceptado.*EV-M1/s);
 });
 
+test('tras un rechazo se puede corregir el evento y enviarlo sin cambiarle el código', async ({
+  board,
+  newTurn,
+}) => {
+  await board.open(await newTurn('07:00'));
+  await board.unfold('Enviar un evento');
+  await board.demo.getByLabel('Paciente').fill('PAC-901');
+  const send = board.demo.getByRole('button', { name: 'Enviar evento' });
+  await board.demo.getByLabel('Tipo').selectOption('Triage');
+  await send.click();
+  await expect(board.demo.getByText(/^EV-\S+: rechazado\./)).toBeVisible();
+
+  await board.demo.getByLabel('Tipo').selectOption('Llegada');
+  await send.click();
+  await expect(board.demo.getByText(/^EV-\S+: aceptado\./)).toBeVisible();
+});
+
 test('mientras se envía un evento se puede escribir el paciente siguiente', async ({
   page,
   board,
