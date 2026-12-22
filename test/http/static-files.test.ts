@@ -17,6 +17,7 @@ function buildWeb(): string {
   writeFileSync(join(web, 'assets', 'index-BYf_-ps6.js'), 'let a = 1;');
   writeFileSync(join(web, 'assets', 'index-D_unJoKN.css'), 'a{}');
   writeFileSync(join(web, 'assets', 'logo.svg'), '<svg/>');
+  writeFileSync(join(web, 'assets', 'letra-Ab12_-9z.woff2'), Buffer.from([0, 1]));
   return web;
 }
 
@@ -31,6 +32,7 @@ test.each([
   ['/assets/index-BYf_-ps6.js', 'text/javascript; charset=utf-8', LONG],
   ['/assets/index-D_unJoKN.css', 'text/css; charset=utf-8', LONG],
   ['/assets/logo.svg', 'image/svg+xml', 'no-cache'],
+  ['/assets/letra-Ab12_-9z.woff2', 'font/woff2', LONG],
 ])('entrega %s con su tipo y su caché', async (path, contentType, cacheControl) => {
   const { url } = await runHttp({ files: loadStaticFiles(buildWeb()) });
   const reply = await get(url, path);
