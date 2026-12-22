@@ -125,12 +125,16 @@ export function BoxStatus({ assignment }: { assignment: AssignmentView | null })
   );
 }
 
-interface PatientButtonProps {
+/** Abre el panel de una persona. Falta en la pantalla de sala, donde solo se mira. */
+export type OpenPatient = ((patientId: string) => void) | undefined;
+
+interface PatientCodeProps {
   id: string;
-  onOpen: (patientId: string) => void;
+  onOpen: OpenPatient;
 }
 
-export function PatientButton({ id, onOpen }: PatientButtonProps) {
+export function PatientCode({ id, onOpen }: PatientCodeProps) {
+  if (!onOpen) return <span className="patient">{id}</span>;
   return (
     <button type="button" className="patient" aria-haspopup="dialog" onClick={() => onOpen(id)}>
       {id}

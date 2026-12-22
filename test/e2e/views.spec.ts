@@ -25,6 +25,7 @@ test('la vista de sala agranda la cola, oculta los controles y se recuerda', asy
   page,
   board,
   newTurn,
+  isMobile,
 }) => {
   await board.open(await newTurn('09:50'));
   const patients = await board.patients();
@@ -37,7 +38,9 @@ test('la vista de sala agranda la cola, oculta los controles y se recuerda', asy
   await expect(room).toHaveAttribute('aria-pressed', 'true');
   await expect(board.demo).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Pedir box/ })).toHaveCount(0);
-  expect(await size()).toBeGreaterThan(normal);
+  // En un teléfono lo agrandado no cabe: solo oculta los controles.
+  if (isMobile) expect(await size()).toBe(normal);
+  else expect(await size()).toBeGreaterThan(normal);
   expect(await board.patients()).toEqual(patients);
 
   await page.reload();

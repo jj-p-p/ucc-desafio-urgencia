@@ -12,7 +12,7 @@ import type { IconName } from './Icon.tsx';
 import {
   CategoryBadge,
   EmptyState,
-  PatientButton,
+  PatientCode,
   Section,
   ShortList,
   StatusTag,
@@ -34,7 +34,7 @@ export function UnresolvedList({ rows, now, onOpen }: ListProps<UnresolvedRow>) 
         {(row) => (
           <div className="item" data-tone="warning">
             <div className="item-head">
-              <PatientButton id={row.paciente_id} onOpen={onOpen} />
+              <PatientCode id={row.paciente_id} onOpen={onOpen} />
               {row.categoria && <CategoryBadge category={row.categoria} />}
               <span className="item-time">desde {timeLabel(row.desde, now)}</span>
             </div>
@@ -56,7 +56,7 @@ export function UntriagedList({ rows, now, onOpen }: ListProps<UntriagedRow>) {
         <ShortList items={rows} limit={5} itemKey={(row) => row.paciente_id}>
           {(row) => (
             <div className="item item-line">
-              <PatientButton id={row.paciente_id} onOpen={onOpen} />
+              <PatientCode id={row.paciente_id} onOpen={onOpen} />
               <span className="item-wait">{row.espera_min} min</span>
               <span className="item-time">llegó {timeLabel(row.hora_llegada, now)}</span>
             </div>
@@ -85,7 +85,7 @@ function AlertItem({
         <StatusTag tone={LEVEL_TONE[alert.nivel]} icon="alert">
           {ALERT_LABEL[alert.tipo]}
         </StatusTag>
-        {paciente_id && <PatientButton id={paciente_id} onOpen={onOpen} />}
+        {paciente_id && <PatientCode id={paciente_id} onOpen={onOpen} />}
         <span className="item-time">{timeLabel(alert.hora, now)}</span>
       </div>
       <p>{alert.mensaje}</p>
@@ -136,7 +136,7 @@ export function EventLog({ rows, now, onOpen }: ListProps<RecentEvent>) {
         return (
           <div className="item">
             <div className="item-head">
-              <PatientButton id={row.evento.paciente_id} onOpen={onOpen} />
+              <PatientCode id={row.evento.paciente_id} onOpen={onOpen} />
               <span>{EVENT_LABEL[row.evento.tipo]}</span>
               <span className="item-time">{timeLabel(row.evento.fecha_hora, now)}</span>
             </div>

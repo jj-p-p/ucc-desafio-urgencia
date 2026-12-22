@@ -132,10 +132,12 @@
 }
 
 /* Pantalla de sala: se lee a unos 3 metros en una pantalla de 50 pulgadas o más. */
-:root[data-view="room"] {
-  --text-key: 2.5rem;
-  --text-status: 1.5rem;
-  --text-secondary: 1.5rem;
+@media (min-width: 80em) {
+  :root[data-view="room"] {
+    --text-key: 2.5rem;
+    --text-status: 1.5rem;
+    --text-secondary: 1.5rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

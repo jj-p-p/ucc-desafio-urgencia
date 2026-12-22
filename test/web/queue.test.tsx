@@ -11,6 +11,8 @@ import { elements, html, text } from './html.ts';
 import { alert, assignment, board, queueRow } from './sample.ts';
 
 const actions = { onOpen: () => {}, onRequest: async () => {} };
+/** En la pantalla de sala no hay nada que abrir ni pedir. */
+const room = { onOpen: undefined, onRequest: undefined };
 
 const second = queueRow({
   paciente_id: 'PAC-221',
@@ -70,17 +72,13 @@ describe('estado del box', () => {
 });
 
 describe('quien sigue', () => {
-  const card = (queue: QueueRow[], nextWithoutBox: string | null, readOnly = false) =>
-    text(
-      html(
-        <NextPatientCard
-          queue={queue}
-          nextWithoutBox={nextWithoutBox}
-          readOnly={readOnly}
-          {...actions}
-        />,
-      ),
-    );
+  const render = (
+    queue: QueueRow[],
+    nextWithoutBox: string | null,
+    handlers: typeof actions | typeof room = actions,
+  ) => html(<NextPatientCard queue={queue} nextWithoutBox={nextWithoutBox} {...handlers} />);
+  const card = (queue: QueueRow[], nextWithoutBox: string | null) =>
+    text(render(queue, nextWithoutBox));
 
   test('es siempre la primera fila que manda el servidor, con su espera y objetivo', () => {
     const content = card([queueRow(), second], 'PAC-204');
@@ -126,10 +124,12 @@ describe('quien sigue', () => {
     );
   });
 
-  test('en la pantalla de sala no hay botones de pedir', () => {
-    const content = card([queueRow({ asignacion: assignment() }), second], 'PAC-221', true);
-    expect(content).toContain('Falta pedir box para PAC-221');
-    expect(content).not.toContain('Pedir box');
+  test('en la pantalla de sala se ve lo mismo, sin botones', () => {
+    const markup = render([queueRow({ asignacion: assignment() }), second], 'PAC-221', room);
+    expect(text(markup)).toContain('Sigue PAC-204');
+    expect(text(markup)).toContain('Pidiendo box');
+    expect(text(markup)).toContain('Falta pedir box para PAC-221');
+    expect(markup).not.toContain('<button');
   });
 
   test('con la cola vacía no inventa a nadie', () => {
@@ -142,8 +142,8 @@ describe('excedidos', () => {
     Array.from({ length: count }, (_, index) =>
       queueRow({ paciente_id: `PAC-${index}`, excedido_min: index + 1 }),
     );
-  const render = (queue: QueueRow[], readOnly = false) =>
-    html(<ExceededList queue={queue} readOnly={readOnly} onOpen={() => {}} />);
+  const render = (queue: QueueRow[], { onOpen }: typeof actions | typeof room = actions) =>
+    html(<ExceededList queue={queue} onOpen={onOpen} />);
 
   test('nombra solo a quienes pasaron su objetivo, en el orden del servidor', () => {
     const markup = render([
@@ -171,9 +171,10 @@ describe('excedidos', () => {
   });
 
   test('en la pantalla de sala no hay nada que abrir, pero se sabe cuántos faltan', () => {
-    const content = text(render(late(15), true));
-    expect(content).toContain('Excedidos 15 y 3 más en la cola');
-    expect(content).not.toContain('Ver los');
+    const markup = render(late(15), room);
+    expect(text(markup)).toContain('Excedidos 15 y 3 más en la cola');
+    expect(elements(markup, 'li')).toHaveLength(12);
+    expect(markup).not.toContain('<button');
   });
 
   test('con la cola vacía no ocupa lugar', () => {
@@ -192,8 +193,11 @@ describe('cola', () => {
     objetivo_min: 120,
     excedido_min: 125,
   });
-  const render = (queue: QueueRow[], alerts = [alert()], readOnly = false) =>
-    html(<QueueTable queue={queue} alerts={alerts} readOnly={readOnly} {...actions} />);
+  const render = (
+    queue: QueueRow[],
+    alerts = [alert()],
+    handlers: typeof actions | typeof room = actions,
+  ) => html(<QueueTable queue={queue} alerts={alerts} {...handlers} />);
 
   test('respeta el orden del servidor aunque parezca equivocado', () => {
     const rows = elements(render([second, escalated, queueRow()]), 'tr').slice(1);
@@ -255,17 +259,18 @@ describe('cola', () => {
     expect(other).not.toContain('data-level');
   });
 
-  test('en la pantalla de sala no se puede pedir, pero se ve el estado', () => {
+  test('en la pantalla de sala no se puede pedir ni abrir, pero se ve el estado', () => {
     const asignacion = assignment({ estado: 'asignado', box: 'BOX-7' });
-    const content = text(render([queueRow({ asignacion }), second], [], true));
-    expect(content).toContain('BOX-7 asignado');
-    expect(content).not.toContain('Pedir box');
+    const markup = render([queueRow({ asignacion }), second], [], room);
+    expect(text(markup)).toContain('BOX-7 asignado');
+    expect(text(markup)).toContain('PAC-221');
+    expect(markup).not.toContain('<button');
   });
 });
 
 describe('banda de avisos', () => {
   const band = (alerts: Parameters<typeof AlertBand>[0]['alerts']) =>
-    text(html(<AlertBand alerts={alerts} queue={[]} hasList onOpen={() => {}} />));
+    text(html(<AlertBand alerts={alerts} queue={[]} onOpen={() => {}} />));
 
   test('un solo aviso se muestra con su mensaje completo', () => {
     const only = alert({ tipo: 'pendiente_de_box', nivel: 1, mensaje: 'Seguimos intentando.' });
@@ -291,11 +296,13 @@ describe('banda de avisos', () => {
       );
     expect(band(pending(4))).toBe('Pendiente de box (4) PAC-0 PAC-1 PAC-2 PAC-3');
     expect(band(pending(20))).toBe('Pendiente de box (20) PAC-0 PAC-1 PAC-2 PAC-3 y 16 más');
-    const markup = (hasList: boolean) =>
-      html(<AlertBand alerts={pending(5)} queue={[]} hasList={hasList} onOpen={() => {}} />);
-    expect(markup(true)).toContain('href="#alertas"');
-    expect(text(markup(false))).toContain('y 1 más');
-    expect(markup(false)).not.toContain('href');
+    expect(html(<AlertBand alerts={pending(5)} queue={[]} onOpen={() => {}} />)).toContain(
+      'href="#alertas"',
+    );
+    // En la pantalla de sala esa lista no está y los códigos no abren nada.
+    const inRoom = html(<AlertBand alerts={pending(5)} queue={[]} onOpen={undefined} />);
+    expect(text(inRoom)).toBe('Pendiente de box (5) PAC-0 PAC-1 PAC-2 PAC-3 y 1 más');
+    expect(inRoom).not.toMatch(/<a|<button/);
   });
 
   test('con avisos de distinto tipo dice solo qué y quiénes, para no empujar a quien sigue', () => {
@@ -307,9 +314,7 @@ describe('banda de avisos', () => {
   });
 
   test('sin avisos de nivel 1 no ocupa lugar', () => {
-    const markup = html(
-      <AlertBand alerts={[alert({ nivel: 2 })]} queue={[]} hasList onOpen={() => {}} />,
-    );
+    const markup = html(<AlertBand alerts={[alert({ nivel: 2 })]} queue={[]} onOpen={() => {}} />);
     expect(markup).toBe('');
   });
 });

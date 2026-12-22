@@ -67,6 +67,9 @@ export function Dashboard(props: DashboardProps) {
   const now = board.reloj.hora;
   const keptFocus = useKeptFocus(board);
   const requestBox = (patientId: string) => api.requestBox(turnId, patientId);
+  // La pantalla de sala la mira gente que pasa: ahí los códigos no abren nada.
+  const open = room ? undefined : setSelected;
+  const request = room ? undefined : requestBox;
 
   function closePanel() {
     setSelected(null);
@@ -80,18 +83,17 @@ export function Dashboard(props: DashboardProps) {
   return (
     <>
       <div {...keptFocus}>
-        <AlertBand alerts={board.alertas} queue={board.cola} hasList={!room} onOpen={setSelected} />
+        <AlertBand alerts={board.alertas} queue={board.cola} onOpen={open} />
         {!room && <SectionNav board={board} />}
         <div className="layout">
           <main className="queue-area" onPointerMove={onPointer} onPointerDown={onPointer}>
             <NextPatientCard
               queue={board.cola}
               nextWithoutBox={board.siguiente_sin_box}
-              readOnly={room}
-              onOpen={setSelected}
-              onRequest={requestBox}
+              onOpen={open}
+              onRequest={request}
             />
-            <ExceededList queue={board.cola} readOnly={room} onOpen={setSelected} />
+            <ExceededList queue={board.cola} onOpen={open} />
             <section className="queue-section" aria-labelledby="cola">
               <div className="queue-head">
                 <h2 id="cola" tabIndex={-1}>
@@ -105,9 +107,8 @@ export function Dashboard(props: DashboardProps) {
                 <QueueTable
                   queue={board.cola}
                   alerts={board.alertas}
-                  readOnly={room}
-                  onOpen={setSelected}
-                  onRequest={requestBox}
+                  onOpen={open}
+                  onRequest={request}
                 />
               )}
             </section>

@@ -1,5 +1,5 @@
 import type { Board } from '../../src/contract.ts';
-import { expect, test } from './support.ts';
+import { expect, sidewaysOverflow, test } from './support.ts';
 
 /** Cuántas personas nombra la lista antes de abrirla. */
 const SHOWN = 12;
@@ -98,4 +98,55 @@ test('sin excedidos lo dice, y aparecen solos cuando a alguien se le pasa el tie
   const [first] = late(await turn.advance('08:00'));
   await expect(board.exceeded).toContainText(first?.paciente_id ?? 'alguien excedido');
   await expect(board.exceeded).not.toContainText('Nadie');
+});
+
+test.describe('en la pantalla de sala', () => {
+  test('dice cuántos faltan, aunque la lista haya quedado abierta', async ({ board, newTurn }) => {
+    const turn = await newTurn('11:05');
+    await board.open(turn);
+    const total = late(await turn.board()).length;
+    await board.exceeded.getByRole('button', { name: /^Ver los/ }).click();
+    await expect(board.exceeded.getByRole('listitem')).toHaveCount(total);
+
+    await board.header.getByRole('button', { name: 'Vista de sala' }).click();
+    await expect(board.exceeded.getByRole('listitem')).toHaveCount(SHOWN);
+    await expect(board.exceeded).toContainText(`y ${total - SHOWN} más en la cola`);
+  });
+
+  test('solo se mira: tocar un código no abre nada', async ({ page, board, newTurn }) => {
+    const turn = await newTurn('11:05');
+    await turn.setBedSystemDown(true);
+    await turn.requestBox('PAC-204');
+    await board.open(turn);
+    await expect(board.band).toContainText('PAC-204');
+    await board.header.getByRole('button', { name: 'Vista de sala' }).click();
+    await expect(board.demo).toHaveCount(0);
+
+    for (const part of [board.band, board.next, board.exceeded, board.queue]) {
+      await part.getByText('PAC-204', { exact: true }).click();
+      await expect(board.panel).toHaveCount(0);
+    }
+    // Fuera del encabezado no queda ningún control al alcance de quien pasa.
+    await expect(page.getByRole('button')).toHaveCount(
+      await board.header.getByRole('button').count(),
+    );
+  });
+
+  for (const width of [360, 768, 1280]) {
+    test(`a ${width} px no obliga a desplazarse hacia el lado`, async ({
+      page,
+      board,
+      newTurn,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const turn = await newTurn('11:05');
+      await turn.setBedSystemDown(true);
+      await turn.requestBox('PAC-207');
+      await board.open(turn);
+      await expect(board.row('PAC-207')).toContainText('Pendiente de box');
+      await board.header.getByRole('button', { name: 'Vista de sala' }).click();
+      await expect(board.demo).toHaveCount(0);
+      expect(await sidewaysOverflow(page, width)).toEqual([]);
+    });
+  }
 });

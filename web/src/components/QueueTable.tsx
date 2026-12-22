@@ -1,18 +1,25 @@
 import type { AlertView, QueueRow } from '../../../src/contract.ts';
 import { levelsByPatient } from '../lib/alerts.ts';
 import { AssignAction } from './AssignAction.tsx';
-import { BoxStatus, CategoryBadge, PatientButton, WaitStatus, WaitTime } from './pieces.tsx';
+import {
+  BoxStatus,
+  CategoryBadge,
+  type OpenPatient,
+  PatientCode,
+  WaitStatus,
+  WaitTime,
+} from './pieces.tsx';
 
 interface QueueTableProps {
   queue: readonly QueueRow[];
   alerts: readonly AlertView[];
-  readOnly?: boolean;
-  onOpen: (patientId: string) => void;
-  onRequest: (patientId: string) => Promise<unknown>;
+  onOpen: OpenPatient;
+  /** Falta en la pantalla de sala, igual que `onOpen`. */
+  onRequest: ((patientId: string) => Promise<unknown>) | undefined;
 }
 
 /** Muestra la cola tal como llega: el orden y los niveles los decide el servidor. */
-export function QueueTable({ queue, alerts, readOnly, onOpen, onRequest }: QueueTableProps) {
+export function QueueTable({ queue, alerts, onOpen, onRequest }: QueueTableProps) {
   const levels = levelsByPatient(alerts);
   return (
     <table className="queue" aria-labelledby="cola">
@@ -38,7 +45,7 @@ export function QueueTable({ queue, alerts, readOnly, onOpen, onRequest }: Queue
           >
             <td className="cell-position">{row.posicion}</td>
             <th scope="row" className="cell-patient">
-              <PatientButton id={row.paciente_id} onOpen={onOpen} />
+              <PatientCode id={row.paciente_id} onOpen={onOpen} />
             </th>
             <td className="cell-category">
               <CategoryBadge category={row.categoria_efectiva} />
@@ -50,15 +57,15 @@ export function QueueTable({ queue, alerts, readOnly, onOpen, onRequest }: Queue
               <WaitStatus row={row} />
             </td>
             <td className="cell-box">
-              {readOnly ? (
-                <BoxStatus assignment={row.asignacion} />
-              ) : (
+              {onRequest ? (
                 <AssignAction
                   patientId={row.paciente_id}
                   assignment={row.asignacion}
                   emphasis="quiet"
                   onRequest={onRequest}
                 />
+              ) : (
+                <BoxStatus assignment={row.asignacion} />
               )}
             </td>
           </tr>

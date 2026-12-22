@@ -1,19 +1,25 @@
 import type { QueueRow } from '../../../src/contract.ts';
 import { AssignAction } from './AssignAction.tsx';
-import { BoxStatus, boxStatus, CategoryBadge, PatientButton, WaitStatus } from './pieces.tsx';
+import {
+  BoxStatus,
+  boxStatus,
+  CategoryBadge,
+  type OpenPatient,
+  PatientCode,
+  WaitStatus,
+} from './pieces.tsx';
 
 interface NextPatientCardProps {
   queue: readonly QueueRow[];
   /** La primera persona a la que nadie ha pedido box, según el servidor. */
   nextWithoutBox: string | null;
-  /** En la pantalla de sala solo se mira. */
-  readOnly?: boolean;
-  onOpen: (patientId: string) => void;
-  onRequest: (patientId: string) => Promise<unknown>;
+  onOpen: OpenPatient;
+  /** Falta en la pantalla de sala, igual que `onOpen`. */
+  onRequest: ((patientId: string) => Promise<unknown>) | undefined;
 }
 
 export function NextPatientCard(props: NextPatientCardProps) {
-  const { queue, nextWithoutBox, readOnly, onOpen, onRequest } = props;
+  const { queue, nextWithoutBox, onOpen, onRequest } = props;
   const [first] = queue;
   if (!first) return null;
   const pending =
@@ -28,7 +34,7 @@ export function NextPatientCard(props: NextPatientCardProps) {
         <h2 id="sigue" tabIndex={-1}>
           <span className="lead-label">Sigue</span>{' '}
           <span className="next-patient">
-            <PatientButton id={first.paciente_id} onOpen={onOpen} />
+            <PatientCode id={first.paciente_id} onOpen={onOpen} />
             <CategoryBadge category={first.categoria_efectiva} />
           </span>
         </h2>
@@ -38,9 +44,7 @@ export function NextPatientCard(props: NextPatientCardProps) {
           </p>
           <WaitStatus row={first} />
         </div>
-        {readOnly ? (
-          <BoxStatus assignment={assignment} />
-        ) : (
+        {onRequest ? (
           <AssignAction
             key={first.paciente_id}
             patientId={first.paciente_id}
@@ -49,6 +53,8 @@ export function NextPatientCard(props: NextPatientCardProps) {
             emphasis={boxStatus(assignment) === null ? 'primary' : undefined}
             onRequest={onRequest}
           />
+        ) : (
+          <BoxStatus assignment={assignment} />
         )}
       </div>
       {assignment && assignment.pendiente_desde !== null && (
@@ -60,10 +66,10 @@ export function NextPatientCard(props: NextPatientCardProps) {
       {pending && (
         <div className="next-pending">
           <p>
-            Falta pedir box para <PatientButton id={pending.paciente_id} onOpen={onOpen} />, C
+            Falta pedir box para <PatientCode id={pending.paciente_id} onOpen={onOpen} />, C
             {pending.categoria_efectiva}.
           </p>
-          {!readOnly && (
+          {onRequest && (
             <AssignAction
               key={pending.paciente_id}
               patientId={pending.paciente_id}

@@ -160,23 +160,28 @@ a {
 }
 
 .patient {
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+button.patient {
   min-height: var(--control-min);
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  font: inherit;
-  font-weight: var(--weight-medium);
-  font-variant-numeric: tabular-nums;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
   text-decoration: underline;
   text-decoration-color: var(--border-strong);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.25em;
-  white-space: nowrap;
   cursor: pointer;
 }
 
-.patient:hover {
+button.patient:hover {
   color: var(--action);
   text-decoration-color: currentColor;
 }

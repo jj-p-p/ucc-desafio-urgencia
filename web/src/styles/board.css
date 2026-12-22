@@ -1067,40 +1067,38 @@
   }
 }
 
-/* Pantalla de sala: solo se mira. */
-:root[data-view="room"] {
-  .band ul {
-    max-width: none;
-  }
+/* Pantalla de sala. Más angosta no cabe lo agrandado: ahí conserva el tamaño normal. */
+@media (min-width: 80em) {
+  :root[data-view="room"] {
+    .band ul {
+      max-width: none;
+    }
 
-  .patient {
-    text-decoration: none;
-  }
+    .next-patient .patient,
+    .next-patient .badge {
+      font-size: 4rem;
+    }
 
-  .next-patient .patient,
-  .next-patient .badge {
-    font-size: 4rem;
-  }
+    .header-clock time {
+      font-size: var(--text-key);
+    }
 
-  .header-clock time {
-    font-size: var(--text-key);
-  }
-
-  .header-clock p,
-  .connection,
-  .connection-notice,
-  .band,
-  .lead-label,
-  .exceeded,
-  .next-facts > p,
-  .next-pending,
-  .next-note,
-  .summary,
-  .figure > dt,
-  .figure > dd,
-  .queue-head > h2,
-  .queue thead th {
-    font-size: var(--text-secondary);
+    .header-clock p,
+    .connection,
+    .connection-notice,
+    .band,
+    .lead-label,
+    .exceeded,
+    .next-facts > p,
+    .next-pending,
+    .next-note,
+    .summary,
+    .figure > dt,
+    .figure > dd,
+    .queue-head > h2,
+    .queue thead th {
+      font-size: var(--text-secondary);
+    }
   }
 }
 

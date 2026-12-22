@@ -174,8 +174,7 @@ describe('tablero', () => {
     const markup = render({ cola: [queueRow()], alertas }, 'sala');
     expect(text(markup)).toContain('Pendiente de box');
     expect(text(markup)).toContain('Sigue PAC-204');
-    expect(markup).not.toMatch(/<(?:input|select|form)/);
-    expect(text(markup)).not.toContain('Pedir box');
+    expect(markup).not.toMatch(/<(?:input|select|form|button|a) /);
   });
 
   test('los enlaces internos apuntan a secciones que existen', () => {
