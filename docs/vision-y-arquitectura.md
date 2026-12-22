@@ -1,7 +1,5 @@
 # Visión y arquitectura
 
-Estado: diseño acordado. El código de cada parte se construye según [plan.md](plan.md).
-
 ## Problema
 
 En una urgencia hay que responder en todo momento dos preguntas: quién sigue y a quién se le pasó el tiempo. La información llega como eventos que pueden venir repetidos, atrasados o sin sentido. El box se pide a un sistema de camas que demora y falla.
@@ -38,10 +36,8 @@ En una urgencia hay que responder en todo momento dos preguntas: quién sigue y 
 | Dos horas sin sistema de camas no afectan la cola ni pierden solicitudes | Prueba con tiempo simulado de 7.200 s |
 | Las pruebas detectan errores | Puntaje de mutación de 80 % o más en dominio y conector |
 | Tablero accesible | Sin faltas de axe, uso completo con teclado y sin desborde a 360 px |
-| Liviano | Servidor sin dependencias de ejecución y JavaScript del tablero bajo 100 kB comprimido |
-| Respuesta rápida | `GET /tablero` con la jornada completa en menos de 50 ms (p95) en un equipo local |
-
-Los dos últimos son metas por medir.
+| Liviano | Servidor sin dependencias de ejecución y JavaScript del tablero bajo 100 kB comprimido: `pnpm build` informa 83 kB |
+| Respuesta rápida | `GET /tablero` con la jornada completa en menos de 50 ms (p95) en un equipo local. `node test/acceptance/measure.ts` dio 0,8 ms en un i5-14600KF casi libre |
 
 ## Componentes
 
@@ -73,7 +69,7 @@ Los dos últimos son metas por medir.
 | `src/http` | Traducir HTTP, aplicar límites, servir la web | Reglas clínicas |
 | `web` | Mostrar y enviar órdenes | Recalcular reglas u ordenar la cola |
 
-Las fronteras están en `types.ts` de cada carpeta y en `src/application/ports.ts`. Biome rechaza los imports que las cruzan en todas las carpetas de la tabla. Solo tres archivos sueltos de `src/` conocen varias partes, porque las unen: `bed-gateway.ts` (conector y simulador), `service.ts` (arma el servicio) y `main.ts` (lo arranca).
+Las fronteras están en `src/application/ports.ts` y en los `types.ts` del dominio, el conector y el simulador. Biome rechaza los imports que las cruzan en todas las carpetas de la tabla. Solo tres archivos sueltos de `src/` conocen varias partes, porque las unen: `bed-gateway.ts` (conector y simulador), `service.ts` (arma el servicio) y `main.ts` (lo arranca).
 
 ## Modelo de estados
 
@@ -108,7 +104,7 @@ Es una máquina aparte ([ADR-0003](decisiones/ADR-0003-asignacion-separada.md)).
 
 1. HTTP valida tamaño, tipo de contenido y límites.
 2. El dominio lee el evento. Si no tiene la forma correcta, responde 400 y no entra al diario.
-3. El dominio devuelve la proyección nueva y el resultado: aceptado, duplicado o rechazado. Un duplicado se guarda como recepción y termina aquí.
+3. El dominio devuelve la proyección nueva y el resultado: aceptado, duplicado o rechazado. Un duplicado se guarda como recepción, con aviso si trae otro contenido, y termina aquí.
 4. Si el evento se aceptó y es posterior al reloj, la aplicación adelanta el reloj y entrega antes lo pendiente de la jornada. Un duplicado o un rechazado nunca mueven el reloj ([ADR-0006](decisiones/ADR-0006-reloj-y-simulador.md)).
 5. La aplicación compara los hechos nuevos con los ya registrados.
 6. En **una** transacción guarda recepción, bitácora, asignaciones afectadas y hora del reloj.
@@ -137,7 +133,7 @@ La bitácora es de solo agregar; la base de datos rechaza modificarla. Cada entr
 | Hora clínica del turno | Esperas, cola, escalamiento, alertas | Los eventos aceptados y el avance: a ritmo `real` o a 1, 5 o 15 minutos por segundo |
 | Tiempo del proceso | Límites y pausas del conector | El sistema operativo; en pruebas, un reloj manual |
 
-No se mezclan. Al reproducir rápido, un reintento de 9 segundos reales equivale a varios minutos clínicos; el tablero lo advierte.
+No se mezclan. Al reproducir rápido, una ronda sin respuesta, de hasta unos 10 segundos reales, equivale a muchos minutos clínicos; el tablero lo advierte.
 
 ## Recuperación tras un reinicio
 
@@ -152,9 +148,9 @@ El reloj se guarda en la misma transacción que cualquier registro. Así, al vol
 
 ## Caída larga del sistema de camas
 
-La cola, los escalamientos y las alertas siguen, porque no dependen de él. Cada solicitud queda «pendiente de box». Un proceso por turno prueba con la primera persona pendiente según la cola actual y, si falla, espera 15 segundos y prueba con la siguiente, para que una solicitud mala no bloquee a las demás. Tras 15 fallas seguidas hay una alerta general. Con el primer éxito vuelve al inicio de la cola y desde ahí resuelve por prioridad.
+La cola, los escalamientos y las alertas siguen, porque no dependen de él. Cada solicitud queda «pendiente de box». Un proceso por turno prueba con la primera persona pendiente según la cola actual y, si falla, espera 15 segundos y prueba con la siguiente, para que una solicitud mala no bloquee a las demás. Tras 15 fallas seguidas hay una alerta general. Con el primer éxito vuelve al inicio de la cola y desde ahí resuelve por prioridad, de a una y sin pausa mientras haya éxito.
 
-Cuánto tarda en ponerse al día después de la vuelta se mide con la prueba de la caída de dos horas, sobre este servicio.
+La prueba de la caída simula 7.200 segundos con seis personas pendientes. Al volver el sistema, respondiendo de inmediato, las seis tienen box tras una pausa de 15 segundos y una ronda. Con demoras reales tarda más, en proporción a cuántas queden pendientes; ese tiempo no se midió.
 
 ## Seguridad
 
@@ -170,8 +166,8 @@ Cuánto tarda en ponerse al día después de la vuelta se mide con la prueba de 
 - Autenticación, roles y datos personales reales.
 - Integración con ficha clínica o con un sistema de camas real.
 - Varias instancias del servicio sobre los mismos datos.
-- Traspaso automático entre turnos. Un turno dura 24 horas; quien sigue esperando se carga en el siguiente reenviando su llegada y su triage. La clave del box no cambia.
+- Traspaso automático entre turnos. Un turno dura 24 horas; quien sigue esperando se carga en el siguiente reenviando su llegada y su triage. La clave del box no cambia, pero en la demostración cada turno tiene su propio sistema de camas y el nuevo no conoce el box anterior.
 - Ajustar el reloj del turno a la hora del hospital: a ritmo `real` avanza un minuto por minuto desde el inicio indicado.
 - Capacidad y liberación de boxes: el contrato del sistema de camas no las tiene.
 - Registrar que alguien se fue sin ser atendido: no hay un evento para eso.
-- Despliegue. El repositorio queda listo para hacerlo, pero no se publica.
+- Publicar el servicio. Cómo operarlo está en [operacion.md](operacion.md).

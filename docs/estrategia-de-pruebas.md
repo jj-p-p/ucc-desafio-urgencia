@@ -11,17 +11,17 @@ Una prueba sirve si falla cuando el código está mal. Cada prueba nueva se vali
 | Simulador | `test/simulator` | Generador con semilla; HTTP real en pocos casos |
 | Persistencia | `test/persistence` | SQLite en memoria y en archivo temporal |
 | Aplicación | `test/application` | Puertos falsos o SQLite en memoria, con `FakeTimers` |
-| HTTP | `test/http` | `startService` en un puerto libre |
+| HTTP | `test/http` | `startHttp` con una aplicación falsa, y `startService` completo, en un puerto libre |
 | Interfaz | `test/web` | Lógica y HTML generado, sin navegador |
-| Aceptación | `test/acceptance` | Servicio completo por HTTP contra los ejemplos oficiales |
+| Aceptación | `test/acceptance` | Servicio completo por HTTP contra los ejemplos oficiales, también como proceso aparte que se termina a la fuerza |
 | Navegador | `test/e2e` | Playwright y axe, en escritorio y móvil |
 
 Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTimers`.
 
 ## Reglas
 
-- Ninguna prueba espera tiempo real para comprobar límites o pausas.
-- El conector recibe su reloj. En Node 24.14, los temporizadores simulados no controlan `AbortSignal.timeout`, así que no se usa.
+- Los límites y las pausas se comprueban con `FakeTimers`, no esperando. Las pruebas del servicio completo sí corren en tiempo real, con el sistema de camas acelerado.
+- El conector recibe su reloj. En Node 24.14, los temporizadores simulados no controlan `AbortSignal.timeout`, así que el servidor no lo usa.
 - Ninguna prueba exige porcentajes sobre HTTP real. Las proporciones se miden en el generador con semilla.
 - `test/fixtures` no se edita.
 - fast-check informa la semilla al fallar; el caso encontrado se agrega como prueba fija.
@@ -30,7 +30,7 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 
 | Regla | Se comprueba | Mutación que debe fallar |
 |---|---|---|
-| Resultado oficial | Dos colas, conteos, rechazos y 11 alertas | Espera desde la llegada |
+| Resultado oficial | Dos colas, conteos, rechazos y 11 alertas. Además, un segundo cálculo independiente (`test/domain/reference.ts`) coincide con el motor en cada minuto de la jornada | Espera desde la llegada |
 | Etapas | Cada tipo de evento en cada situación: sin episodio, esperando triage, en cola, en atención y cerrado | Aceptar alta desde la cola |
 | Repetidos | Mismo estado al enviar dos veces | Aplicar el segundo |
 | Conflicto | Se conserva el primero y se avisa. EV-1 a las 08:00 y otra vez a las 23:00: reloj, escalamientos y posición de la jornada quedan igual | Reemplazar por el último; mover el reloj antes de mirar si es duplicado |
@@ -38,13 +38,15 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 | Reenvío de un rechazado | Responde 200 «duplicado» con el código de rechazo vigente; sin código si ya se aceptó | Devolver siempre null |
 | Ventana | Primer y último minuto, y uno más a cada lado: 409 `fuera_de_ventana`, registrado y sin efecto en la cola ni el reloj | Ventana desde el inicio del turno |
 | Quien ya esperaba | Turno desde las 20:00; llegada 19:30, triage 19:40 e inicio 20:30: se aceptan los tres | Rechazar lo anterior al inicio |
-| Mismo minuto | Alta y nueva llegada a las 09:00, triage C2 a las 09:05: queda en la cola | No volver a intentar los rechazados |
+| Mismo minuto | Alta y nueva llegada a las 09:00, triage C2 a las 09:05: queda en la cola. Con varias visitas de una o dos personas en un minuto valen todas; si falta un evento, valen las anteriores | No volver a intentar los rechazados; perder el orden entre personas al reintentar |
 | Tiempo excedido | 0 y 1 en C1; 10 y 11 en C2; 60 y 61 en C3; una sola alerta por triage | `>=` en vez de `>`; omitir C1 y C2 |
 | Doble del objetivo | 120 y 121 en C3; 240 y 241 en C4; 480 y 481 en C5 | `>=` en vez de `>` |
 | C1 y C2 no escalan | Espera de 24 horas | Agregar C2 |
 | Una sola vez | Espera de 24 horas en C5 queda en C4 | Repetir el escalamiento |
 | Empates | Mismo minuto de triage | Quitar el desempate |
 | Saturación | 4 y 5 personas; 59 y 60 minutos | Umbral 4; `>` en vez de `>=` |
+| Cuenta de saturación | Con secuencias al azar, coincide con quienes la cola muestra en C3 a esa hora. Quien sale antes de escalar no se suma ni se resta al llegar esa hora; quien sale después se descuenta una vez | No anular lo anotado al salir; no sumar a quien escala |
+| Cuándo se evalúa | Una vez por evento, también si se rechaza, y otra al aceptarse en un reintento; nunca fuera de ventana | Evaluar al final del minuto; evaluar en cada reintento |
 | Un aviso por hora | Jornada oficial con EV-0025 atrasado 20 minutos: aviso de las 07:22 y, al llegar el atrasado, las 07:14 se registran sin avisar | Avisar cada hora nueva |
 | Consultar no emite | Bitácora igual antes y después | Emitir al consultar |
 | Eventos atrasados | Cualquier orden da la misma proyección | Aplicar en orden de llegada |
@@ -69,7 +71,7 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 | Ritmo real | Sin eventos ni pantallas, a los 11 minutos se alerta un C2; tras reiniciar se recuperan los minutos | Pausar sin pantallas |
 | Pantalla abierta al reiniciar | Mostraba la versión 500 y acepta la 1 de otro arranque; descarta una menor del mismo | Comparar solo la versión |
 | Tablero repetido | La misma versión por la respuesta y por el stream no borra el anuncio del lector de pantalla | Descartar solo versiones menores |
-| Costo por evento | Se cuentan las revisiones, no el tiempo: muchas personas esperando y muchas visitas en un minuto | Volver a recorrer la cola en cada evento; reintentar todos los rechazados en cada vuelta |
+| Costo por evento | Se cuentan las revisiones, no el tiempo. Con 200 personas esperando, cada una se revisa al entrar y al salir; con 100 visitas en un minuto, cada evento se intenta como máximo dos veces | Volver a recorrer la cola en cada evento; reintentar todos los rechazados en cada vuelta |
 | Guardado durable | La conexión usa `synchronous=FULL` | Pasar a `NORMAL` |
 | Uso del turno | Con una pantalla conectada no expira; sin ella, a los 120 minutos; con box pendiente, a las 24 horas | Contar solo solicitudes |
 | Lote en el tope | El turno se llena a mitad del lote: `sin_procesar` dice desde qué línea; otra solicitud se atiende entre grupos | Guardar todo en un grupo |
@@ -87,9 +89,4 @@ La cobertura indica qué no se probó, no que lo probado esté bien. Por eso la 
 
 ## Verificación manual
 
-Se documenta con pasos y resultado en `docs/verificacion-manual.md`, durante la integración:
-
-- reproducir la jornada en el navegador, con caída y vuelta del sistema de camas;
-- cerrar el proceso a mitad de una ronda y volver a abrirlo;
-- recorrer el tablero solo con teclado y con zoom de 200 %;
-- construir y ejecutar el contenedor.
+Lo que ninguna prueba automática cubre está en [verificacion-manual.md](verificacion-manual.md), con pasos y resultado esperado.

@@ -23,13 +23,14 @@ Política: el servidor no usa bibliotecas externas. Toda dependencia nueva se re
 | `@stryker-mutator/core`, `@stryker-mutator/vitest-runner` | 10.1.1 | Pruebas de mutación | Apache-2.0 |
 | `@types/node`, `@types/react`, `@types/react-dom` | 24.19.5, 19.3.4, 19.3.0 | Tipos | MIT |
 
-Solo React llega al navegador; el resto es de desarrollo.
+Solo React y React DOM, con `scheduler` (MIT), que este último arrastra, llegan al navegador. El resto es de desarrollo.
 
 ## Resultado de la revisión (22-12-2026)
 
 - `pnpm audit`: sin avisos después de los ajustes.
-- Los paquetes instalados en Windows no declaran scripts de instalación. En otros sistemas pueden bajar paquetes opcionales distintos; ahí rige el bloqueo.
+- Ninguno de los 234 paquetes instalados en Windows declara scripts de instalación. En otros sistemas pueden bajar paquetes opcionales distintos; ahí rige el bloqueo.
 - Licencias del árbol: MIT, Apache-2.0, ISC, BSD-3-Clause, BlueOak-1.0.0, 0BSD, CC-BY-4.0 y MPL-2.0. MPL-2.0 solo aparece en herramientas de desarrollo.
+- El JavaScript construido no lleva los avisos de licencia de React. Quien distribuya la carpeta `dist` por separado debe acompañarlos.
 
 ## Ajustes
 

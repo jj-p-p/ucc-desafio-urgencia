@@ -13,12 +13,13 @@ Estado: aceptada
 ## Alternativas
 
 - **WebSocket.** Las órdenes ya van por HTTP; solo hace falta un sentido.
-- **Enviar solo cambios.** Menos datos, pero obliga a reconstruir el estado en el navegador. El peso del tablero se mide en la fase 3.
+- **Enviar solo cambios.** Menos datos, pero obliga a reconstruir el estado en el navegador. Con la jornada completa y 46 personas en la cola, un tablero pesa 49 kB y viaja sin comprimir.
 - **Sin React.** Ahorraría la mayor parte del JavaScript, a cambio de escribir a mano actualizaciones, foco y panel lateral.
 - **Letra descargada.** Más identidad, más peso y otra licencia.
 
 ## Consecuencias
 
-- Tras un corte, el navegador se reconecta y el primer mensaje ya trae todo.
+- El JavaScript construido pesa 83 kB comprimido.
+- Tras un corte, la página se reconecta y el primer mensaje ya trae todo.
 - El cliente descarta versiones menores a la que muestra solo si son del mismo arranque. Tras un reinicio la cuenta parte de nuevo y el tablero siempre se acepta; si no, la pantalla quedaría congelada con datos viejos.
 - Sin conexión, los datos siguen visibles con su antigüedad.

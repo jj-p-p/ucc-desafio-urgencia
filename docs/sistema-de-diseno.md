@@ -37,7 +37,7 @@ Una prueba revisa 68 pares de color en ambos temas: 4,5 para texto y 3 para form
 ## Temas y vistas
 
 - Por defecto sigue al sistema. `data-theme="light"` o `"dark"` en `<html>` lo fija.
-- `data-view="room"` es la pantalla de sala: agranda los datos de la fila a 40 px y los secundarios a 24 px, y oculta los controles. Supone una pantalla de 50 pulgadas o más a unos 3 metros. Falta probarlo en una pantalla real.
+- `data-view="room"` es la pantalla de sala: agranda los datos de la fila a 40 px y los secundarios a 24 px, y oculta los controles. Supone una pantalla de 50 pulgadas o más a unos 3 metros. Falta [probarlo en una pantalla real](verificacion-manual.md).
 
 ## Letra, espacio y forma
 
@@ -55,9 +55,9 @@ Una prueba revisa 68 pares de color en ambos temas: 4,5 para texto y 3 para form
 | Teléfono y tableta | 16 px | 14 px; en teléfono, la lista a 16 |
 | Escritorio, desde 80em | 20 px | 16 px |
 | Escritorio ancho, desde 110em | 24 px | 20 px |
-| Sala | 40 px | 24 px; la lista, a 32 |
+| Sala | 40 px | 24 px; la lista a 32 desde 110em |
 
-A un metro, en un monitor de 24 pulgadas a 1920 x 1080, una mayúscula de 16 px mide unos 11 minutos de arco y una de 24 px, unos 16. Es un cálculo; falta probarlo con personas y en un monitor real.
+A un metro, en un monitor de 24 pulgadas a 1920 x 1080, una mayúscula de 16 px mide unos 11 minutos de arco y una de 24 px, unos 16. Es un cálculo; falta [probarlo con personas y en un monitor real](verificacion-manual.md).
 
 ## Niveles de aviso
 

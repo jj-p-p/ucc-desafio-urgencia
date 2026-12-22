@@ -16,7 +16,7 @@ Estas reglas dependen del paso del tiempo, pero los ejemplos oficiales las trata
 
 **Tiempo excedido: igual que el escalamiento.** Una sola vez por triage, en el primer minuto con espera mayor que el objetivo: 11 en C2, 1 en C1. Genera una alerta de nivel 1 en C1 y de nivel 2 en las demás, vigente mientras la persona siga en la cola. También rige en C1 y C2, que no escalan.
 
-**Saturación: se evalúa después de cada evento único.** Se cuenta a quienes esperan con categoría vigente C3. Con 5 o más, y si no hubo una alerta en los 60 minutos previos, se emite. El reloj y las consultas no emiten.
+**Saturación: se evalúa después de cada evento único**, también si se rechaza, salvo que esté fuera de la ventana del turno. Se cuenta a quienes esperan con categoría vigente C3. Con 5 o más, y si no hubo una alerta en los 60 minutos previos, se emite. El reloj y las consultas no emiten.
 
 **Calcular no es avisar.** Un evento atrasado puede cambiar las horas de saturación calculadas. Si el turno ya dio un aviso en los últimos 60 minutos de su reloj, la hora nueva se anota como `saturacion_sin_aviso` y no se avisa otra vez. El aviso sigue vigente mientras se supere el umbral.
 

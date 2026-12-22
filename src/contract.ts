@@ -159,7 +159,7 @@ export interface QueueResponse {
   cola: QueueRow[];
 }
 
-/** Persona que llegó y todavía no tiene triage: no está en la cola, pero tampoco se pierde. */
+/** Persona que llegó y todavía no tiene triage: no está en la cola, pero queda a la vista. */
 export interface UntriagedRow {
   paciente_id: string;
   hora_llegada: LocalDateTime;
@@ -336,7 +336,9 @@ export interface TurnView {
 
 // ---------------------------------------------------------------- Sistema de camas y simulador
 
+/** Lo que el servicio observa en sus intentos. La caída simulada va aparte, en `SimulatorView`. */
 export interface BedSystemView {
+  /** `caido` desde 15 fallas seguidas; `con_fallas` desde la primera. Vuelve con un éxito. */
   estado: 'disponible' | 'con_fallas' | 'caido';
   fallas_seguidas: number;
   ultimo_exito_en: Instant | null;
@@ -527,9 +529,13 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
  *
  * `POST /eventos/lote` recibe `application/x-ndjson`; los demás cuerpos son `application/json`.
  *
- * `POST .../asignacion` pide box para alguien que está en la cola; si no lo está, da 409.
- * Es idempotente: si ya hay una asignación abierta devuelve la misma. Si está
- * pendiente o requiere revisión, inicia otra ronda con la misma clave.
+ * `GET /cola` sin `corte` usa la hora del turno. `GET /bitacora` entrega desde la secuencia siguiente
+ * a `desde`, 0 si falta, y hasta `limite` entradas: de 1 a 200, y 200 si falta.
+ *
+ * `POST .../asignacion` pide box para alguien que está en la cola; si no lo está, da 409. Responde
+ * antes de saber el resultado, que llega en el tablero. Es idempotente: si la solicitud está en curso
+ * o ya tiene box devuelve la misma. Si está pendiente o requiere revisión, inicia otra ronda con la
+ * misma clave.
  *
  * `POST .../cierre` confirma que una persona liberó a mano un box sin uso.
  */

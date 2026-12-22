@@ -12,7 +12,7 @@ Lo que el enunciado deja abierto, qué se decidió y con qué evidencia. «Datos
 | ¿Escala C2? | No | PAC-225 seguiría en C2 según el ejemplo de las 12:00 | C2 excedido genera alerta, pero no cambia de lugar |
 | ¿Qué cuenta como «esperando en C3»? | La categoría vigente, después de escalar | Con la categoría original habría una alerta a las 10:00 en vez de las 10:06 | |
 | ¿«Una por hora» es hora de reloj? | No: 60 minutos o más desde la última | Por hora de reloj, la segunda sería a las 08:08 y no a las 08:18 | |
-| ¿Cuándo se evalúa la saturación? | Solo al procesar un evento | Evaluar cada minuto cambia varias alertas, por ejemplo 08:14 en vez de 08:18 | Sin eventos, la alerta se atrasa. El tablero muestra siempre el conteo actual |
+| ¿Cuándo se evalúa la saturación? | Solo al procesar un evento, también si se rechaza | Evaluar cada minuto cambia varias alertas, por ejemplo 08:14 en vez de 08:18 | Sin eventos, la alerta se atrasa. El tablero muestra siempre el conteo actual |
 | ¿Se rechaza iniciar atención en un box ocupado o a quien no es primero? | No | De 56 inicios válidos, 52 no son de la primera persona y 41 usan un box con alguien sin salida registrada | El servicio no detecta un box mal ingresado |
 
 ## Decisiones que los datos no definen
@@ -46,7 +46,7 @@ Lo que el enunciado deja abierto, qué se decidió y con qué evidencia. «Datos
 | ¿Un reintento puede volver a demorar o fallar? | Sí, con la misma probabilidad | Es la lectura literal y la más exigente |
 | ¿Cuándo se reserva el box? | Al recibir la solicitud, antes de responder. Un 503 no reserva | Permite probar la respuesta perdida |
 | ¿Una caída afecta a `GET /estado`? | Sí, también responde 503 | Es la lectura más exigente |
-| ¿Qué pasa con una solicitud en curso cuando empieza la caída? | Responde su box: la caída se decide al recibirla | Ese box ya está reservado y un 503 diría lo contrario. Puede llegar un box hasta 6 segundos después de la caída |
+| ¿Qué pasa con una solicitud en curso cuando empieza la caída? | Responde su box: la caída se decide al recibirla | Ese box ya está reservado y un 503 diría lo contrario. El conector solo lo alcanza a ver si llega dentro de sus 3 segundos |
 | ¿Una clave puede cambiar de paciente? | No. Queda ligada al primero, aunque haya recibido un 503; con otro responde 409 | Un box no puede pasar a otra persona por un error de clave |
 | ¿Qué forma tiene `GET /estado`? | `{"asignaciones": [{"paciente_id", "clave", "box"}]}` | El contrato solo dice que lista las asignaciones |
 | ¿Qué pasa tras los 2 reintentos? | «Pendiente de box» y nuevas rondas de fondo con la misma clave | Con el sistema sano, cada intento sirve 4 de cada 10 veces (0,8 x 3/6) y una ronda completa falla el 21,6 % (0,6³). Quedar pendiente es habitual |
@@ -57,7 +57,7 @@ Las probabilidades son un cálculo con estos supuestos, no una medición.
 
 ## Rarezas de los datos
 
-- El LEEME dice que los eventos no vienen ordenados, pero ninguna línea retrocede en la hora. Los ejemplos no prueban eventos atrasados; se agregan pruebas propias.
+- El LEEME dice que los eventos no vienen ordenados, pero ninguna línea retrocede en la hora. Los ejemplos no prueban eventos atrasados; hay pruebas propias.
 - Habla de tres eventos fuera de orden y los rechazos esperados son cuatro. El cuarto, EV-0111, es una segunda llegada de PAC-241.
 - La jornada llega a las 18:37, no a las 18:00.
 - Al final quedan 46 personas en la cola y 18 en atención sin cierre.
