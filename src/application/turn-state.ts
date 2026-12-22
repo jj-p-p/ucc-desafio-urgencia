@@ -37,6 +37,8 @@ export interface TurnState {
    * marcaba `clock`. No se guarda: tras un reinicio, una reproducción parte en pausa.
    */
   readonly playback: { readonly since: number; readonly clock: Minute } | null;
+  /** En vivo: el último hueco que el reloj recuperó de una vez. No se guarda; está en la bitácora. */
+  readonly jump: { readonly from: Minute; readonly to: Minute } | null;
 }
 
 export interface BedSystemHealth {
@@ -108,6 +110,7 @@ export function newTurnState(turn: TurnRecord): TurnState {
     attempts: new Map(),
     bedSystem: { failures: 0, lastSuccessAt: null },
     playback: null,
+    jump: null,
   };
 }
 

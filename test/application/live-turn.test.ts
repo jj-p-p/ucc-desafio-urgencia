@@ -3,6 +3,7 @@ import type { CreateTurnRequest } from '../../src/contract.ts';
 import {
   arrival,
   errorCode,
+  HOUR,
   MINUTE,
   patients,
   shortcuts,
@@ -90,6 +91,30 @@ describe('turno en vivo', () => {
     expect(board().version).toBe(version);
     await timers.advance(30_000);
     expect(board().reloj.hora).toBe(time('06:01'));
+  });
+
+  test('un evento adelantado no corre la hora real: el reloj la espera', async () => {
+    const { send, board, timers } = liveTurn();
+    send(arrival('A', '06:05', 'A'));
+    expect(board().reloj.hora).toBe(time('06:05'));
+    await timers.advance(5 * MINUTE);
+    expect(board().reloj.hora).toBe(time('06:05'));
+    await timers.advance(MINUTE);
+    expect(board().reloj.hora).toBe(time('06:06'));
+  });
+
+  test('si atrasan la hora del equipo sigue avanzando, y al corregirla vuelve a la real', async () => {
+    const { board, timers, shiftWallClock, arrive } = liveTurn();
+    // Con alguien en el turno, el salto de 3 horas no lo vence.
+    arrive();
+    await timers.advance(10 * MINUTE);
+    shiftWallClock(-3 * HOUR);
+    await timers.advance(10 * MINUTE);
+    // Pierde el minuto en que se nota.
+    expect(board().reloj.hora).toBe(time('06:19'));
+    shiftWallClock(3 * HOUR);
+    await timers.advance(MINUTE);
+    expect(board().reloj.hora).toBe(time('06:21'));
   });
 
   test('un turno vacío sigue aceptando horas adelantadas', () => {

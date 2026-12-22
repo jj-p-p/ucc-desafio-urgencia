@@ -140,6 +140,8 @@ const step = fc.oneof(
 );
 type Step = typeof step extends fc.Arbitrary<infer T> ? T : never;
 
+const sources = fc.constantFrom('vacio' as const, 'en_vivo' as const);
+
 const DISK_ERROR = 'Disco lleno.';
 const WRITES: ReadonlySet<PropertyKey> = new Set([
   'updateTurn',
@@ -193,7 +195,7 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
   const clock = (command: unknown) => errorCode(() => app.controlClock(turnId, command));
   switch (action.type) {
     case 'send':
-      for (const event of action.events) app.receive(turnId, event);
+      for (const event of action.events) sendEvent(event, app, turnId);
       return;
     case 'request': {
       const row = app.board(turnId).cola[action.place];
@@ -238,9 +240,21 @@ async function run(action: Step, { app, timers }: Service, turnId: string): Prom
   }
 }
 
+/** En vivo no se aceptan horas que todavía no llegan. */
+function sendEvent(event: IncomingEvent, app: Service['app'], turnId: string): void {
+  try {
+    app.receive(turnId, event);
+  } catch (error) {
+    if (!(error instanceof ApplicationError)) throw error;
+    const { turno, reloj } = app.board(turnId);
+    expect([turno.datos, event.fecha_hora > reloj.hora]).toEqual(['en_vivo', true]);
+  }
+}
+
 /** Extender no cambia nada de lo que se ve, salvo el fin. */
 function extendTurn(app: Service['app'], turnId: string): void {
   const before = app.board(turnId);
+  if (before.turno.datos === 'en_vivo') return;
   const { board, isNew } = app.extend(turnId, { fin: before.reloj.fin });
   expect(isNew).toBe(true);
   expect(app.extend(turnId, { fin: before.reloj.fin }).isNew, 'doble toque').toBe(false);
@@ -373,92 +387,97 @@ const idOf = ({ paciente_id }: { paciente_id: string }) => paciente_id;
 
 test('con cualquier secuencia de eventos, fallas, cortes y reinicios nadie se pierde ni se olvida un box', async () => {
   await fc.assert(
-    fc.asyncProperty(fc.array(step, { minLength: 5, maxLength: 60 }), async (steps) => {
-      const saved = memoryStore();
-      const fragile = fragileStore(saved);
-      let reply: BedReply = 'ok';
-      let service = startService({ store: fragile.store });
-      const turnId = service.app.createTurn({ datos: 'vacio', inicio: time('06:00') }).turno
-        .turno_id;
-      const unsaved: string[] = [];
-      service.beds.reply = ({ key }) => {
-        const isRequesting = saved
-          .assignments(turnId)
-          .some((item) => item.key === key && item.state.status === 'requesting');
-        const attempt = saved.attempts(turnId).findLast((item) => item.key === key);
-        if (key !== null && !(isRequesting && attempt?.result === null)) unsaved.push(key);
-        return reply;
-      };
-
-      let shown: Board | null = null;
-      const connect = () => {
-        let isFirst = true;
-        const broken = () => {
-          if (!isFirst) throw new Error('Se cortó.');
-          isFirst = false;
+    fc.asyncProperty(
+      sources,
+      fc.array(step, { minLength: 5, maxLength: 60 }),
+      async (datos, steps) => {
+        const saved = memoryStore();
+        const fragile = fragileStore(saved);
+        let reply: BedReply = 'ok';
+        let service = startService({ store: fragile.store });
+        const turnId = service.app.createTurn({ datos, inicio: time('06:00') }).turno.turno_id;
+        const unsaved: string[] = [];
+        service.beds.reply = ({ key }) => {
+          const isRequesting = saved
+            .assignments(turnId)
+            .some((item) => item.key === key && item.state.status === 'requesting');
+          const attempt = saved.attempts(turnId).findLast((item) => item.key === key);
+          if (key !== null && !(isRequesting && attempt?.result === null)) unsaved.push(key);
+          return reply;
         };
-        service.app.subscribe(turnId, { board: broken, ended() {} });
-        service.app.subscribe(turnId, {
-          board(board) {
-            shown = board;
-          },
-          ended() {},
-        });
-      };
-      const check = () => {
-        checkTurn(service.app, saved, turnId);
-        expect(shown).toEqual(service.app.board(turnId));
-        expect(unsaved, 'envíos sin guardar').toEqual([]);
-      };
-      connect();
 
-      for (const action of steps) {
-        if (action.type === 'beds') reply = action.reply;
-        else if (action.type === 'down') {
-          fragile.heal();
-          service.app.controlSimulator(turnId, { caido: action.caido });
-        } else if (action.type === 'fail') fragile.failOnce(action.after);
-        else if (action.type === 'crash') {
-          fragile.dieAfter(action.after);
-          await service.timers.advance(action.ms);
-          // Lo que quede en curso ya no se puede guardar.
-          fragile.dieAfter(0);
-          await service.timers.advance(0);
-          fragile.heal();
-          service = service.restart(action.ms);
-          connect();
-        } else {
-          await run(action, service, turnId).catch((error: Error) => {
-            const { message } = error.cause instanceof Error ? error.cause : error;
-            if (message !== DISK_ERROR) throw error;
+        let shown: Board | null = null;
+        const connect = () => {
+          let isFirst = true;
+          const broken = () => {
+            if (!isFirst) throw new Error('Se cortó.');
+            isFirst = false;
+          };
+          service.app.subscribe(turnId, { board: broken, ended() {} });
+          service.app.subscribe(turnId, {
+            board(board) {
+              shown = board;
+            },
+            ended() {},
           });
+        };
+        const check = () => {
+          checkTurn(service.app, saved, turnId);
+          expect(shown).toEqual(service.app.board(turnId));
+          expect(unsaved, 'envíos sin guardar').toEqual([]);
+        };
+        connect();
+
+        for (const action of steps) {
+          if (action.type === 'beds') reply = action.reply;
+          else if (action.type === 'down') {
+            fragile.heal();
+            service.app.controlSimulator(turnId, { caido: action.caido });
+          } else if (action.type === 'fail') fragile.failOnce(action.after);
+          else if (action.type === 'crash') {
+            fragile.dieAfter(action.after);
+            await service.timers.advance(action.ms);
+            // Lo que quede en curso ya no se puede guardar.
+            fragile.dieAfter(0);
+            await service.timers.advance(0);
+            fragile.heal();
+            service = service.restart(action.ms);
+            connect();
+          } else {
+            await run(action, service, turnId).catch((error: Error) => {
+              const { message } = error.cause instanceof Error ? error.cause : error;
+              if (message !== DISK_ERROR) throw error;
+            });
+          }
+          check();
         }
+
+        fragile.heal();
+        reply = 'ok';
+        service.app.controlSimulator(turnId, { caido: false });
+        await service.timers.advance(30 * MINUTE);
         check();
-      }
+        const { hora, fin } = service.app.board(turnId).reloj;
+        const settled = ['assigned', 'closed', 'orphaned', 'needs_review'];
+        // Con el turno terminado no se repite nada: lo pendiente espera a que lo extiendan.
+        if (hora === fin) settled.push('pending');
+        const assignments = new Map(
+          saved.assignments(turnId).map(({ key, state }) => [key, state]),
+        );
+        for (const [key, state] of assignments) {
+          expect(settled).toContain(state.status);
+          if ('box' in state) expect(state.box).toBe(service.beds.boxes.get(key) ?? null);
+        }
+        expect([...service.beds.boxes.keys()].filter((key) => !assignments.has(key))).toEqual([]);
 
-      fragile.heal();
-      reply = 'ok';
-      service.app.controlSimulator(turnId, { caido: false });
-      await service.timers.advance(30 * MINUTE);
-      check();
-      const { hora, fin } = service.app.board(turnId).reloj;
-      const settled = ['assigned', 'closed', 'orphaned', 'needs_review'];
-      // Con el turno terminado no se repite nada: lo pendiente espera a que lo extiendan.
-      if (hora === fin) settled.push('pending');
-      const assignments = new Map(saved.assignments(turnId).map(({ key, state }) => [key, state]));
-      for (const [key, state] of assignments) {
-        expect(settled).toContain(state.status);
-        if ('box' in state) expect(state.box).toBe(service.beds.boxes.get(key) ?? null);
-      }
-      expect([...service.beds.boxes.keys()].filter((key) => !assignments.has(key))).toEqual([]);
-
-      for (const [index, entry] of fullLog(service.app, turnId).entries()) {
-        expect(entry.secuencia).toBe(index + 1);
-        // Un rechazo se avisa al recibirlo, aunque su hora sea posterior.
-        if (entry.tipo === 'evento_rechazado') continue;
-        expect(entry.hora <= entry.registrada_a_las, 'registro con hora futura').toBe(true);
-      }
-    }),
+        for (const [index, entry] of fullLog(service.app, turnId).entries()) {
+          expect(entry.secuencia).toBe(index + 1);
+          // Un rechazo se avisa al recibirlo, aunque su hora sea posterior.
+          if (entry.tipo === 'evento_rechazado') continue;
+          expect(entry.hora <= entry.registrada_a_las, 'registro con hora futura').toBe(true);
+        }
+      },
+    ),
     { numRuns: 150 },
   );
 }, 120_000);

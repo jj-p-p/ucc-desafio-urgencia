@@ -3,6 +3,7 @@ import { engine } from '../domain/engine.ts';
 import type { Minute } from '../domain/types.ts';
 import { isOpen } from './assignments.ts';
 import type { TurnDraft } from './draft.ts';
+import { isLive, liveMinute, TOLERANCE_MINUTES } from './live-turn.ts';
 import { timeText } from './texts.ts';
 import { endOf, hasEnded, isRunning, type TurnState } from './turn-state.ts';
 import { type PeopleLeft, turnEndedText } from './turn-texts.ts';
@@ -10,9 +11,17 @@ import { currentlyIn } from './visits.ts';
 
 const MS_PER_MINUTE = 60_000;
 
-/** Hora que el turno debería marcar en ese instante según su ritmo. En pausa, la que ya marca. */
+/**
+ * Hora que el turno debería marcar en ese instante según su ritmo, aunque pase del fin. En pausa, la
+ * que ya marca.
+ */
 export function dueMinute(state: TurnState, wallNow: number, processNow: number): Minute {
   const { turn, playback } = state;
+  if (isLive(turn)) {
+    // La hora del equipo pudo estar atrasada un rato: al corregirla se vuelve a contar del inicio.
+    const real = liveMinute(turn, wallNow);
+    if (real >= turn.clock) return real;
+  }
   let due = turn.clock;
   if (playback && turn.speed !== 'real') {
     due = playback.clock + Math.floor(((processNow - playback.since) / 1_000) * turn.speed);
@@ -20,7 +29,15 @@ export function dueMinute(state: TurnState, wallNow: number, processNow: number)
     const elapsed = wallNow - Date.parse(turn.realTime.since);
     due = turn.realTime.clock + Math.floor(elapsed / MS_PER_MINUTE);
   }
-  return Math.min(due, endOf(state));
+  return due;
+}
+
+/**
+ * Si el turno marca una hora que no le toca a su ritmo. En vivo, un evento puede adelantarlo unos
+ * minutos: ahí espera a que la hora real lo alcance.
+ */
+export function isAhead({ turn }: TurnState, due: Minute): boolean {
+  return turn.clock > due + (isLive(turn) ? TOLERANCE_MINUTES : 0);
 }
 
 /** Milisegundos que faltan para que cambie el minuto a ritmo `real`. */
@@ -56,7 +73,7 @@ export function keepPace(draft: TurnDraft, from: Minute): void {
     else draft.log({ type: 'reloj', detail });
   } else if (
     isRunning(state) &&
-    clock > dueMinute(state, Date.parse(draft.now), draft.processNow)
+    isAhead(state, dueMinute(state, Date.parse(draft.now), draft.processNow))
   ) {
     anchor(draft);
   }

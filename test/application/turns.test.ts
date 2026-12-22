@@ -12,6 +12,8 @@ import {
   MINUTE,
   officialTurn,
   patients,
+  type Service,
+  shortcuts,
   startService,
   time,
   waiting,
@@ -158,9 +160,51 @@ describe('crear un turno', () => {
     for (let count = 1; count < LIMITS.maxTurns; count++) create();
     expect(app.activeTurns()).toBe(LIMITS.maxTurns);
     expect(errorCode(create)).toBe('sin_capacidad');
-    expect(create).toThrow('demasiados turnos abiertos');
+    expect(create).toThrow('Hay demasiados turnos abiertos. Intenta en unos minutos.');
     app.removeTurn(first.turno.turno_id);
     expect(errorCode(create)).toBeNull();
+  });
+});
+
+describe('con todos los cupos ocupados', () => {
+  /** El primero y el segundo tienen a alguien esperando; los demás se abren después. */
+  async function fullService() {
+    const service = startService();
+    const { app, timers } = service;
+    const create = () => app.createTurn({ datos: 'en_vivo', inicio: time('06:00') }).turno.turno_id;
+    const waitingTurn = () => {
+      const turnId = create();
+      app.registerArrival(turnId, 'P', {});
+      return turnId;
+    };
+    const [first, second] = [waitingTurn(), waitingTurn()];
+    await timers.advance(MINUTE);
+    app.board(first);
+    await timers.advance(119 * MINUTE);
+    while (app.activeTurns() < LIMITS.maxTurns) create();
+    return { ...service, create, first, second };
+  }
+  const exists = ({ app }: Pick<Service, 'app'>, turnId: string) =>
+    errorCode(() => app.log(turnId, 0, 1)) === null;
+
+  test('sale el que lleva más tiempo sin uso entre los que pasaron 120 minutos', async () => {
+    const service = await fullService();
+    const { create, first, second } = service;
+    create();
+    expect(service.app.activeTurns()).toBe(LIMITS.maxTurns);
+    expect([first, second].map((turnId) => exists(service, turnId))).toEqual([true, false]);
+    // Al primero le falta un minuto... y mirar si existe lo acaba de usar.
+    expect(errorCode(create)).toBe('sin_capacidad');
+  });
+
+  test('nunca sale uno con una pantalla conectada', async () => {
+    const service = await fullService();
+    const { app, create, first, second, timers } = service;
+    app.subscribe(second, screen().listener);
+    expect(errorCode(create)).toBe('sin_capacidad');
+    await timers.advance(MINUTE);
+    expect(errorCode(create)).toBeNull();
+    expect([first, second].map((turnId) => exists(service, turnId))).toEqual([false, true]);
   });
 });
 
@@ -258,6 +302,31 @@ describe('vencimiento', () => {
     send(...waiting('P', '07:00'));
     app.requestBox(turnId, 'P');
     await timers.advance(minutes(1_439));
+    expect(app.activeTurns()).toBe(1);
+    await timers.advance(minutes(1));
+    expect(app.activeTurns()).toBe(0);
+  });
+
+  test.each([
+    ['en_vivo', ['arrive'], 24],
+    ['en_vivo', ['arrive', 'classify'], 24],
+    ['en_vivo', ['arrive', 'classify', 'passTo'], 24],
+    ['en_vivo', ['arrive', 'classify', 'passTo', 'leave'], 2],
+    ['en_vivo', [], 2],
+    ['vacio', ['arrive', 'classify'], 2],
+  ] as const)('%s con %j dura %i horas sin uso', async (datos, steps, hours) => {
+    const service = startService();
+    const { app, timers } = service;
+    const turnId = app.createTurn({ datos, inicio: time('06:00') }).turno.turno_id;
+    const turn = shortcuts(service, turnId);
+    const run = {
+      arrive: () => turn.arrive(),
+      classify: () => turn.classify(3),
+      passTo: () => turn.passTo('BOX-1'),
+      leave: () => turn.leave(),
+    };
+    for (const step of steps) run[step]();
+    await timers.advance(minutes(hours * 60 - 1));
     expect(app.activeTurns()).toBe(1);
     await timers.advance(minutes(1));
     expect(app.activeTurns()).toBe(0);

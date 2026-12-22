@@ -6,8 +6,9 @@ import { abandonRound, releaseByHand } from './assignments.ts';
 import { receiveLines } from './batch.ts';
 import type { RoundCounter } from './bed-desk.ts';
 import { queueRows, simulatorView } from './board.ts';
+import { catchUp } from './catch-up.ts';
 import { clarify } from './clarifications.ts';
-import { dueMinute, pause, play } from './clock.ts';
+import { pause, play } from './clock.ts';
 import { ApplicationError } from './errors.ts';
 import { extendByHand } from './extensions.ts';
 import { refuseExternal } from './external-events.ts';
@@ -76,9 +77,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
       for (const { key, state } of draft.state.assignments.values()) {
         if (state.status === 'requesting') abandonRound(draft, key);
       }
-      if (isRunning(draft.state)) {
-        advanceClock(draft, dueMinute(draft.state, Date.parse(draft.now), draft.processNow));
-      }
+      if (isRunning(draft.state)) catchUp(draft);
     });
   }
 
@@ -89,6 +88,18 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
     // Ya no existe: las pantallas deben saberlo aunque el sistema de camas falle al cerrar.
     turn.end();
     beds.close(turnId);
+  }
+
+  /**
+   * El plazo largo vale mientras sobren cupos: si no, bastaría con dejar turnos abiertos para que
+   * nadie más pueda entrar. Sale el que lleva más tiempo sin uso, si ya pasó el plazo corto.
+   */
+  function giveWay(): void {
+    const [oldest] = [...turns]
+      .flatMap(([turnId, turn]) => ({ turnId, turn, idleMs: turn.idleMs ?? 0 }))
+      .filter(({ idleMs }) => idleMs >= LIMITS.turnIdleMinutes * 60_000)
+      .sort((a, b) => b.idleMs - a.idleMs);
+    if (oldest) discard(oldest.turnId, oldest.turn);
   }
 
   function sweep(): void {
@@ -109,6 +120,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
     }
     const turn = turns.get(turnId);
     if (!turn) throw new ApplicationError('turno_no_encontrado', 'El turno no existe o venció.');
+    turn.catchUp();
     return turn;
   }
 
@@ -137,10 +149,11 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
     createTurn(request) {
       if (isClosing) throw new ApplicationError('sin_capacidad', CLOSING_TEXT);
       const { source, startsAt, seed } = readNewTurn(request, officialEvents);
+      if (turns.size >= LIMITS.maxTurns) giveWay();
       if (turns.size >= LIMITS.maxTurns) {
         throw new ApplicationError(
           'sin_capacidad',
-          'Ya hay demasiados turnos abiertos. Intenta de nuevo más tarde.',
+          'Hay demasiados turnos abiertos. Intenta en unos minutos.',
         );
       }
       const now = wallClock().toISOString();
@@ -332,7 +345,7 @@ export function createApplication(dependencies: ApplicationDependencies): Applic
         if (screens >= LIMITS.maxStreams) {
           throw new ApplicationError(
             'sin_capacidad',
-            'Ya hay demasiadas pantallas conectadas. Intenta de nuevo más tarde.',
+            'Hay demasiadas pantallas conectadas y esta no pudo sumarse. Cierra las que no uses e intenta en unos minutos.',
           );
         }
         return turn.subscribe(listener);

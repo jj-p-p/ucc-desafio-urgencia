@@ -135,7 +135,7 @@ function careRows(state: TurnState): CareRow[] {
 }
 
 function clockView(state: TurnState, scriptLength: number): ClockView {
-  const { turn } = state;
+  const { turn, jump } = state;
   return {
     hora: parser.formatTime(turn.clock),
     estado: isRunning(state) ? 'en_marcha' : 'en_pausa',
@@ -145,7 +145,7 @@ function clockView(state: TurnState, scriptLength: number): ClockView {
     eventos_por_reproducir: scriptLength - turn.scriptPosition,
     ultimo_evento_guion: null,
     aviso: null,
-    salto: null,
+    salto: jump && { desde: parser.formatTime(jump.from), hasta: parser.formatTime(jump.to) },
   };
 }
 

@@ -6,9 +6,11 @@ import { pause } from './clock.ts';
 import { TurnDraft } from './draft.ts';
 import { ApplicationError } from './errors.ts';
 import { LIMITS } from './limits.ts';
+import { isLive } from './live-turn.ts';
 import { createPacer, type Pacer } from './pacer.ts';
 import type { ApplicationDependencies, BoardListener } from './ports.ts';
 import type { TurnState } from './turn-state.ts';
+import { hasPeople } from './visits.ts';
 
 const MS_PER_MINUTE = 60_000;
 /** Personas que caben en un turno recién abierto. */
@@ -28,8 +30,12 @@ export interface TurnSession {
   isScripted(eventId: string): boolean;
   subscribe(listener: BoardListener): () => void;
   readonly screens: number;
+  /** Con el equipo suspendido no corre el reloj: lo pone al día antes de usar el turno. */
+  catchUp(): void;
   /** Alguien usó el turno: el plazo para eliminarlo empieza de nuevo. */
   touch(): void;
+  /** Milisegundos desde el último uso, o null si hay una pantalla conectada. */
+  readonly idleMs: number | null;
   hasExpired(): boolean;
   /** Una reproducción que nadie mira no sigue sola. */
   pauseIfUnwatched(): void;
@@ -112,6 +118,12 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
       };
     },
 
+    get idleMs() {
+      return listeners.size > 0 ? null : wallClock().getTime() - lastUsedAt;
+    },
+
+    catchUp: () => pacer.catchUp(),
+
     isScripted: (eventId) => script.some(({ id }) => id === eventId),
 
     subscribe(listener) {
@@ -186,7 +198,8 @@ export function openTurnSession(options: TurnSessionOptions): TurnSession {
     const hasUnresolved = [...state.assignments.values()].some(
       ({ state: { status } }) => status !== 'assigned' && status !== 'closed',
     );
-    const minutes = hasUnresolved ? LIMITS.turnIdleWithPendingMinutes : LIMITS.turnIdleMinutes;
+    const isNeeded = hasUnresolved || (isLive(state.turn) && hasPeople(state));
+    const minutes = isNeeded ? LIMITS.turnIdleWithPendingMinutes : LIMITS.turnIdleMinutes;
     return new Date(lastUsedAt + minutes * MS_PER_MINUTE).toISOString();
   }
 

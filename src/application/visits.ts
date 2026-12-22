@@ -10,6 +10,11 @@ export function visitToken({ orders }: TurnState, { arrivalId, patientId }: Epis
   return `${arrivalId}:${annulments.length}`;
 }
 
+/** Si queda alguien en la cola, en triage o en atención. */
+export function hasPeople({ projection }: TurnState): boolean {
+  return [...projection.episodes.values()].some((visits) => visits.at(-1)?.closedAt === null);
+}
+
 /** Personas cuya visita actual está en esa etapa, desde la que lleva más tiempo en ella. */
 export function currentlyIn({ projection }: TurnState, stage: 'arrived' | 'in_care'): Episode[] {
   const since = ({ arrivedAt, careStart }: Episode) => careStart?.at ?? arrivedAt;

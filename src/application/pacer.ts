@@ -1,12 +1,18 @@
-import { dueMinute, msToNextMinute } from './clock.ts';
-import { advanceClock } from './intake.ts';
+import { catchUp, isBehind } from './catch-up.ts';
+import { msToNextMinute } from './clock.ts';
 import { LIMITS } from './limits.ts';
 import type { ApplicationDependencies } from './ports.ts';
 import type { TurnSession } from './turn-session.ts';
+import { isRunning } from './turn-state.ts';
 
 export interface Pacer {
   /** Tras cada cambio del turno: parte, se detiene o toma el ritmo nuevo. */
   sync(): void;
+  /**
+   * A ritmo real, pone la hora al día sin esperar el minuto siguiente: si el equipo estuvo
+   * suspendido, lo que se registre o se lea ahora no puede quedar con la hora de antes.
+   */
+  catchUp(): void;
   stop(): void;
 }
 
@@ -33,15 +39,19 @@ export function createPacer(
 
   function tick(): void {
     cancel = null;
+    advance();
+    sync();
+  }
+
+  function advance(): void {
+    if (!isRunning(turn.state)) return;
+    if (!isBehind(turn.state, wallClock().getTime(), timers.now())) return;
     try {
-      const target = dueMinute(turn.state, wallClock().getTime(), timers.now());
-      // Menor que la hora actual solo si atrasaron el reloj del equipo: se cuenta desde ahora.
-      if (target !== turn.state.turn.clock) turn.commit((draft) => advanceClock(draft, target));
+      turn.commit(catchUp);
     } catch (error) {
       // Nada se pierde: el próximo paso vuelve a calcular cuánto hay que avanzar.
       log('No se pudo avanzar el reloj de un turno.', { error: String(error) });
     }
-    sync();
   }
 
   function stop(): void {
@@ -49,5 +59,11 @@ export function createPacer(
     cancel = null;
   }
 
-  return { sync, stop };
+  return {
+    sync,
+    stop,
+    catchUp() {
+      if (turn.state.turn.realTime) advance();
+    },
+  };
 }

@@ -9,7 +9,10 @@ export const LIMITS = {
   // Por turno
   /** Cuenta desde la última solicitud o desde que se fue la última pantalla. */
   turnIdleMinutes: 120,
-  /** El mismo plazo, si queda una solicitud de box sin resolver. */
+  /**
+   * El mismo plazo, si queda una solicitud de box sin resolver o, en vivo, alguien en la cola, en
+   * triage o en atención. Con los cupos llenos vale el corto.
+   */
   turnIdleWithPendingMinutes: 1_440,
   /** El último uso se guarda como máximo con esta frecuencia. */
   lastUseSaveMs: 60_000,

@@ -1,5 +1,5 @@
 import type { Minute } from '../domain/types.ts';
-import { dateTimeText } from './texts.ts';
+import { dateTimeText, timeText } from './texts.ts';
 
 /** Cómo termina, sigue y se extiende un turno. */
 
@@ -32,6 +32,15 @@ export function beyondEndText(end: Minute): string {
 
 export function extendedText(end: Minute): string {
   return `Se extendió el turno 12 horas, hasta las ${dateTimeText(end)}.`;
+}
+
+export function selfExtendedText(end: Minute, times: number): string {
+  const by = times === 1 ? ' 12 horas' : '';
+  return `El turno se extendió solo${by}, hasta las ${dateTimeText(end)}.`;
+}
+
+export function jumpText(from: Minute, to: Minute): string {
+  return `La hora pasó de ${timeText(from, to)} a ${timeText(to, to)}, la hora real. Las esperas cuentan ese tiempo.`;
 }
 
 export const STALE_END_TEXT =

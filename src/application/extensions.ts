@@ -18,10 +18,9 @@ import {
 } from './turn-texts.ts';
 
 /** Mueve el fin y nada más: la hora, la cola y los avisos siguen igual. */
-export function extendTurn(draft: TurnDraft, to: Minute, detail: string): void {
+export function extendTurn(draft: TurnDraft, to: Minute): void {
   draft.addOrder({ type: 'extension', to });
   draft.update({ projection: engine.extendTo(draft.state.projection, to) });
-  draft.log({ type: 'reloj', detail });
 }
 
 /** Doce horas más desde el fin que muestra la pantalla. Falso si otra ya lo extendió desde ahí. */
@@ -29,7 +28,10 @@ export function extendByHand(turn: TurnSession, order: unknown): boolean {
   const to = extensionFrom(turn.state, readTime(fieldsOf(order).fin, 'fin'));
   if (to === null) return false;
   try {
-    turn.commit((draft) => extendTurn(draft, to, extendedText(to)));
+    turn.commit((draft) => {
+      extendTurn(draft, to);
+      draft.log({ type: 'reloj', detail: extendedText(to) });
+    });
   } catch (cause) {
     throw new ApplicationError('error_interno', extensionFailedText(endOf(turn.state)), [], {
       cause,

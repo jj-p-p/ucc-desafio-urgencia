@@ -8,7 +8,7 @@ import { factText, timeText } from './texts.ts';
 /** Turnos que siguen la hora real: nadie puede adelantarlos, ni a mano ni con un evento. */
 
 /** Diferencia normal entre el reloj de este equipo y el del sistema que envía. */
-const TOLERANCE_MINUTES = 5;
+export const TOLERANCE_MINUTES = 5;
 const MS_PER_MINUTE = 60_000;
 
 export function isLive({ source }: TurnRecord): boolean {
@@ -29,9 +29,13 @@ export function refuseIfAhead(draft: TurnDraft, event: ClinicalEvent): string | 
 }
 
 /** Desde la hora real y no desde el reloj: varios eventos seguidos no pueden correr el límite. */
-function latestAccepted({ startsAt, createdAt, clock }: TurnRecord, now: string): Minute {
-  const elapsed = Math.floor((Date.parse(now) - Date.parse(createdAt)) / MS_PER_MINUTE);
-  return Math.max(clock, startsAt + elapsed + TOLERANCE_MINUTES);
+function latestAccepted(turn: TurnRecord, now: string): Minute {
+  return Math.max(turn.clock, liveMinute(turn, Date.parse(now)) + TOLERANCE_MINUTES);
+}
+
+/** Minuto que corresponde a la hora del equipo, contado desde que se abrió el turno. */
+export function liveMinute({ startsAt, createdAt }: TurnRecord, wallNow: number): Minute {
+  return startsAt + Math.floor((wallNow - Date.parse(createdAt)) / MS_PER_MINUTE);
 }
 
 function aheadText(event: ClinicalEvent, clock: Minute): string {
