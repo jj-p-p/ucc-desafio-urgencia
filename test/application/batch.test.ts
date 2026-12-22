@@ -1,0 +1,185 @@
+import { describe, expect, test } from 'vitest';
+import { LIMITS } from '../../src/application/limits.ts';
+import type { IncomingEvent } from '../../src/contract.ts';
+import { FakeTimers } from '../support/fake-timers.ts';
+import { officialEvents, readFixture } from '../support/fixtures.ts';
+import {
+  arrival,
+  emptyTurn,
+  errorCode,
+  faultyStore,
+  officialTurn,
+  triage,
+  waiting,
+} from './support.ts';
+
+const toLines = (events: IncomingEvent[]) =>
+  events.map((event) => JSON.stringify(event)).join('\n');
+
+const timeOf = (minute: number) => new Date(minute * 60_000).toISOString().slice(0, 16);
+
+/** Llegadas de personas distintas, una por minuto. */
+function arrivals(count: number, start = '2026-12-16T06:00'): IncomingEvent[] {
+  const first = Date.parse(`${start}Z`) / 60_000;
+  return Array.from({ length: count }, (_, index) =>
+    arrival(`X-${index}`, timeOf(first + index), `P${index}`),
+  );
+}
+
+/** Fuera de la ventana también ocupan lugar en el turno, y rehacer la proyección cuesta poco. */
+const outsideWindow = (count: number) => arrivals(count, '2027-01-01T00:00');
+
+/** Recibe el lote completo sin que pase el tiempo del turno. */
+async function sendBatch(turn: ReturnType<typeof emptyTurn>, text: string) {
+  const receipt = turn.app.receiveBatch(turn.turnId, text);
+  await turn.timers.advance(0);
+  return receipt;
+}
+
+test('resuelve cada línea por separado y numera las que no se leen', async () => {
+  const turn = emptyTurn();
+  const text = [
+    `\uFEFF${JSON.stringify(arrival('L', '07:00'))}`,
+    '',
+    '{ roto',
+    JSON.stringify({ tipo: 'alta' }),
+    JSON.stringify(arrival('L', '07:00')),
+    JSON.stringify(triage('T', '07:05', 3, 'Q')),
+    '',
+  ].join('\r\n');
+  const receipt = await sendBatch(turn, text);
+  expect(receipt).toMatchObject({
+    recibidos: 5,
+    aceptados: 1,
+    duplicados: 1,
+    rechazados: 1,
+    invalidos: [{ linea: 3, mensaje: 'no es JSON válido' }, { linea: 4 }],
+    sin_procesar: null,
+  });
+  expect(receipt.resultados.map(({ event_id, resultado }) => [event_id, resultado])).toEqual([
+    ['L', 'aceptado'],
+    ['L', 'duplicado'],
+    ['T', 'rechazado'],
+  ]);
+  expect(await sendBatch(turn, '\n \n')).toMatchObject({ recibidos: 0, sin_procesar: null });
+});
+
+test('da el mismo turno que enviar los eventos de a uno', async () => {
+  const batch = emptyTurn();
+  await sendBatch(batch, readFixture('eventos.jsonl'));
+  const single = emptyTurn();
+  single.send(...officialEvents());
+  const { version: _, ...expected } = single.board();
+  expect(batch.board()).toMatchObject(expected);
+  expect(batch.log()).toEqual(single.log());
+});
+
+test('entre grupos de 50 líneas se atiende a los demás', async () => {
+  const turn = emptyTurn();
+  const receipt = turn.app.receiveBatch(turn.turnId, toLines(arrivals(120)));
+  expect(turn.store.receipts(turn.turnId)).toHaveLength(50);
+  turn.send(arrival('URGENTE', '07:00', 'X'));
+  await turn.timers.advance(0);
+  expect((await receipt).aceptados).toBe(120);
+  expect(turn.store.receipts(turn.turnId)[50]?.event.id).toBe('URGENTE');
+});
+
+test('un grupo también termina a los 50 ms', async () => {
+  /** Cada consulta del reloj demora 25 ms, como si guardar fuera lento. */
+  class SlowTimers extends FakeTimers {
+    #spent = 0;
+    override now(): number {
+      this.#spent += 25;
+      return this.#spent;
+    }
+  }
+  const turn = emptyTurn({ timers: new SlowTimers() });
+  const receipt = turn.app.receiveBatch(turn.turnId, toLines(arrivals(10)));
+  expect(turn.store.receipts(turn.turnId)).toHaveLength(2);
+  await turn.timers.advance(0);
+  expect((await receipt).aceptados).toBe(10);
+});
+
+describe('topes del turno', () => {
+  test('2.000 eventos distintos y ninguno más; un repetido todavía se admite', async () => {
+    const turn = emptyTurn();
+    const events = outsideWindow(LIMITS.maxEventsPerTurn + 3);
+    const receipt = await sendBatch(turn, `\n${toLines(events)}`);
+    expect(receipt.rechazados).toBe(LIMITS.maxEventsPerTurn);
+    expect(receipt.sin_procesar).toMatchObject({
+      desde_linea: LIMITS.maxEventsPerTurn + 2,
+      cantidad: 3,
+    });
+    const [last, extra] = events.slice(LIMITS.maxEventsPerTurn - 1);
+    if (!last || !extra) throw new Error('Faltan eventos.');
+    expect(errorCode(() => turn.send(extra))).toBe('limite_del_turno');
+    expect(turn.send(last)).toMatchObject([{ resultado: 'duplicado' }]);
+  }, 30_000);
+
+  test('6.000 recepciones y ninguna más, contando las repetidas', async () => {
+    const turn = emptyTurn();
+    const line = JSON.stringify(arrival('L', '07:00'));
+    const text = Array(LIMITS.maxReceiptsPerTurn + 1)
+      .fill(line)
+      .join('\n');
+    expect(await sendBatch(turn, text)).toMatchObject({
+      aceptados: 1,
+      duplicados: LIMITS.maxReceiptsPerTurn - 1,
+      sin_procesar: { desde_linea: LIMITS.maxReceiptsPerTurn + 1, cantidad: 1 },
+    });
+    expect(errorCode(() => turn.send(arrival('L', '07:00')))).toBe('limite_del_turno');
+  }, 30_000);
+
+  test('lo que llega de afuera no le quita lugar a la jornada pendiente', async () => {
+    const turn = officialTurn();
+    const receipt = await sendBatch(turn, toLines(outsideWindow(LIMITS.maxEventsPerTurn)));
+    expect(receipt.rechazados).toBe(LIMITS.maxEventsPerTurn - officialEvents().length);
+    expect(turn.advanceTo('19:00').reloj.eventos_por_reproducir).toBe(0);
+  }, 30_000);
+});
+
+describe('un lote que no termina', () => {
+  test('si el turno se elimina a mitad, avisa que ya no existe', async () => {
+    const turn = emptyTurn();
+    const receipt = turn.app.receiveBatch(turn.turnId, toLines(arrivals(120)));
+    turn.app.removeTurn(turn.turnId);
+    const failure = expect(receipt).rejects.toMatchObject({ code: 'turno_no_encontrado' });
+    await turn.timers.advance(0);
+    await failure;
+    expect(turn.store.receipts(turn.turnId)).toEqual([]);
+  });
+
+  test('si el servicio se cierra a mitad, dice desde qué línea falta', async () => {
+    const turn = emptyTurn();
+    const receipt = turn.app.receiveBatch(turn.turnId, toLines(arrivals(120)));
+    const closed = turn.app.close();
+    await turn.timers.advance(0);
+    await closed;
+    expect(await receipt).toMatchObject({
+      aceptados: 50,
+      sin_procesar: { desde_linea: 51, cantidad: 70 },
+    });
+    expect(turn.store.receipts(turn.turnId)).toHaveLength(50);
+  });
+
+  test('si un grupo no se puede guardar, quedan solo los anteriores y se puede reenviar', async () => {
+    const faulty = faultyStore();
+    const turn = emptyTurn({ store: faulty.store });
+    const text = toLines(arrivals(80));
+    const receipt = turn.app.receiveBatch(turn.turnId, text);
+    faulty.fail('appendLog');
+    const failure = expect(receipt).rejects.toThrow('Disco lleno.');
+    await turn.timers.advance(0);
+    await failure;
+    faulty.fail(null);
+    expect(turn.board().resumen.sin_triage).toBe(50);
+    expect(await sendBatch(turn, text)).toMatchObject({ aceptados: 30, duplicados: 50 });
+  });
+
+  test('un turno que no existe se avisa antes de leer', async () => {
+    const { app } = emptyTurn();
+    await expect(app.receiveBatch('otro', toLines(waiting('P', '07:00')))).rejects.toMatchObject({
+      code: 'turno_no_encontrado',
+    });
+  });
+});

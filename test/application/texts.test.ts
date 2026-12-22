@@ -1,0 +1,172 @@
+import { expect, test } from 'vitest';
+import {
+  arrival,
+  careStart,
+  discharge,
+  emptyTurn,
+  officialTurn,
+  time,
+  triage,
+  waiting,
+} from './support.ts';
+
+const PROBE_PAUSE = 15_000;
+
+/** Lo que una persona lee en la bitácora, en orden. */
+const details = (turn: Pick<ReturnType<typeof emptyTurn>, 'log'>) =>
+  turn.log().map(({ detalle }) => detalle);
+
+test('la bitácora cuenta la visita completa', () => {
+  const turn = emptyTurn();
+  turn.send(...waiting('P', '07:00', 1), ...waiting('Q', '07:00', 2));
+  turn.advanceTo('07:11');
+  turn.send(careStart('I', '07:12', 'P', 'BOX-2'), discharge('A', '07:20'));
+  turn.send(careStart('J', '07:21', 'Q', 'BOX-3'), {
+    event_id: 'H',
+    paciente_id: 'Q',
+    tipo: 'hospitalizacion',
+    fecha_hora: time('07:30'),
+  });
+  expect(details(turn)).toEqual([
+    'P llegó (P-llegada).',
+    'Triage C1 de P (P-triage).',
+    'Q llegó (Q-llegada).',
+    'Triage C2 de Q (Q-triage).',
+    'P sigue esperando en C1, que es de atención inmediata.',
+    'Q superó los 10 min de espera de C2.',
+    'Empezó la atención de P en BOX-2 (I).',
+    'Alta de P (A).',
+    'Empezó la atención de Q en BOX-3 (J).',
+    'Hospitalización de Q (H).',
+  ]);
+});
+
+test('cada rechazo explica qué falta', () => {
+  const turn = emptyTurn();
+  turn.send(
+    triage('R1', '07:00', 3),
+    arrival('L', '07:01'),
+    careStart('R2', '07:02'),
+    triage('T', '07:03', 3),
+    discharge('R3', '07:04'),
+    triage('R4', '07:05', 3),
+    careStart('I', '07:06'),
+    discharge('A', '07:07'),
+    discharge('R5', '07:08'),
+    arrival('R6', '2062-12-16T07:00'),
+  );
+  const rejected = turn.log().filter(({ tipo }) => tipo === 'evento_rechazado');
+  expect(rejected.map(({ detalle }) => detalle)).toEqual([
+    'R1: P no tiene una llegada registrada.',
+    'R2: P todavía no tiene triage.',
+    'R3: P no tiene un inicio de atención.',
+    'R4: P ya pasó por esta etapa.',
+    'R5: La última visita de P ya se cerró. Falta una llegada nueva.',
+    'R6: La hora del evento de P no corresponde a este turno.',
+  ]);
+});
+
+test('un conflicto dice cuál se conserva', () => {
+  const turn = emptyTurn();
+  turn.send(arrival('L', '07:00'), arrival('L', '07:05'));
+  expect(details(turn).at(-1)).toBe(
+    'L llegó otra vez con otro contenido, para P. Se conserva el primero.',
+  );
+});
+
+test('un triage rechazado más urgente se muestra con su hora', () => {
+  const turn = emptyTurn();
+  turn.send(...waiting('P', '07:00', 4), triage('T1', '07:05', 3), triage('T2', '07:10', 2));
+  expect(turn.board().por_aclarar).toMatchObject([
+    {
+      causa: 'triage_mas_urgente',
+      mensaje: 'P está en la cola como C4, pero se rechazó un triage C2 de las 07:10.',
+    },
+  ]);
+});
+
+test('las solicitudes de box se cuentan con su resultado', async () => {
+  const turn = emptyTurn();
+  turn.app.controlClock(turn.turnId, { accion: 'pausar' });
+  turn.send(...waiting('P', '07:00'), ...waiting('Q', '07:00'));
+  const { length: before } = turn.log();
+  turn.beds.reply = () => 409;
+  turn.app.requestBox(turn.turnId, 'P');
+  await turn.timers.advance(0);
+  turn.beds.reply = () => 503;
+  turn.app.requestBox(turn.turnId, 'P');
+  await turn.timers.advance(750);
+  turn.app.requestBox(turn.turnId, 'P');
+  await turn.timers.advance(750);
+  turn.send(careStart('I', '07:05', 'P', 'BOX-7'));
+  turn.beds.reply = () => 'ok';
+  await turn.timers.advance(PROBE_PAUSE);
+  turn.app.requestBox(turn.turnId, 'Q');
+  await turn.timers.advance(0);
+  turn.send(careStart('J', '07:06', 'Q', 'BOX-1'));
+  const entries = turn.log().slice(before);
+  expect(
+    entries
+      .filter(({ tipo }) => tipo === 'asignacion')
+      .map(({ estado_anterior, estado_nuevo, detalle }) => [
+        estado_anterior,
+        estado_nuevo,
+        detalle,
+      ]),
+  ).toEqual([
+    [null, 'solicitando', 'Se pidió box para P, con la clave 2026-12-16:P:P-llegada.'],
+    [
+      'solicitando',
+      'requiere_revision',
+      'El sistema de camas no resuelve la solicitud de P. Revísala y vuelve a pedir box.',
+    ],
+    [
+      'requiere_revision',
+      'solicitando',
+      'Se pidió box para P, con la clave 2026-12-16:P:P-llegada.',
+    ],
+    [
+      'solicitando',
+      'pendiente_de_box',
+      'Sin respuesta del sistema de camas. P mantiene su lugar en la cola y seguimos intentando.',
+    ],
+    ['pendiente_de_box', 'pendiente_de_box', 'Se volvió a pedir box a mano para P.'],
+    [
+      'pendiente_de_box',
+      'reemplazada',
+      'La atención de P empezó en BOX-7 sin box confirmado. Falta saber si quedó uno reservado.',
+    ],
+    ['reemplazada', 'cerrada', 'Solicitud de P cerrada: no quedó un box reservado.'],
+    [null, 'solicitando', 'Se pidió box para Q, con la clave 2026-12-16:Q:Q-llegada.'],
+    ['solicitando', 'asignado', 'BOX-1 asignado a Q.'],
+    ['asignado', 'cerrada', 'Solicitud de Q cerrada, con BOX-1.'],
+  ]);
+});
+
+test('el reloj y el simulador anotan cada orden', async () => {
+  const turn = officialTurn();
+  const { app, turnId } = turn;
+  app.controlClock(turnId, { accion: 'reproducir', velocidad: 'real' });
+  app.controlClock(turnId, { accion: 'reproducir', velocidad: 15 });
+  app.controlClock(turnId, { accion: 'pausar' });
+  app.controlSimulator(turnId, { caido: true });
+  app.controlSimulator(turnId, { caido: false });
+  app.controlClock(turnId, { accion: 'reproducir', velocidad: 5 });
+  await turn.timers.advance(6 * 60_000);
+  const orders = turn.log().filter(({ tipo }) => tipo === 'reloj' || tipo === 'simulador');
+  expect(
+    orders.map(({ estado_anterior, estado_nuevo, detalle }) => [
+      estado_anterior,
+      estado_nuevo,
+      detalle,
+    ]),
+  ).toEqual([
+    ['en_pausa', 'en_marcha', 'Reloj a la hora real.'],
+    ['en_marcha', 'en_marcha', 'Reloj a 15 min por segundo.'],
+    ['en_marcha', 'en_pausa', 'Reloj en pausa.'],
+    ['disponible', 'caido', 'Se simula una caída del sistema de camas.'],
+    ['caido', 'disponible', 'Termina la caída simulada del sistema de camas.'],
+    ['en_pausa', 'en_marcha', 'Reloj a 5 min por segundo.'],
+    ['en_marcha', 'en_pausa', 'El turno llegó a su fin.'],
+  ]);
+});

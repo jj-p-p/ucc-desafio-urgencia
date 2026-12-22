@@ -1,0 +1,325 @@
+import type { BatchReceipt, Board } from '../contract.ts';
+import { parser } from '../domain/parse.ts';
+import type { Minute } from '../domain/types.ts';
+import { abandonRound, releaseByHand } from './assignments.ts';
+import { receiveLines } from './batch.ts';
+import type { RoundCounter } from './bed-desk.ts';
+import { queueRows, simulatorView } from './board.ts';
+import { dueMinute, pause, play } from './clock.ts';
+import { ApplicationError } from './errors.ts';
+import { advanceClock, hasRoomFor, receiveEvent } from './intake.ts';
+import { LIMITS } from './limits.ts';
+import { metricsOf } from './metrics.ts';
+import type { Application, ApplicationDependencies, TurnRecord } from './ports.ts';
+import {
+  invalid,
+  readClockCommand,
+  readEvent,
+  readNewTurn,
+  readSimulatorCommand,
+  readTime,
+} from './requests.ts';
+import { FULL_TURN_TEXT } from './texts.ts';
+import { openTurnSession, type TurnSession } from './turn-session.ts';
+import { endOf, isRunning, loadTurnState, newTurnState, type TurnState } from './turn-state.ts';
+import { assignmentView, episodeView, logEntryView } from './views.ts';
+
+/** Cada cuánto se revisa qué turnos vencieron y qué reproducciones nadie mira. */
+const SWEEP_MS = 60_000;
+/** Ritmo que se propone al abrir la jornada de ejemplo: las 12 horas pasan en unos 2 minutos. */
+const OFFICIAL_SPEED = 5;
+const CLOSING_TEXT = 'El servicio se está deteniendo.';
+
+/** Abre los turnos guardados y retoma lo que quedó a medias. */
+export function createApplication(dependencies: ApplicationDependencies): Application {
+  const { store, timers, wallClock, beds, officialEvents, log } = dependencies;
+  const turns = new Map<string, TurnSession>();
+  const rounds: RoundCounter = { active: 0 };
+  const batches = new Set<Promise<BatchReceipt>>();
+  let isClosing = false;
+
+  for (const record of store.turns()) recoverTurn(record);
+  for (const turn of turns.values()) turn.beds.resume();
+  let cancelSweep = timers.after(SWEEP_MS, sweep);
+
+  // -------------------------------------------------------------- Vida de los turnos
+
+  function openSession(state: TurnState): TurnSession {
+    const session = openTurnSession({ ...dependencies, state, rounds });
+    turns.set(state.turn.id, session);
+    return session;
+  }
+
+  function recoverTurn(record: TurnRecord): void {
+    beds.open(record.id, record.seed);
+    beds.setDown(record.id, record.bedSystemDown);
+    const turn = openSession(loadTurnState(store, record));
+    turn.commit((draft) => {
+      // El tiempo con el servicio detenido no cuenta como falta de uso.
+      draft.updateTurn({ lastUsedAt: draft.now });
+      for (const { key, state } of draft.state.assignments.values()) {
+        if (state.status === 'requesting') abandonRound(draft, key);
+      }
+      if (isRunning(draft.state)) {
+        advanceClock(draft, dueMinute(draft.state, Date.parse(draft.now), draft.processNow));
+      }
+    });
+  }
+
+  function discard(turnId: string, turn: TurnSession): void {
+    store.deleteTurn(turnId);
+    turns.delete(turnId);
+    void turn.stop();
+    beds.close(turnId);
+    turn.end();
+  }
+
+  function sweep(): void {
+    for (const [turnId, turn] of turns) {
+      try {
+        if (turn.hasExpired()) discard(turnId, turn);
+        else turn.pauseIfUnwatched();
+      } catch (error) {
+        log('No se pudo revisar un turno sin uso.', { error: String(error) });
+      }
+    }
+    cancelSweep = timers.after(SWEEP_MS, sweep);
+  }
+
+  function find(turnId: string): TurnSession {
+    if (isClosing) {
+      throw new ApplicationError('sin_capacidad', CLOSING_TEXT);
+    }
+    const turn = turns.get(turnId);
+    if (!turn) throw new ApplicationError('turno_no_encontrado', 'El turno no existe o venció.');
+    return turn;
+  }
+
+  /** Solo una solicitud válida cuenta como uso: si `work` falla, el plazo no cambia. */
+  function use<T>(turnId: string, work: (turn: TurnSession) => T): T {
+    const turn = find(turnId);
+    const result = work(turn);
+    turn.touch();
+    return result;
+  }
+
+  /** El tablero va después de anotar el uso, para que su vencimiento ya lo considere. */
+  function boardAfter(turnId: string, work: (turn: TurnSession) => void): Board {
+    use(turnId, work);
+    return find(turnId).board();
+  }
+
+  // -------------------------------------------------------------- Casos de uso
+
+  return {
+    createTurn(request) {
+      if (isClosing) throw new ApplicationError('sin_capacidad', CLOSING_TEXT);
+      const { source, startsAt, seed } = readNewTurn(request, officialEvents);
+      if (turns.size >= LIMITS.maxTurns) {
+        throw new ApplicationError(
+          'sin_capacidad',
+          'Ya hay demasiados turnos abiertos. Intenta de nuevo más tarde.',
+        );
+      }
+      const now = wallClock().toISOString();
+      const isReal = source === 'vacio';
+      const record: TurnRecord = {
+        id: dependencies.newTurnId(),
+        source,
+        createdAt: now,
+        lastUsedAt: now,
+        startsAt,
+        clock: startsAt,
+        speed: isReal ? 'real' : OFFICIAL_SPEED,
+        realTime: isReal ? { since: now, clock: startsAt } : null,
+        scriptPosition: 0,
+        seed: seed ?? dependencies.newSeed(),
+        bedSystemDown: false,
+      };
+      beds.open(record.id, record.seed);
+      try {
+        store.insertTurn(record);
+      } catch (error) {
+        beds.close(record.id);
+        throw error;
+      }
+      return openSession(newTurnState(record)).board();
+    },
+
+    removeTurn(turnId) {
+      discard(turnId, find(turnId));
+    },
+
+    board: (turnId) => boardAfter(turnId, () => {}),
+
+    queue: (turnId, cutoff) =>
+      use(turnId, ({ state }) => {
+        const at = cutoff === undefined ? state.turn.clock : readTime(cutoff, 'corte');
+        return { corte: parser.formatTime(at), cola: queueRows(state, at) };
+      }),
+
+    receive: (turnId, event) =>
+      use(turnId, (turn) => {
+        const parsed = readEvent(event);
+        return turn.commit((draft) => {
+          if (!hasRoomFor(draft, parsed)) {
+            throw new ApplicationError('limite_del_turno', FULL_TURN_TEXT);
+          }
+          return receiveEvent(draft, parsed);
+        });
+      }),
+
+    async receiveBatch(turnId, text) {
+      const batch = receiveLines(find(turnId), text, {
+        now: () => timers.now(),
+        async yieldControl() {
+          await new Promise<void>((resolve) => timers.after(0, resolve));
+          if (isClosing) return CLOSING_TEXT;
+          // Mientras tanto, alguien pudo eliminar el turno.
+          find(turnId);
+          return null;
+        },
+      });
+      batches.add(batch);
+      try {
+        const receipt = await batch;
+        turns.get(turnId)?.touch();
+        return receipt;
+      } finally {
+        batches.delete(batch);
+      }
+    },
+
+    patient: (turnId, patientId) =>
+      use(turnId, ({ state }) => {
+        const history = store.patientLog(turnId, patientId);
+        if (history.length === 0) {
+          throw new ApplicationError('paciente_no_encontrado', 'No hay eventos de esa persona.');
+        }
+        const episodes = state.projection.episodes.get(patientId) ?? [];
+        return {
+          paciente_id: patientId,
+          episodios: episodes.map((episode) => episodeView(episode, state.turn.clock)),
+          asignaciones: [...state.assignments.values()]
+            .filter((record) => record.patientId === patientId)
+            .map((record) => assignmentView(state, record)),
+          historial: history.map(logEntryView),
+        };
+      }),
+
+    requestBox: (turnId, patientId) => use(turnId, (turn) => turn.beds.request(patientId)),
+
+    confirmRelease: (turnId, key) =>
+      use(turnId, (turn) => {
+        if (!turn.state.assignments.has(key)) {
+          throw new ApplicationError('no_encontrado', 'No existe esa solicitud de box.');
+        }
+        if (!turn.commit((draft) => releaseByHand(draft, key))) {
+          throw new ApplicationError(
+            'estado_no_permite',
+            'Esa solicitud no tiene un box por liberar.',
+          );
+        }
+        return viewOf(turn, key);
+      }),
+
+    log: (turnId, after, limit) =>
+      use(turnId, () => {
+        if (!Number.isSafeInteger(after) || after < 0) {
+          throw invalid('desde: debe ser un número entero desde 0');
+        }
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > LIMITS.maxLogPage) {
+          throw invalid(`limite: debe ser un número entero de 1 a ${LIMITS.maxLogPage}`);
+        }
+        // Una de más, solo para saber si queda otra página.
+        const entries = store.log(turnId, after, limit + 1);
+        const page = entries.slice(0, limit);
+        return {
+          entradas: page.map(logEntryView),
+          siguiente: entries.length > limit ? (page.at(-1)?.sequence ?? null) : null,
+        };
+      }),
+
+    metrics: (turnId) => use(turnId, ({ state }) => metricsOf(state)),
+
+    controlClock: (turnId, command) =>
+      boardAfter(turnId, (turn) => {
+        const parsed = readClockCommand(command);
+        const { turn: record } = turn.state;
+        if (parsed.action === 'pause') {
+          if (isRunning(turn.state)) {
+            turn.commit((draft) => pause(draft, 'Reloj en pausa.'));
+          }
+        } else if (parsed.action === 'play') {
+          if (record.clock >= endOf(record)) {
+            throw new ApplicationError('estado_no_permite', 'El turno ya llegó a su fin.');
+          }
+          turn.commit((draft) => play(draft, parsed.speed));
+        } else {
+          checkTarget(record, parsed.until);
+          turn.commit((draft) => advanceClock(draft, parsed.until));
+        }
+      }),
+
+    controlSimulator: (turnId, command) =>
+      use(turnId, (turn) => {
+        const { caido } = readSimulatorCommand(command);
+        if (caido !== turn.state.turn.bedSystemDown) {
+          turn.commit((draft) => {
+            draft.updateTurn({ bedSystemDown: caido });
+            draft.log({
+              type: 'simulador',
+              from: caido ? 'disponible' : 'caido',
+              to: caido ? 'caido' : 'disponible',
+              detail: caido
+                ? 'Se simula una caída del sistema de camas.'
+                : 'Termina la caída simulada del sistema de camas.',
+            });
+          });
+          beds.setDown(turnId, caido);
+        }
+        return simulatorView(turn.state, beds.timeScale);
+      }),
+
+    subscribe: (turnId, listener) =>
+      use(turnId, (turn) => {
+        let screens = 0;
+        for (const session of turns.values()) screens += session.screens;
+        if (screens >= LIMITS.maxStreams) {
+          throw new ApplicationError(
+            'sin_capacidad',
+            'Ya hay demasiadas pantallas conectadas. Intenta de nuevo más tarde.',
+          );
+        }
+        return turn.subscribe(listener);
+      }),
+
+    activeTurns: () => turns.size,
+
+    async close() {
+      isClosing = true;
+      cancelSweep();
+      await Promise.all([...turns.values()].map((turn) => turn.stop()));
+      await Promise.allSettled(batches);
+    },
+  };
+}
+
+function viewOf({ state }: TurnSession, key: string) {
+  const record = state.assignments.get(key);
+  if (!record) throw new Error('La solicitud no está guardada.');
+  return assignmentView(state, record);
+}
+
+function checkTarget(turn: TurnRecord, until: Minute): void {
+  const end = endOf(turn);
+  if (until > end) {
+    throw invalid(`hasta: el turno termina el ${parser.formatTime(end)}`);
+  }
+  if (until < turn.clock) {
+    throw new ApplicationError(
+      'estado_no_permite',
+      `El reloj ya marca ${parser.formatTime(turn.clock)} y no retrocede.`,
+    );
+  }
+}
