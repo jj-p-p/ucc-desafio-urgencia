@@ -9,7 +9,10 @@ import './styles/base.css';
 import './styles/board.css';
 
 const storage = safeStorage(() => localStorage);
-const memory = turnMemory(storage);
+const memory = turnMemory(
+  storage,
+  safeStorage(() => sessionStorage),
+);
 
 // El turno llega en el enlace, se recuerda y sale de la dirección: así no queda a la vista ni en
 // el historial, y los enlaces internos de la página pueden usar el `#`.

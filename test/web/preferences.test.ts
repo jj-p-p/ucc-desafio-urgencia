@@ -19,12 +19,13 @@ test('recuerda tema, vista y turno por separado', () => {
   const storage = memoryStorage();
   saveTheme(storage, 'oscuro');
   saveView(storage, 'sala');
-  turnMemory(storage).write('abc');
+  const memory = turnMemory(storage, memoryStorage());
+  memory.write('abc');
   expect(readTheme(storage)).toBe('oscuro');
   expect(readView(storage)).toBe('sala');
-  expect(turnMemory(storage).read()).toBe('abc');
-  turnMemory(storage).clear();
-  expect(turnMemory(storage).read()).toBeNull();
+  expect(memory.read()).toBe('abc');
+  memory.clear();
+  expect(memory.read()).toBeNull();
   expect(readTheme(storage)).toBe('oscuro');
 });
 
@@ -38,21 +39,22 @@ test('sin nada guardado, o con un valor desconocido, sigue al sistema', () => {
 
 test('con permiso para guardar, usa el almacenamiento del navegador', () => {
   const browser = memoryStorage();
-  const memory = turnMemory(safeStorage(() => browser));
-  memory.write('abc');
-  expect(turnMemory(browser).read()).toBe('abc');
-  expect(memory.read()).toBe('abc');
-  memory.clear();
-  expect(turnMemory(browser).read()).toBeNull();
+  const storage = safeStorage(() => browser);
+  saveTheme(storage, 'oscuro');
+  expect(readTheme(browser)).toBe('oscuro');
+  expect(readTheme(storage)).toBe('oscuro');
+  storage.removeItem('urgencia.tema');
+  expect(readTheme(browser)).toBe('sistema');
 });
 
 test('si el navegador prohíbe guardar, no falla: solo olvida', () => {
   const storage = safeStorage((): KeyValueStorage => {
     throw new DOMException('denegado', 'SecurityError');
   });
-  expect(() => turnMemory(storage).write('abc')).not.toThrow();
-  expect(() => turnMemory(storage).clear()).not.toThrow();
-  expect(turnMemory(storage).read()).toBeNull();
+  const memory = turnMemory(storage, storage);
+  expect(() => memory.write('abc')).not.toThrow();
+  expect(() => memory.clear()).not.toThrow();
+  expect(memory.read()).toBeNull();
 });
 
 test('el botón de tema recorre los tres y vuelve al primero', () => {
@@ -69,6 +71,44 @@ test('fija en la página los atributos que esperan los tokens, y los quita', () 
   expect(root.dataset).toEqual({ theme: 'dark' });
   applyPreferences(root, 'sistema', 'normal');
   expect(root.dataset).toEqual({});
+});
+
+describe('turno recordado con varias pestañas', () => {
+  function twoTabs() {
+    const browser = memoryStorage();
+    const first = turnMemory(browser, memoryStorage());
+    const second = turnMemory(browser, memoryStorage());
+    first.write('turno-1');
+    second.write('turno-2');
+    return { browser, first, second };
+  }
+
+  test('cada una vuelve al suyo, y una nueva parte con el último abierto', () => {
+    const { browser, first, second } = twoTabs();
+    expect(first.read()).toBe('turno-1');
+    expect(second.read()).toBe('turno-2');
+    expect(turnMemory(browser, memoryStorage()).read()).toBe('turno-2');
+  });
+
+  test('si vence el de una, el de la otra sigue recordado', () => {
+    const { browser, first } = twoTabs();
+    first.clear();
+    expect(turnMemory(browser, memoryStorage()).read()).toBe('turno-2');
+  });
+
+  test('si vence el último abierto, nadie lo recuerda', () => {
+    const { browser, second } = twoTabs();
+    second.clear();
+    expect(second.read()).toBeNull();
+    expect(turnMemory(browser, memoryStorage()).read()).toBeNull();
+  });
+
+  test('una pestaña nueva cuyo turno venció también lo olvida', () => {
+    const { browser } = twoTabs();
+    const fresh = turnMemory(browser, memoryStorage());
+    fresh.clear();
+    expect(fresh.read()).toBeNull();
+  });
 });
 
 describe('enlace a un turno', () => {

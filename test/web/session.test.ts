@@ -17,7 +17,7 @@ const offline = () => Promise.reject(new ApiError('sin_conexion', 'No hay conexi
 const missing = () => Promise.reject(new ApiError('turno_no_encontrado', 'No existe.'));
 
 function setup(remembered: string | null = 'turno-1') {
-  const memory = turnMemory(memoryStorage());
+  const memory = turnMemory(memoryStorage(), memoryStorage());
   if (remembered) memory.write(remembered);
   const streams: Array<StreamHandlers & { turnId: string; open: boolean }> = [];
   const api = {

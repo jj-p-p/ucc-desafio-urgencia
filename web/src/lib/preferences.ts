@@ -60,11 +60,22 @@ export interface TurnMemory {
   clear(): void;
 }
 
-export function turnMemory(storage: KeyValueStorage): TurnMemory {
+/**
+ * Cada pestaña vuelve a su propio turno al recargar; una nueva parte con el último abierto en el
+ * navegador. Olvidar un turno vencido no borra el que otra pestaña tenga abierto.
+ */
+export function turnMemory(browser: KeyValueStorage, tab: KeyValueStorage): TurnMemory {
+  const read = () => tab.getItem(TURN_KEY) ?? browser.getItem(TURN_KEY);
   return {
-    read: () => storage.getItem(TURN_KEY),
-    write: (turnId) => storage.setItem(TURN_KEY, turnId),
-    clear: () => storage.removeItem(TURN_KEY),
+    read,
+    write(turnId) {
+      tab.setItem(TURN_KEY, turnId);
+      browser.setItem(TURN_KEY, turnId);
+    },
+    clear() {
+      if (browser.getItem(TURN_KEY) === read()) browser.removeItem(TURN_KEY);
+      tab.removeItem(TURN_KEY);
+    },
   };
 }
 
