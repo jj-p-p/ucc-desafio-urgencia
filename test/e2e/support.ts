@@ -94,6 +94,8 @@ export class BoardPage {
   readonly queueTitle: Locator;
   /** Tarjeta de quien sigue. */
   readonly next: Locator;
+  /** A quién se le pasó el tiempo. */
+  readonly exceeded: Locator;
   readonly band: Locator;
   readonly demo: Locator;
   readonly untriaged: Locator;
@@ -107,6 +109,7 @@ export class BoardPage {
     this.queue = page.getByRole('table', { name: 'Cola' });
     this.queueTitle = page.getByRole('heading', { name: 'Cola', exact: true });
     this.next = page.getByRole('region', { name: /^Sigue/ });
+    this.exceeded = page.getByRole('region', { name: /^Excedidos/ });
     this.band = page.getByRole('region', { name: 'Actuar ya' });
     this.demo = page.getByRole('region', { name: 'Demostración' });
     this.untriaged = page.getByRole('region', { name: /^Esperando triage/ });

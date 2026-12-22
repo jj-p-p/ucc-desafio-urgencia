@@ -12,6 +12,41 @@ test('abre la jornada de ejemplo, en pausa y con el foco en la cola', async ({ p
   await expect(board.page.getByRole('button', { name: 'Reproducir' })).toBeInViewport();
 });
 
+test('el inicio explica las cuatro señales del tablero', async ({ page }) => {
+  await page.goto('/');
+  const legend = page.getByRole('region', { name: 'Qué vas a ver' });
+  await expect(legend.getByRole('term')).toHaveText([
+    /Quién sigue/,
+    /Excedido por/,
+    /Escalada de C4 a C3/,
+    /Pendiente de box/,
+  ]);
+});
+
+test('la semilla elegida en el inicio es la del sistema de camas', async ({ page, board }) => {
+  await page.goto('/');
+  await page.getByText('Repetir las mismas fallas del sistema de camas').click();
+  await page.getByLabel('Semilla, opcional').fill('4821');
+  await page.getByRole('button', { name: 'Abrir la jornada' }).click();
+  await expect(board.demo).toContainText('Semilla 4821.');
+});
+
+test('si el turno no se puede abrir, lo dice y se puede volver a intentar', async ({
+  page,
+  board,
+}) => {
+  await page.goto('/');
+  await page.context().setOffline(true);
+  const start = page.getByRole('button', { name: 'Abrir la jornada' });
+  await start.click();
+  await expect(page.getByRole('alert')).toHaveText('No hay conexión con el servicio.');
+  await expect(start).toBeFocused();
+
+  await page.context().setOffline(false);
+  await start.click();
+  await board.expectTime('06:00');
+});
+
 test('abre un turno vacío a la hora indicada, que avanza a hora real', async ({ page, board }) => {
   await page.goto('/');
   await page.getByLabel('Inicio del turno').fill(`${DAY}T20:00`);
