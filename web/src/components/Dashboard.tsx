@@ -4,6 +4,7 @@ import { useKeptFocus } from '../hooks.ts';
 import type { Api } from '../lib/api.ts';
 import type { View } from '../lib/preferences.ts';
 import { AlertBand } from './AlertBand.tsx';
+import { ConnectionNotice } from './ConnectionNotice.tsx';
 import { DemoControls } from './DemoControls.tsx';
 import { AlertList, EventLog, UnresolvedList, UntriagedList } from './lists.tsx';
 import { LiveMetrics } from './MetricsView.tsx';
@@ -16,10 +17,13 @@ import { SummaryStrip } from './SummaryStrip.tsx';
 interface DashboardProps {
   api: Api;
   board: Board;
+  /** Desde cuándo no hay conexión, o null si los datos están al día. */
+  staleSince: number | null;
   view: View;
   onBoard: (board: Board) => void;
   /** El puntero se mueve sobre la cola: conviene no cambiarla todavía. */
   onPointer: () => void;
+  onRetry: () => void;
   onNewTurn: () => void;
 }
 
@@ -45,7 +49,8 @@ function emptyText({ reloj }: Board): string {
     : 'No hay personas en la cola.';
 }
 
-export function Dashboard({ api, board, view, onBoard, onPointer, onNewTurn }: DashboardProps) {
+export function Dashboard(props: DashboardProps) {
+  const { api, board, staleSince, view, onBoard, onPointer, onRetry, onNewTurn } = props;
   const [selected, setSelected] = useState<string | null>(null);
   const [metricsOpen, setMetricsOpen] = useState(false);
   const turnId = board.turno.turno_id;
@@ -125,6 +130,7 @@ export function Dashboard({ api, board, view, onBoard, onPointer, onNewTurn }: D
             </aside>
           )}
         </div>
+        {staleSince !== null && <ConnectionNotice since={staleSince} onRetry={onRetry} />}
       </div>
       {selected && (
         <PatientPanel
@@ -132,7 +138,9 @@ export function Dashboard({ api, board, view, onBoard, onPointer, onNewTurn }: D
           api={api}
           board={board}
           patientId={selected}
+          staleSince={staleSince}
           onRequest={requestBox}
+          onRetry={onRetry}
           onClose={closePanel}
         />
       )}

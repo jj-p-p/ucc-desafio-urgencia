@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CreateTurnRequest } from '../../src/contract.ts';
 import { AppHeader } from './components/AppHeader.tsx';
-import { ConnectionNotice } from './components/ConnectionNotice.tsx';
 import { Dashboard } from './components/Dashboard.tsx';
 import { ErrorState } from './components/pieces.tsx';
 import { StartScreen } from './components/StartScreen.tsx';
@@ -88,19 +87,16 @@ export function App({ api, session, storage }: AppProps) {
         </main>
       )}
       {!showStart && state.fase === 'lista' && (
-        <>
-          {state.sinConexionDesde !== null && (
-            <ConnectionNotice since={state.sinConexionDesde} onRetry={session.retry} />
-          )}
-          <Dashboard
-            api={api}
-            board={state.board}
-            view={view}
-            onBoard={session.accept}
-            onPointer={session.hold}
-            onNewTurn={() => setChoosing(true)}
-          />
-        </>
+        <Dashboard
+          api={api}
+          board={state.board}
+          staleSince={state.sinConexionDesde}
+          view={view}
+          onBoard={session.accept}
+          onPointer={session.hold}
+          onRetry={session.retry}
+          onNewTurn={() => setChoosing(true)}
+        />
       )}
     </>
   );

@@ -9,6 +9,10 @@ interface ConnectionNoticeProps {
   onRetry: () => void;
 }
 
+/**
+ * Va al final de la página y se mantiene pegado abajo: se ve en cualquier punto del recorrido, y al
+ * aparecer o irse no corre la cola bajo el puntero.
+ */
 export function ConnectionNotice({ since, onRetry }: ConnectionNoticeProps) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

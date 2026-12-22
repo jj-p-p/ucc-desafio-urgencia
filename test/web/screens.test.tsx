@@ -10,7 +10,7 @@ import {
   UntriagedList,
 } from '../../web/src/components/lists.tsx';
 import { MetricsView } from '../../web/src/components/MetricsView.tsx';
-import { PatientDetail } from '../../web/src/components/PatientPanel.tsx';
+import { PatientDetail, PatientPanel } from '../../web/src/components/PatientPanel.tsx';
 import { StartScreen } from '../../web/src/components/StartScreen.tsx';
 import { createApi } from '../../web/src/lib/api.ts';
 import type { View } from '../../web/src/lib/preferences.ts';
@@ -110,14 +110,20 @@ test('la antigüedad nunca es negativa si el reloj del equipo se corrige', () =>
 });
 
 describe('tablero', () => {
-  const render = (part: Partial<Board> = {}, view: View = 'normal') =>
+  const render = (
+    part: Partial<Board> = {},
+    view: View = 'normal',
+    staleSince: number | null = null,
+  ) =>
     html(
       <Dashboard
         api={api}
         board={board(part)}
+        staleSince={staleSince}
         view={view}
         onBoard={nothing}
         onPointer={nothing}
+        onRetry={nothing}
         onNewTurn={nothing}
       />,
     );
@@ -136,6 +142,13 @@ describe('tablero', () => {
     const positions = order.map((id) => markup.indexOf(`id="${id}"`));
     expect(positions).not.toContain(-1);
     expect(positions).toEqual(positions.toSorted((a, b) => a - b));
+  });
+
+  test('el aviso de datos viejos va después de la cola: al aparecer no la corre', () => {
+    const markup = render({ cola: [queueRow()] }, 'normal', Date.now());
+    expect(markup.indexOf('Datos de hace')).toBeGreaterThan(markup.indexOf('</aside>'));
+    expect(render()).not.toContain('Datos de hace');
+    expect(render({}, 'sala', Date.now())).toContain('Datos de hace');
   });
 
   test('en sala quedan la cola y los avisos, sin controles', () => {
@@ -371,6 +384,25 @@ describe('panel de una persona', () => {
     expect(first).not.toContain('Registrado a las');
     expect(last).toContain('Registrado a las 06:50');
     expect(last).not.toContain('Sin efecto');
+  });
+
+  test('en teléfono el panel tapa la página: también dice de cuándo son los datos', () => {
+    const panel = (staleSince: number | null) =>
+      text(
+        html(
+          <PatientPanel
+            api={api}
+            board={board()}
+            patientId="PAC-204"
+            staleSince={staleSince}
+            onRequest={vi.fn()}
+            onRetry={nothing}
+            onClose={nothing}
+          />,
+        ),
+      );
+    expect(panel(Date.now() - 125_000)).toContain('Datos de hace 2 min. Reconectando.');
+    expect(panel(null)).not.toContain('Datos de hace');
   });
 
   test('si está por aclarar, el motivo va primero', () => {

@@ -304,8 +304,22 @@ summary h2 {
 }
 
 .connection-notice {
-  padding-inline: var(--space-6);
+  position: sticky;
+  z-index: var(--z-sticky);
+  inset-block-end: 0;
+  padding-inline: var(--space-4);
+  border-block-start: var(--mark-width) solid var(--warning);
   border-radius: 0;
+}
+
+/* Aviso y botón en una sola línea a 360 px: queda pegado y no debe tapar la cola. */
+.connection-notice > p {
+  flex-basis: 8rem;
+}
+
+/* Lo que recibe el foco no queda tapado por el aviso. */
+html:has(.connection-notice) {
+  scroll-padding-block-end: 9rem;
 }
 
 .empty {

@@ -12,6 +12,7 @@ import type { Api } from '../lib/api.ts';
 import { timeLabel } from '../lib/format.ts';
 import { ATTEMPT_LABEL, LOG_LABEL, STAGE_LABEL } from '../lib/labels.ts';
 import { AssignAction } from './AssignAction.tsx';
+import { ConnectionNotice } from './ConnectionNotice.tsx';
 import { Icon } from './Icon.tsx';
 import { BoxStatus, CategoryBadge, ErrorState, WaitStatus, WaitTime } from './pieces.tsx';
 
@@ -189,12 +190,18 @@ interface PatientPanelProps {
   api: Pick<Api, 'patient' | 'confirmRelease'>;
   board: Board;
   patientId: string;
+  /** Desde cuándo no hay conexión, o null. El panel puede tapar el aviso de la página. */
+  staleSince: number | null;
   onRequest: (patientId: string) => Promise<unknown>;
+  onRetry: () => void;
   onClose: () => void;
 }
 
-export function PatientPanel({ api, board, patientId, onRequest, onClose }: PatientPanelProps) {
+export function PatientPanel(props: PatientPanelProps) {
+  const { api, board, patientId, staleSince, onRequest, onRetry, onClose } = props;
   const dialog = useRef<HTMLDialogElement>(null);
+  /** Seleccionar texto y soltar fuera también termina en un clic sobre el diálogo. */
+  const pressedOutside = useRef(false);
   const turnId = board.turno.turno_id;
   const load = useCallback(() => api.patient(turnId, patientId), [api, turnId, patientId]);
   const { data, error, retry } = useDetail(load, `${board.arranque}:${board.version}`);
@@ -211,7 +218,12 @@ export function PatientPanel({ api, board, patientId, onRequest, onClose }: Pati
       className="panel"
       aria-labelledby="panel-titulo"
       onClose={onClose}
-      onClick={(event) => event.target === dialog.current && dialog.current.close()}
+      onPointerDown={(event) => {
+        pressedOutside.current = event.target === dialog.current;
+      }}
+      onClick={(event) => {
+        if (pressedOutside.current && event.target === dialog.current) dialog.current.close();
+      }}
     >
       <div className="panel-content">
         <header>
@@ -235,6 +247,7 @@ export function PatientPanel({ api, board, patientId, onRequest, onClose }: Pati
           !error && <p className="empty">Cargando.</p>
         )}
       </div>
+      {staleSince !== null && <ConnectionNotice since={staleSince} onRetry={onRetry} />}
     </dialog>
   );
 }

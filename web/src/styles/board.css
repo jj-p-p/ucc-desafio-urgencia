@@ -665,7 +665,10 @@
   box-shadow: var(--shadow-raised);
 }
 
+/* El contenido ocupa todo el alto: un clic en su espacio libre no es un clic fuera del panel. */
 .panel[open] {
+  display: grid;
+  grid-template: 1fr auto / minmax(0, 1fr);
   animation: panel-in var(--duration) var(--ease);
 }
 
@@ -947,6 +950,8 @@
   }
 
   .header-clock p,
+  .connection,
+  .connection-notice,
   .band,
   .next-label,
   .next-facts > p,
@@ -977,6 +982,16 @@
   }
   .cell-wait {
     white-space: normal;
+  }
+
+  /* Va pegado abajo: lo más bajo posible para no tapar media pantalla. */
+  .connection-notice {
+    font-size: var(--text-sm);
+    line-height: var(--leading-tight);
+  }
+
+  .connection-notice > .icon {
+    display: none;
   }
 
   .field > input,
