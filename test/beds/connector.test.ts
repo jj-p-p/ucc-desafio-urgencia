@@ -139,6 +139,8 @@ describe('qué significa cada respuesta', () => {
     ['con box numérico', { paciente_id: patient, box: 3 }],
     ['con espacio al inicio del box', { paciente_id: patient, box: ' BOX-3' }],
     ['con espacio al final del box', { paciente_id: patient, box: 'BOX-3 ' }],
+    ['con un carácter que un evento no podría traer', { paciente_id: patient, box: 'BOX/3' }],
+    ['con un box sin letras ni números', { paciente_id: patient, box: '---' }],
     ['con box de 65 caracteres', { paciente_id: patient, box: 'B'.repeat(65) }],
     ['sin paciente', { box: 'BOX-3' }],
     ['de otro paciente', { paciente_id: 'PAC-999', box: 'BOX-3' }],

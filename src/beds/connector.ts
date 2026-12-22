@@ -9,7 +9,7 @@ import {
 } from './types.ts';
 
 /** Lo mismo que se acepta en el box de un evento: otro texto nunca podría compararse con él. */
-const BOX = /^[A-Za-z0-9._-]{1,64}$/;
+const BOX = /^(?=.*[A-Za-z0-9])[A-Za-z0-9._-]{1,64}$/;
 
 type CallResult =
   | { readonly kind: 'reply'; readonly reply: TransportReply }
