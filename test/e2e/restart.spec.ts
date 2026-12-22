@@ -2,16 +2,17 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { type APIRequestContext, request } from '@playwright/test';
 import type { Board } from '../../src/contract.ts';
+import { startSimulator } from '../../src/simulator/server.ts';
 import { expect, Turn, test } from './support.ts';
 
 /** Un servicio propio de la prueba, con sus datos en archivo, para poder cortarlo y revivirlo. */
-async function startService(port: number, folder: string) {
+async function startService(port: number, folder: string, bedUrl: string) {
   const service = spawn(process.execPath, ['src/main.ts'], {
     env: {
       ...process.env,
       URGENCIA_PORT: String(port),
       URGENCIA_DB: `${folder}/urgencia.sqlite`,
-      URGENCIA_SIMULATOR_DB: `${folder}/camas.sqlite`,
+      URGENCIA_BED_URL: bedUrl,
       URGENCIA_BED_TIME_SCALE: '0.1',
     },
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -36,7 +37,15 @@ test('si el servicio se corta y vuelve con la pantalla abierta, todo sigue donde
 }, testInfo) => {
   test.slow();
   const folder = testInfo.outputDir;
-  let running = await startService(0, folder);
+  // Camas sigue en marcha: es otro sistema.
+  const beds = await startSimulator({
+    seed: 1,
+    timeScale: 0.1,
+    database: ':memory:',
+    host: '127.0.0.1',
+    port: 0,
+  });
+  let running = await startService(0, folder, beds.url);
   const { url } = running;
   let api: APIRequestContext | undefined;
   try {
@@ -60,7 +69,7 @@ test('si el servicio se corta y vuelve con la pantalla abierta, todo sigue donde
     expect(await board.patients()).toEqual(patients);
     await expect(button).toHaveAttribute('aria-disabled', 'true');
 
-    running = await startService(Number(new URL(url).port), folder);
+    running = await startService(Number(new URL(url).port), folder, beds.url);
     await (await board.openMore()).getByRole('button', { name: 'Reintentar la conexión' }).click();
     await expect(board.header).not.toHaveAttribute('data-health', 'stale');
     await page.keyboard.press('Escape');
@@ -76,5 +85,6 @@ test('si el servicio se corta y vuelve con la pantalla abierta, todo sigue donde
   } finally {
     await api?.dispose();
     await kill(running.service);
+    await beds.close();
   }
 });

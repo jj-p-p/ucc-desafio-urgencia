@@ -160,7 +160,7 @@ export class BoardPage {
   }
 
   async open(turn: Turn, view = ''): Promise<void> {
-    await this.page.goto(`/${view && `?vista=${view}`}#turno=${turn.id}`);
+    await this.page.goto(`/${view}#turno=${turn.id}`);
     await expect(this.title).toBeAttached();
   }
 
