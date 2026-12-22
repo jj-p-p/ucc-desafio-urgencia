@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http';
+import { isIPv6 } from 'node:net';
 import { ApplicationError } from '../application/errors.ts';
 
 export interface BodyFormat {
@@ -26,7 +27,31 @@ export function splitUrl(url: string): { segments: string[]; query: URLSearchPar
 export function originOf(request: IncomingMessage, trustProxy: boolean): string {
   const forwarded = trustProxy ? String(request.headers['x-forwarded-for'] ?? '') : '';
   // El intermediario agrega su dato al final; lo anterior lo pudo escribir el cliente.
-  return forwarded.split(',').at(-1)?.trim() || request.socket.remoteAddress || '';
+  const address = forwarded.split(',').at(-1)?.trim() || request.socket.remoteAddress || '';
+  return isIPv6(address) ? networkOf(address) : address;
+}
+
+/**
+ * Bloque /64 de una dirección IPv6. Es lo mínimo que recibe una conexión, y quien lo tiene puede
+ * usar cualquiera de sus direcciones: por separado, cada una tendría sus propios topes.
+ */
+function networkOf(address: string): string {
+  // `URL` escribe de una sola forma la misma dirección, pero no admite la interfaz: `fe80::1%eth0`.
+  const { hostname } = new URL(`http://[${address.split('%')[0]}]`);
+  const [start = [], end = []] = hostname
+    .slice(1, -1)
+    .split('::')
+    .map((side) => (side === '' ? [] : side.split(':')));
+  const omitted = Array<string>(8 - start.length - end.length).fill('0');
+  const groups = [...start, ...omitted, ...end];
+  // `::ffff:a.b.c.d` es una dirección IPv4 que llegó a un servicio abierto en `::`.
+  if (groups.slice(0, 6).join(':') === '0:0:0:0:0:ffff') {
+    return groups
+      .slice(6)
+      .flatMap((group) => [Number.parseInt(group, 16) >> 8, Number.parseInt(group, 16) & 255])
+      .join('.');
+  }
+  return `${groups.slice(0, 4).join(':')}::/64`;
 }
 
 export async function readBody(request: IncomingMessage, format: BodyFormat): Promise<unknown> {

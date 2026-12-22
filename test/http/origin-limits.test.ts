@@ -106,3 +106,19 @@ test('con intermediario y sin la cabecera, el origen es la conexión', async () 
   expect((await create(from('127.0.0.1'))).status).toBe(429);
   expect((await create(from('10.0.0.1'))).status).toBe(201);
 });
+
+test.each([
+  ['el mismo bloque /64', '2001:db8:0:7::1', '2001:DB8:0:7:ffff:1:2:3', 429],
+  ['la misma dirección con otra escritura', '2001:db8::7:0:0:0:1', '2001:0db8:0:0007:0::1', 429],
+  ['otra interfaz de la red local', 'fe80::1%eth0', 'fe80::2%eth1', 429],
+  ['otro bloque /64', '2001:db8:0:7::1', '2001:db8:0:8::1', 201],
+  ['la misma dirección IPv4 dentro de IPv6', '10.0.0.1', '::ffff:10.0.0.1', 429],
+  ['la misma dirección IPv4 en hexadecimal', '10.0.200.1', '::ffff:a00:c801', 429],
+  ['otra dirección IPv4 dentro de IPv6', '::ffff:10.0.0.1', '::ffff:10.0.0.2', 201],
+])('con el cupo agotado, %s responde lo que corresponde', async (_, first, second, status) => {
+  const { url } = await runHttp({ trustProxy: true });
+  const create = (address: string) =>
+    sendJson(url, 'POST', '/api/turnos', { datos: 'oficial' }, from(address));
+  expect(await repeat(20, () => create(first))).toEqual([201]);
+  expect((await create(second)).status).toBe(status);
+});
