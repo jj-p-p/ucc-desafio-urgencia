@@ -63,9 +63,11 @@ export function createBedDesk(
 
   // -------------------------------------------------------------- Rondas
 
-  /** El tope que impide empezar otra ronda, o null si cabe. */
-  function reachedLimit(): ErrorCode | null {
-    if (live.size >= LIMITS.maxConcurrentRoundsPerTurn) return 'demasiadas_solicitudes';
+  /** El tope que impide empezar otra ronda para esa persona, o null si cabe. */
+  function reachedLimit(patientId: string): ErrorCode | null {
+    const isC1 = engine.currentEpisode(turn.state.projection, patientId)?.triage?.category === 1;
+    const limit = isC1 ? LIMITS.maxConcurrentRoundsForC1 : LIMITS.maxConcurrentRoundsPerTurn;
+    if (live.size >= limit) return 'demasiadas_solicitudes';
     return rounds.active >= LIMITS.maxConcurrentRounds ? 'sin_capacidad' : null;
   }
 
@@ -179,7 +181,7 @@ export function createBedDesk(
       sync();
     } else if (next.state.status === 'superseded') {
       probe(next.key, checkReservation(next.key));
-    } else if (reachedLimit() === null) {
+    } else if (reachedLimit(next.patientId) === null) {
       const { key } = next;
       try {
         probe(
@@ -270,11 +272,11 @@ export function createBedDesk(
     if (known && (known.state.status === 'assigned' || live.has(known.key))) {
       return assignmentView(state, known);
     }
-    const limit = reachedLimit();
+    const limit = reachedLimit(patientId);
     if (limit) {
       throw new ApplicationError(
         limit,
-        'Hay demasiadas solicitudes de box en curso. Intenta de nuevo en unos segundos.',
+        `No se pidió box para ${patientId}: hay demasiadas solicitudes a la vez. Elige el box a mano o pídelo otra vez en unos segundos.`,
       );
     }
 

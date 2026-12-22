@@ -18,6 +18,8 @@ export const LIMITS = {
   maxReceiptsPerTurn: 6_000,
   maxStreamsPerTurn: 10,
   maxConcurrentRoundsPerTurn: 8,
+  /** Para una C1: las solicitudes de los demás no pueden dejarla sin pedir box. */
+  maxConcurrentRoundsForC1: 16,
   /** Sin pantallas durante este tiempo, el reloj se pausa solo. No rige a ritmo `real`. */
   playbackIdleMinutes: 5,
 

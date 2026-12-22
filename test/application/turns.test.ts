@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { ApplicationError } from '../../src/application/errors.ts';
 import { LIMITS } from '../../src/application/limits.ts';
-import type { Board } from '../../src/contract.ts';
+import type { Board, CategoryNumber } from '../../src/contract.ts';
 import {
+  assignmentOf,
   careStart,
   emptyTurn,
   errorCode,
@@ -381,7 +382,9 @@ describe('rondas a la vez', () => {
     for (const name of people) send(...waiting(name, '07:00'));
     for (const name of people.slice(0, 8)) app.requestBox(turnId, name);
     expect(errorCode(() => app.requestBox(turnId, 'P8'))).toBe('demasiadas_solicitudes');
-    expect(() => app.requestBox(turnId, 'P8')).toThrow('demasiadas solicitudes de box en curso');
+    expect(() => app.requestBox(turnId, 'P8')).toThrow(
+      'No se pidió box para P8: hay demasiadas solicitudes a la vez. Elige el box a mano o pídelo otra vez en unos segundos.',
+    );
     expect(board().siguiente_sin_box).toBe('P8');
     // Repetir una en curso no ocupa otro lugar.
     expect(errorCode(() => app.requestBox(turnId, 'P0'))).toBeNull();
@@ -389,6 +392,35 @@ describe('rondas a la vez', () => {
     beds.reply = () => 'ok';
     await timers.advance(3_250);
     expect(errorCode(() => app.requestBox(turnId, 'P8'))).toBeNull();
+  });
+
+  test('una C1 pide box aunque los demás ocupen los 8 lugares, y tiene su propio tope', async () => {
+    const { app, turnId, send, beds } = emptyTurn();
+    beds.reply = () => 'silent';
+    const request = (name: string, category: CategoryNumber) => {
+      send(...waiting(name, '07:00', category));
+      return errorCode(() => app.requestBox(turnId, name));
+    };
+    for (let index = 0; index < 8; index++) expect(request(`C3-${index}`, 3)).toBeNull();
+    expect(request('C4', 4)).toBe('demasiadas_solicitudes');
+    for (let index = 0; index < 8; index++) expect(request(`C1-${index}`, 1)).toBeNull();
+    expect(beds.keys).toHaveLength(16);
+    expect(request('C1-8', 1)).toBe('demasiadas_solicitudes');
+  });
+
+  test('una C1 pendiente se reintenta de fondo aunque los demás ocupen los 8 lugares', async () => {
+    const { app, turnId, send, beds, timers, board } = emptyTurn();
+    beds.reply = () => 503;
+    send(...waiting('C1', '07:00', 1));
+    app.requestBox(turnId, 'C1');
+    await timers.advance(750 + 14_000);
+    beds.reply = ({ patientId }) => (patientId === 'C1' ? 'ok' : 'silent');
+    for (let index = 0; index < 8; index++) {
+      send(...waiting(`C3-${index}`, '07:00', 3));
+      app.requestBox(turnId, `C3-${index}`);
+    }
+    await timers.advance(1_000);
+    expect(assignmentOf(board(), 'C1')?.estado).toBe('asignado');
   });
 
   test('hasta 100 en total; un turno eliminado libera las suyas', async () => {

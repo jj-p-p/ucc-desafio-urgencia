@@ -443,7 +443,7 @@ describe('sistema de camas con fallas', () => {
   test('con el tope de rondas ocupado, el segundo plano espera su lugar', async () => {
     const { send, request, beds, timers, board } = pausedTurn();
     beds.reply = () => 503;
-    send(...waiting('P', '07:00', 1));
+    send(...waiting('P', '07:00', 2));
     request();
     await timers.advance(FAILED_ROUND + 10_000);
     beds.reply = ({ patientId }) => (patientId === 'P' ? 'ok' : 'silent');

@@ -20,7 +20,7 @@ Los topes están en `src/application/limits.ts`:
 | Pantallas conectadas | 10 por turno, 200 en total |
 | Cliente que no lee su respuesta | Se desconecta a los 15 segundos |
 | Lote de eventos | Grupos de 50 líneas o 50 ms; entre grupos se atiende a los demás |
-| Rondas al sistema de camas a la vez | 8 por turno, 100 en total |
+| Rondas al sistema de camas a la vez | 8 por turno, 16 si quien lo pide es C1; 100 en total |
 | Turnos nuevos por origen | 20 por hora |
 | Solicitudes por origen | 600 por minuto |
 | Cuerpo | 16 KiB; lote de 512 KiB y 6.000 líneas |
