@@ -40,6 +40,7 @@ function open(simulator: Address, control: Partial<BedSystemControl> = {}) {
   const timers = new FakeTimers();
   const diary: Movement[] = [];
   const logged: string[] = [];
+  const causes: unknown[] = [];
   let changed: (turnId: string) => void = () => {};
   const gateway = createBedGateway({
     url: simulator.url,
@@ -56,13 +57,17 @@ function open(simulator: Address, control: Partial<BedSystemControl> = {}) {
     timers,
     random: () => 0,
     timeScale: 1,
-    log: (message) => logged.push(message),
+    log(message, details) {
+      logged.push(message);
+      causes.push(details);
+    },
   });
   return {
     timers,
     gateway,
     diary,
     logged,
+    causes,
     changed: () => changed(TURN),
     ...recordingObserver(timers),
     signal: new AbortController().signal,
@@ -192,6 +197,73 @@ test('camas recibe lo ocurrido antes de abrir, cada cambio, y al volver lo de la
   gateway.setDown(TURN, false);
   await gateway.settle();
   expect(await heard(simulator)).toBe(123);
+});
+
+test('muchos movimientos se envían por partes, en orden y una sola vez', async () => {
+  const simulator = await runSimulator({ timeScale: 0 });
+  const sent: number[][] = [];
+  const { gateway, diary, changed } = open(simulator, {
+    async hear(id, movements) {
+      sent.push(movements.map(({ sequence }) => sequence));
+      return simulator.hear(id, movements);
+    },
+  });
+  diary.push(...Array.from({ length: 100 }, (_, index) => entered(index + 1, 'BOX-1')));
+  gateway.open(TURN, SEED);
+  await gateway.settle();
+  expect(sent.map((part) => part.length)).toEqual([50, 50]);
+  expect(sent.flat()).toEqual(diary.map(({ sequence }) => sequence));
+  changed();
+  await gateway.settle();
+  expect(sent).toHaveLength(2);
+});
+
+test('caído no recibe movimientos: le llegan todos al volver', async () => {
+  const simulator = await runSimulator({ timeScale: 0 });
+  const sent: number[] = [];
+  const { gateway, diary, changed, logged } = open(simulator, {
+    async hear(id, movements) {
+      sent.push(...movements.map(({ sequence }) => sequence));
+      return simulator.hear(id, movements);
+    },
+  });
+  gateway.open(TURN, SEED);
+  gateway.setDown(TURN, true);
+  await gateway.settle();
+  diary.push(entered(1));
+  changed();
+  await gateway.settle();
+  expect(sent).toEqual([]);
+  gateway.setDown(TURN, false);
+  await gateway.settle();
+  expect(sent).toEqual([1]);
+  expect(logged).toEqual([]);
+});
+
+test('cada corte se avisa una vez, con su causa; el siguiente se vuelve a avisar', async () => {
+  const simulator = await runSimulator({ timeScale: 0 });
+  let isBroken = false;
+  const { gateway, diary, changed, logged, causes } = open(simulator, {
+    async hear(id, movements) {
+      if (isBroken) throw new Error('sin línea');
+      return simulator.hear(id, movements);
+    },
+  });
+  gateway.open(TURN, SEED);
+  await gateway.settle();
+  for (const cut of [1, 2]) {
+    isBroken = true;
+    diary.push(entered(cut));
+    for (let change = 0; change < 2; change += 1) {
+      changed();
+      await gateway.settle();
+    }
+    expect(logged).toHaveLength(cut);
+    isBroken = false;
+    changed();
+    await gateway.settle();
+  }
+  expect(causes).toEqual([{ error: 'Error: sin línea' }, { error: 'Error: sin línea' }]);
 });
 
 test('nadie pide un box antes de que camas sepa quién está en cada uno', async () => {

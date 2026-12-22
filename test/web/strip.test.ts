@@ -217,6 +217,116 @@ describe('for a screen reader', () => {
     });
     expect(news(shown)).toBe('Camas asignó BOX-3 a PAC-204. Por pasar.');
   });
+
+  test('up to twice the goal it says the goal; past it, twice', () => {
+    expect(news(board({ cola: [c2('PAC-2', 20)] }))).toBe('PAC-2, C2, espera más de 10 min.');
+  });
+
+  test('who is unclear and what is wrong, each once', () => {
+    const por_aclarar = [
+      unresolvedRow(),
+      unresolvedRow({ paciente_id: 'PAC-302', categoria: 1, eventos: ['EV-0302'] }),
+    ];
+    const shown = board({ por_aclarar });
+    expect(news(shown)).toBe('Por aclarar: PAC-301, triage C2. Por aclarar: PAC-302, triage C1.');
+    const [first = ''] = noticeKeys(shown);
+    expect(news(shown, [first])).toBe('Por aclarar: PAC-301, triage C2.');
+  });
+
+  test('without an answer of the beds it names the person; in an outage, what to do', () => {
+    const cola = [
+      queueRow({
+        excedido_min: 0,
+        asignacion: assignment({ estado: 'pendiente_de_box', pendiente_desde: reloj.hora }),
+      }),
+    ];
+    expect(news(board({ cola }))).toBe('Pendiente de box, camas no contestó: PAC-204.');
+    const down = { ...sistema_camas, estado: 'caido' as const };
+    expect(news(board({ cola, sistema_camas: down }))).toBe(
+      'Camas no responde. Elige el box a mano.',
+    );
+    // The outage by itself is not news: nobody waits for an answer.
+    expect(news(board({ cola: [c1()], sistema_camas: down }))).toBe('C1 esperando: PAC-1, 4 min.');
+  });
+
+  test('says apart who got worse here and whose triage came without an arrival', () => {
+    const worse = unresolvedRow({
+      paciente_id: 'PAC-2',
+      causa: 'triage_mas_urgente',
+      origen: 'tablero',
+      categoria: 2,
+    });
+    const waiting = queueRow({ paciente_id: 'PAC-2', categoria_triage: 4, excedido_min: 0 });
+    const cola = [
+      queueRow({ paciente_id: 'PAC-1', categoria_triage: 5, excedido_min: 0 }),
+      waiting,
+    ];
+    expect(news(board({ cola, por_aclarar: [worse] }))).toBe(
+      'Por aclarar: PAC-2 empeoró. Triage C4, ahora sería C2.',
+    );
+    // From another system, or once out of the queue, it is one more to clarify.
+    const plain = 'Por aclarar: PAC-2, triage C2.';
+    expect(news(board({ cola, por_aclarar: [{ ...worse, origen: 'sistema' }] }))).toBe(plain);
+    expect(news(board({ por_aclarar: [worse] }))).toBe(plain);
+    const unregistered = unresolvedRow({ causa: 'evento_no_registrado' });
+    expect(news(board({ cola, por_aclarar: [unregistered] }))).toBe(
+      'Por aclarar: PAC-301, triage C2 sin registrar.',
+    );
+  });
+
+  test('a box nobody was registered in, only while it is new', () => {
+    const paso_por_registrar = { paciente_id: 'PAC-9', hora: reloj.hora, evento: 'e' };
+    const shown = board({ boxes: boxes({ 'BOX-2': { paso_por_registrar } }) });
+    expect(news(shown)).toBe('Falta registrar quién pasó a BOX-2.');
+    expect(news(shown, ['otra'])).toBe('');
+  });
+
+  test.each<[string, Partial<Board>, RegExp]>([
+    [
+      'the hour jumped',
+      { reloj: { ...reloj, salto: { desde: '2026-12-16T06:30', hasta: reloj.hora } } },
+      /06:30.*07:05/,
+    ],
+    [
+      'the turn is about to end',
+      { reloj: { ...reloj, fin: '2026-12-16T07:20' } },
+      /^El turno termina a las 07:20\./,
+    ],
+    [
+      'no more arrivals fit',
+      { turno: { ...turno, registros: { ...turno.registros, estado: 'sin_llegadas' } } },
+      /^Este turno ya no puede guardar más llegadas\./,
+    ],
+    [
+      'nothing else fits',
+      { turno: { ...turno, registros: { ...turno.registros, estado: 'lleno' } } },
+      /^Este turno llegó a su tope de registros/,
+    ],
+  ])('of the turn: %s', (_, part, expected) => {
+    const shown = board(part);
+    expect(news(shown)).toMatch(expected);
+    expect(news(shown).match(/\. (?=Este turno|El turno)/g)).toBeNull();
+    expect(news(shown, ['otra'])).toBe('');
+  });
+});
+
+test('the wall says how the beds answer, and how many wait for them', () => {
+  const pending = queueRow({
+    asignacion: assignment({ estado: 'pendiente_de_box', pendiente_desde: reloj.hora }),
+  });
+  const line = (estado: Board['sistema_camas']['estado'], cola = [pending], more = {}) =>
+    bedsLine(input({ cola, sistema_camas: { ...sistema_camas, estado } }, more));
+  expect(line('con_fallas')).toEqual({ text: 'Camas falla al responder: 1' });
+  expect(line('con_fallas', [])).toEqual({ text: 'Camas falla al responder' });
+  expect(line('caido')).toEqual({
+    tone: 'danger',
+    text: 'Camas no responde: 1. Elige el box a mano',
+  });
+  const ended = { health: 'terminado' as const };
+  expect(line('caido', [pending], ended)).toEqual({
+    text: '1 pendiente de box: extiende el turno',
+  });
+  expect(line('caido', [], ended).text).not.toContain('pendiente');
 });
 
 test('a wall counts what is urgent and never names it: nobody can scroll there', () => {

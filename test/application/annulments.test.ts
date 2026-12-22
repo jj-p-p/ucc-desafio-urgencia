@@ -45,6 +45,20 @@ function refusal(turn: Turn, order: () => unknown): string {
   return message;
 }
 
+test('lo que registró el tablero deja de poder anularse cuando otro sistema dio el paso siguiente', () => {
+  const turn = pausedTurn();
+  turn.passTo('BOX-1');
+  expect(undoableOf(turn)).toMatch(/^tablero-/);
+  turn.advanceTo('08:10');
+  turn.send(discharge('SALIDA', '08:05'));
+  expect(undoableOf(turn)).toBeNull();
+  // El paso a un box de otro sistema tampoco deja anular lo que el tablero hizo antes.
+  turn.app.registerArrival(turn.turnId, 'NUEVA', {});
+  expect(undoableOf(turn, 'NUEVA')).toMatch(/^tablero-/);
+  turn.send(triage('TRIAGE', '08:10', 3, 'NUEVA'));
+  expect(undoableOf(turn, 'NUEVA')).toBeNull();
+});
+
 describe('anular el paso a un box', () => {
   test('vuelve a su lugar con toda su espera, sin repetir avisos', () => {
     const turn = pausedTurn();

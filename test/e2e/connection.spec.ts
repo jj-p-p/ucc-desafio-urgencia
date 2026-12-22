@@ -9,6 +9,8 @@ test('sin conexión lo dice arriba, aunque la cola esté desplazada, y no la mue
 }) => {
   await board.open(await newTurn('11:05'));
   const row = board.rows.nth(15);
+  // La letra definitiva puede cambiar el alto de lo que está sobre la fila.
+  await row.evaluate(() => document.fonts.ready.then(() => {}));
   await row.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   const before = await row.boundingBox();
 
