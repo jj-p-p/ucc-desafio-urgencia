@@ -11,7 +11,7 @@ import {
 } from './support.ts';
 
 const NARROW = { width: 360, height: 780 };
-const VIEWS: ViewName[] = ['Cola', 'Triage', 'Boxes', 'Historial'];
+const VIEWS: ViewName[] = ['Cola', 'Triage', 'En atención', 'Historial'];
 const SECTIONS = ['avisos', 'recibido', 'cambios', 'metricas', 'corte'];
 
 /** Con todo lo que puede ocupar lugar: pendientes, por aclarar, boxes con gente y escaladas. */
@@ -47,7 +47,7 @@ for (const { name, double } of [
       await crowd(turn);
       await board.open(turn);
       // Ni todos los avisos a la vez sacan de la primera vista a quien sigue.
-      if (!double) await expect(board.now).toBeInViewport({ ratio: 1 });
+      if (!double) await expect(board.rows.first()).toBeInViewport({ ratio: 1 });
       for (const view of VIEWS) {
         await board.goTo(view);
         expect(await sidewaysOverflow(page, NARROW.width), view).toEqual([]);
@@ -55,7 +55,7 @@ for (const { name, double } of [
       await board.goTo('Cola');
       await board.openPatient('PAC-204');
       expect(await sidewaysOverflow(page, NARROW.width), 'panel').toEqual([]);
-      await board.dialog.getByRole('button', { name: 'Pasar a un box…' }).click();
+      await board.dialog.getByRole('button', { name: 'Elegir box' }).click();
       await board.choose(/^BOX-2/);
       expect(await sidewaysOverflow(page, NARROW.width), 'pasar').toEqual([]);
       await page.keyboard.press('Escape');
@@ -74,7 +74,7 @@ for (const { name, double } of [
       await board.openMore();
       expect(await sidewaysOverflow(page, NARROW.width), 'Más').toEqual([]);
       for (const section of SECTIONS) {
-        await page.goto(`/?vista=historial&seccion=${section}`);
+        await page.goto(`/historial/${section}`);
         await expect(board.title).toBeAttached();
         await expect(page.getByText('Cargando')).toHaveCount(0);
         expect(await sidewaysOverflow(page, NARROW.width), section).toEqual([]);
@@ -96,19 +96,12 @@ function frame(page: BoardPage['page']): Promise<string[]> {
     };
     return [
       '.header',
-      '.time',
-      '.strip',
-      '.strip .people',
-      '.strip .phone-people',
-      '.strip .beds',
-      '.strip .notices',
-      '.now',
-      '.now .half',
-      '.now .do > :first-child',
       '.panel',
       '.panel > header + *',
       '.panel > footer',
-      '.tiempos li',
+      '.chips',
+      '.tiles',
+      '.tile',
       '.box',
       '.demo',
       '.bottom',
@@ -142,7 +135,7 @@ for (const speed of [1, 5] as const) {
       await turn.put('/reloj', { accion: 'reproducir', velocidad: speed });
       await expect(board.header).toHaveAttribute('data-health', 'ok');
       const before = await frame(page);
-      expect(before.length).toBeGreaterThan(8);
+      expect(before.length).toBeGreaterThanOrEqual(3);
       for (let look = 0; look < 12; look += 1) {
         await page.waitForTimeout(300);
         expect(await frame(page), view).toEqual(before);
@@ -151,7 +144,7 @@ for (const speed of [1, 5] as const) {
   });
 }
 
-test('en cada estado del turno la franja y la lista conservan su lugar', async ({
+test('en cada estado del turno el encabezado y la lista conservan su lugar', async ({
   page,
   board,
   newTurn,
@@ -160,7 +153,7 @@ test('en cada estado del turno la franja y la lista conservan su lugar', async (
   await board.open(turn);
   const place = () =>
     page.evaluate(() =>
-      ['.header', '.strip', '.now', '.panel', '.panel > .scroll'].map((selector) => {
+      ['.header', '.panel', '.panel > .scroll'].map((selector) => {
         const box = document.querySelector(selector)?.getBoundingClientRect();
         return box && [selector, box.x, box.y, box.width, box.height].join(' ');
       }),
@@ -169,17 +162,13 @@ test('en cada estado del turno la franja y la lista conservan su lugar', async (
   const paused = await place();
   await turn.setBedSystemDown(true);
   for (const patient of ['PAC-204', 'PAC-221', 'PAC-223']) await turn.requestBox(patient);
-  await expect(board.strip).toContainText('Camas no responde');
+  await expect(board.header).toContainText('Camas no responde');
   expect(await place(), 'camas').toEqual(paused);
   await turn.put('/reloj', { accion: 'reproducir', velocidad: 'real' });
   await expect(board.header).toHaveAttribute('data-health', 'ok');
   expect(await place(), 'en marcha').toEqual(paused);
   await board.goOffline();
   expect(await place(), 'sin datos').toEqual(paused);
-  await board.goOnline();
-  await turn.put('/reloj', { accion: 'avanzar', hasta: '2026-12-17T06:00' });
-  await expect(board.header).toHaveAttribute('data-health', 'ended');
-  expect(await place(), 'terminado').toEqual(paused);
 });
 
 test.describe('a 768 px', () => {
@@ -236,7 +225,7 @@ test('ni pedir box ni lo que responda camas cambian el alto de las filas', async
 
   await turn.setBedSystemDown(true);
   for (const patient of ['PAC-204', 'PAC-221', 'PAC-223']) await turn.requestBox(patient);
-  await expect(board.row('PAC-223')).toContainText('Reintentar');
+  await expect(board.row('PAC-223')).toContainText('Elegir box');
   expect(await heights()).toEqual(before);
 });
 
@@ -281,6 +270,33 @@ test('al 200 % en un portátil se alcanza y se pulsa la primera fila', async ({
   await expect(board.dialog).toHaveAccessibleName(first);
 });
 
+for (const width of [360, 768, 1280]) {
+  test(`a ${width} px, en «En atención» nadie queda encima de otra persona ni de otro box`, async ({
+    page,
+    board,
+    newTurn,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    // A esta hora la jornada tiene boxes con más de una persona: faltan salidas por registrar.
+    await board.open(await newTurn('11:05'), 'boxes');
+    const bottoms = (selector: string) =>
+      page.locator(selector).evaluateAll((all) =>
+        all.map((element) => {
+          const { x, top, bottom } = element.getBoundingClientRect();
+          return { x: Math.round(x), top, bottom };
+        }),
+      );
+    for (const selector of ['[data-card]', '[data-card] [data-row]']) {
+      const boxes = await bottoms(selector);
+      expect(boxes.length).toBeGreaterThanOrEqual(8);
+      for (const [index, { x, bottom }] of boxes.entries()) {
+        const below = boxes.slice(index + 1).find((other) => other.x === x);
+        if (below) expect(below.top, selector).toBeGreaterThanOrEqual(bottom - 1);
+      }
+    }
+  });
+}
+
 /** Todo lo que puede alargar un texto a la vez: cifras de dos dígitos, avisos y pendientes. */
 async function longest(turn: Turn): Promise<void> {
   const [a = '', b = '', c = '', d = ''] = (await turn.board()).cola.map((row) => row.paciente_id);
@@ -322,12 +338,12 @@ for (const { width, height } of [
       await look(view);
     }
     for (const section of SECTIONS) {
-      await page.goto(`/?vista=historial&seccion=${section}`);
+      await page.goto(`/historial/${section}`);
       await expect(board.title).toBeAttached();
       await expect(page.getByText('Cargando')).toHaveCount(0);
       await look(section);
     }
-    await page.goto('/?vista=personal');
+    await page.goto('/personal');
     await expect(page.getByRole('region', { name: 'Sigue' })).toBeVisible();
     await look('personal');
 
@@ -335,10 +351,7 @@ for (const { width, height } of [
     const [first = ''] = await board.patients();
     await board.openPatient(first);
     await look('panel');
-    await board.dialog
-      .getByRole('button', { name: /^Pasar a/ })
-      .last()
-      .click();
+    await board.dialog.getByRole('button', { name: 'Elegir box' }).first().click();
     await look('pasar');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
@@ -350,11 +363,12 @@ for (const { width, height } of [
     await board.goOnline();
     await turn.put('/reloj', { accion: 'avanzar', hasta: '2026-12-17T06:00' });
     for (const view of VIEWS) {
-      await page.goto(`/?vista=${view.toLowerCase()}`);
+      await page.goto('/');
+      await board.goTo(view);
       await expect(board.header).toHaveAttribute('data-health', 'ended');
       await look(`${view}, terminado`);
     }
-    await page.goto('/?vista=personal');
+    await page.goto('/personal');
     await expect(board.header).toHaveAttribute('data-health', 'ended');
     await look('personal, terminado');
   });

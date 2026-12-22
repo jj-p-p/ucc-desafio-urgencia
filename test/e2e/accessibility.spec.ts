@@ -3,7 +3,7 @@ import { axeViolations, expect, type Turn, test, type ViewName } from './support
 // La animación de entrada cambia por un instante el contraste que mide axe.
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
-const VIEWS: ViewName[] = ['Cola', 'Triage', 'Boxes', 'Historial'];
+const VIEWS: ViewName[] = ['Cola', 'Triage', 'En atención', 'Historial'];
 
 /** Avisos de todo tipo, solicitudes pendientes, alguien por aclarar y alguien en un box. */
 async function busyTurn(newTurn: (time?: string) => Promise<Turn>): Promise<Turn> {
@@ -43,7 +43,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const turn = await busyTurn(newTurn);
       await board.open(turn, 'historial');
       for (const section of ['avisos', 'recibido', 'cambios', 'metricas', 'corte']) {
-        await page.goto(`/?vista=historial&seccion=${section}`);
+        await page.goto(`/historial/${section}`);
         await expect(page.getByText('Cargando')).toHaveCount(0);
         await expect(board.title).toBeAttached();
         expect(await axeViolations(page), section).toEqual([]);
@@ -54,7 +54,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await board.open(await busyTurn(newTurn));
       await board.openPatient('PAC-204');
       expect(await axeViolations(page), 'panel').toEqual([]);
-      await board.dialog.getByRole('button', { name: 'Pasar a un box…' }).click();
+      await board.dialog.getByRole('button', { name: 'Elegir box' }).click();
       await board.choose(/^BOX-3/);
       expect(await axeViolations(page), 'pasar').toEqual([]);
       await page.keyboard.press('Escape');
@@ -70,7 +70,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(await axeViolations(page)).toEqual([]);
     });
 
-    test('las dos pantallas de pared sin faltas de accesibilidad', async ({
+    test('la pantalla del personal sin faltas de accesibilidad', async ({
       page,
       board,
       newTurn,
@@ -80,10 +80,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await board.open(turn, 'personal');
       await expect(page.getByRole('region', { name: 'Sigue' })).toBeVisible();
       expect(await axeViolations(page), 'personal').toEqual([]);
-      const { turno } = await turn.board();
-      await page.goto(`/?vista=espera#pantalla=${turno.codigo_llamados}`);
-      await expect(page.getByText('Se atiende por gravedad, no por llegada.')).toBeVisible();
-      expect(await axeViolations(page), 'espera').toEqual([]);
     });
   });
 }

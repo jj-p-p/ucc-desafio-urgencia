@@ -62,7 +62,7 @@ test('si el servicio se corta y vuelve con la pantalla abierta, todo sigue donde
     const button = board
       .row(other)
       .locator('.cta')
-      .getByRole('button', { name: new RegExp(`^(Pedir box|Pasar a un box…), ${other}$`) });
+      .getByRole('button', { name: new RegExp(`^(Pedir box|Elegir box), ${other}$`) });
 
     await kill(running.service);
     await expect(board.header).toHaveAttribute('data-health', 'stale', { timeout: 30_000 });

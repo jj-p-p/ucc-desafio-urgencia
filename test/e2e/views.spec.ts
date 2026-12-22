@@ -4,7 +4,7 @@ import { expect, test } from './support.ts';
 const VIEWS = [
   ['cola', 'Cola'],
   ['triage', 'Triage'],
-  ['boxes', 'Boxes'],
+  ['boxes', 'En atención'],
   ['historial', 'Historial'],
 ] as const;
 
@@ -15,19 +15,19 @@ test('cada dirección abre su vista, recargar la conserva y «Atrás» vuelve', 
 }) => {
   const turn = await newTurn('09:50');
   for (const [view, name] of VIEWS) {
-    await page.goto(`/?vista=${view}#turno=${turn.id}`);
+    await page.goto(`/${view}#turno=${turn.id}`);
     await expect(board.title).toHaveText(name);
     // El código del turno se retira de la dirección; la vista queda.
     const url = new URL(page.url());
     expect(url.hash).toBe('');
-    expect(url.searchParams.get('vista')).toBe(view);
+    expect(url.pathname).toBe(`/${view}`);
     await expect(board.tab(name)).toHaveAttribute('aria-current', 'page');
     await page.reload();
     await expect(board.title).toHaveText(name);
   }
   await page.goto('/');
   await board.goTo('Triage');
-  await board.goTo('Boxes');
+  await board.goTo('En atención');
   await page.goBack();
   await expect(board.title).toHaveText('Triage');
   await page.goBack();
@@ -45,7 +45,7 @@ test('la lista vuelve a donde estaba al regresar a su vista', async ({ page, boa
   await board.open(await newTurn('17:14'));
   const list = page.getByRole('region', { name: 'Lista de la cola' });
   await list.evaluate((element) => element.scrollTo(0, 600));
-  await board.goTo('Boxes');
+  await board.goTo('En atención');
   await board.goTo('Cola');
   expect(await list.evaluate((element) => Math.round(element.scrollTop))).toBe(600);
 });
@@ -102,7 +102,7 @@ test('las métricas muestran las cifras de la jornada y siguen al turno', async 
 }) => {
   const turn = await newTurn('11:05');
   await board.open(turn, 'historial');
-  await page.goto('/?vista=historial&seccion=metricas');
+  await page.goto('/historial/metricas');
   const fact = (label: string) =>
     page.getByRole('term').filter({ hasText: label }).locator('xpath=following-sibling::dd');
   await expect(fact('Eventos recibidos')).not.toHaveText('161');

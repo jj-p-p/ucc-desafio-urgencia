@@ -38,9 +38,9 @@ test('un evento aceptado, repetido o rechazado dice su resultado y queda en Hist
   await sendEvent(tools, { type: 'Triage', patient: 'PAC-901', id: 'EV-M3', category: 'C1' });
   await expect(result).toHaveText(/^Se registró el triage C1 de PAC-901/);
   await page.keyboard.press('Escape');
-  await expect(board.now).toContainText('PAC-901');
+  await expect(board.row('PAC-901')).toContainText('Sigue');
 
-  await page.goto('/?vista=historial&seccion=recibido');
+  await page.goto('/historial/recibido');
   const entries = page.getByRole('listitem').filter({ hasText: 'PAC-901' });
   await expect(entries).toHaveCount(4);
   await expect(entries.nth(0)).toContainText(/Triage C1.*Aceptado.*EV-M3/s);
@@ -105,10 +105,10 @@ test('un triage sin llegada queda «Por aclarar», y se resuelve con la hora en 
 
   const pending = board.unresolved.getByRole('listitem').filter({ hasText: 'PAC-902' });
   await expect(pending).toContainText('C2');
-  await expect(board.strip).toContainText('Por aclarar');
+  await expect(board.urgent).toContainText('Por aclarar');
   await pending.getByRole('button', { name: /^Registrar su llegada de las 09:50/ }).click();
   await expect(pending).toHaveCount(0);
-  await expect(board.strip).not.toContainText('Por aclarar');
+  await expect(board.header).not.toContainText('Por aclarar');
   await board.goTo('Cola');
   await expect(board.row('PAC-902')).toBeAttached();
   await expect(page.locator('#titulo')).toBeFocused();
@@ -139,7 +139,7 @@ test('un archivo con una línea mala carga las demás y dice cuál no se pudo le
   await expect(result).toContainText('Aceptados: 2. Repetidos: 0.');
   await expect(result).toContainText('1 línea sin guardar, la 2:');
   await page.keyboard.press('Escape');
-  await expect(board.now).toContainText('PAC-903');
+  await expect(board.row('PAC-903')).toContainText('Sigue');
 });
 
 test('en un turno vacío, una hora muy adelantada pregunta antes de mover el turno', async ({

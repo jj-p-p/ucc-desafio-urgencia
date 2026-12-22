@@ -1,43 +1,24 @@
 import { expect, test } from './support.ts';
 
-const hasFocus = (page: import('@playwright/test').Page) =>
-  page.evaluate(() => document.activeElement !== document.body);
-
-test('si la persona con foco sale de la cola, el foco queda en la que tomó su lugar', async ({
+test('si la persona con foco sale de la cola, el foco pasa a la siguiente y no a un botón', async ({
   page,
   board,
   newTurn,
 }) => {
   const turn = await newTurn('09:50');
   await board.open(turn);
-  const patients = await board.patients();
-  const [leaving = '', following = ''] = patients.slice(1, 3);
-  const asked = async () => (await turn.board()).cola.every((row) => row.asignacion === null);
-
-  // Con el foco del teclado en la fila, la lista no se mueve hasta que se pide.
+  const [, leaving = '', following = ''] = await board.patients();
   await board
     .row(leaving)
     .getByRole('button', { name: /^Pedir box/ })
     .focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
   await turn.startCare(leaving);
-  const update = page
-    .getByRole('button', { name: /^1 cambio sin mostrar\. Actualizar$/ })
-    .filter({ visible: true });
-  await expect(update).toBeVisible();
-  await expect(board.row(leaving)).toBeAttached();
-  await update.click();
   await expect(board.row(leaving)).toHaveCount(0);
-  expect(await hasFocus(page)).toBe(true);
-
-  // Sin que nadie actúe, el foco pasa al código de quien tomó el lugar y no a un botón.
-  await board.code(following).focus();
-  await page.evaluate(() => document.activeElement?.matches(':focus-visible'));
-  await turn.startCare(following);
-  await page.keyboard.press('Escape');
+  await expect(board.code(following)).toBeFocused();
+  // Un Enter que ya venía abre un panel: no pide box para nadie.
   await page.keyboard.press('Enter');
-  expect(await asked()).toBe(true);
+  await expect(board.dialog).toHaveAccessibleName(following);
+  expect((await turn.board()).cola.every((row) => row.asignacion === null)).toBe(true);
 });
 
 test('en Triage, al clasificar a la primera el foco pasa a la siguiente y no a un botón', async ({
@@ -84,17 +65,18 @@ test('tras confirmar un paso, el foco queda cerca y un segundo Enter no pasa a n
   const turn = await newTurn('09:50');
   await turn.setBedSystemDown(true);
   await board.open(turn);
-  const [first = '', second = ''] = await board.patients();
+  const [first = ''] = await board.patients();
   const before = (await turn.board()).en_atencion.length;
+  await turn.requestBox(first);
   await board
     .row(first)
-    .getByRole('button', { name: /^Pasar a un box…/ })
+    .getByRole('button', { name: /^Elegir box/ })
     .click();
-  await board.choose(/^BOX-4/);
-  await board.dialog.getByRole('button', { name: 'Pasar a BOX-4' }).dblclick();
+  const box = await turn.emptyBox();
+  await board.choose(new RegExp(`^${box}`));
+  await board.dialog.getByRole('button', { name: `Pasar a ${box}` }).dblclick();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(board.row(first)).toHaveCount(0);
-  await expect(board.code(second)).toBeFocused();
+  await expect(board.row(first)).not.toContainText('Elegir box');
   await page.keyboard.press('Enter');
   const { en_atencion } = await turn.board();
   expect(en_atencion.map(({ paciente_id }) => paciente_id)).toContain(first);
@@ -103,7 +85,7 @@ test('tras confirmar un paso, el foco queda cerca y un segundo Enter no pasa a n
 
 test('cambiar de vista lleva el foco a su título', async ({ page, board, newTurn }) => {
   await board.open(await newTurn('09:50'));
-  for (const view of ['Triage', 'Boxes', 'Historial', 'Cola'] as const) {
+  for (const view of ['Triage', 'En atención', 'Historial', 'Cola'] as const) {
     await board.goTo(view);
     await expect(board.title).toBeFocused();
     await expect(page).toHaveTitle(`${view} · Urgencia`);

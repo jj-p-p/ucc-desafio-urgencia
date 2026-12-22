@@ -54,18 +54,15 @@ test('el recorrido completo se puede hacer solo con el teclado', async ({ page, 
   await press('Escape');
   await expect(board.code(first)).toBeFocused();
 
-  // Pasarla a un box: elegir con las flechas y confirmar.
+  // Pedir box y pasarla, con la misma tecla sobre el mismo botón.
+  const step = board.row(first).locator('[data-step]');
   await press('ArrowRight');
+  await expect(step).toBeFocused();
   await press('Enter');
-  await expect(board.dialog.locator(':focus')).toHaveCount(1);
-  await tabTo(board.dialog.getByRole('radio', { name: /^BOX-8/ }), 'Shift+Tab');
-  await press('ArrowRight');
-  await press('ArrowRight');
-  await expect(board.dialog.getByRole('radio', { name: /^BOX-2/ })).toBeChecked();
-  await tabTo(board.dialog.getByRole('button', { name: 'Pasar a BOX-2' }));
+  await expect(step).toHaveText(/^Pasar a BOX-\d+$/, { timeout: 25_000 });
+  await expect(step).toBeFocused();
   await press('Enter');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(board.row(first)).toHaveCount(0);
+  await expect(board.row(first)).toHaveCount(0, { timeout: 10_000 });
   await expect(board.code(second)).toBeFocused();
 
   // Recibir a alguien en Triage.

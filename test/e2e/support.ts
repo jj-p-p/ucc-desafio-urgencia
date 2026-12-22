@@ -70,7 +70,16 @@ export class Turn {
     await this.post(`/pacientes/${patientId}/triage`, { visita, categoria: category });
   }
 
-  /** Lo mismo que «Pasar a un box…», desde otra pantalla. */
+  /** El primer box sin nadie dentro. */
+  async emptyBox(): Promise<string> {
+    const { en_atencion } = await this.board();
+    const inUse = new Set(en_atencion.map(({ box }) => box));
+    const box = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `BOX-${n}`).find((name) => !inUse.has(name));
+    if (!box) throw new Error('No hay un box vacío');
+    return box;
+  }
+
+  /** Pasa a la persona a un box, como desde otra pantalla. */
   async move(patientId: string, box: string): Promise<void> {
     const { cola } = await this.board();
     const visita = cola.find((row) => row.paciente_id === patientId)?.visita;
@@ -124,19 +133,17 @@ export class Turn {
 /** Más de lo que la pantalla espera para decir que no sabe. */
 const STALE_MS = 21_000;
 
-export type ViewName = 'Cola' | 'Triage' | 'Boxes' | 'Historial';
+export type ViewName = 'Cola' | 'Triage' | 'En atención' | 'Historial';
 
 /** Localizadores del tablero, por rol y nombre accesible. */
 export class BoardPage {
   readonly page: Page;
   readonly header: Locator;
-  readonly strip: Locator;
+  /** Lo que no puede esperar, en el encabezado de todas las vistas. */
+  readonly urgent: Locator;
   readonly queue: Locator;
   /** Título de la vista abierta, que recibe el foco al cambiar. */
   readonly title: Locator;
-  /** «Qué hago ahora»: el único botón lleno de la vista. */
-  readonly now: Locator;
-  readonly times: Locator;
   readonly ended: Locator;
   readonly untriaged: Locator;
   readonly unresolved: Locator;
@@ -147,11 +154,9 @@ export class BoardPage {
   constructor(page: Page) {
     this.page = page;
     this.header = page.getByRole('banner');
-    this.strip = page.getByRole('region', { name: 'Avisos del turno' });
+    this.urgent = this.header.getByRole('status');
     this.queue = page.getByRole('table', { name: /^Primero la categoría/ });
     this.title = page.locator('#titulo');
-    this.now = page.getByRole('region', { name: 'Qué hago ahora' });
-    this.times = page.getByRole('region', { name: /^Tiempo excedido/ });
     this.ended = page.getByRole('region', { name: 'Turno terminado' });
     this.untriaged = page.getByRole('region', { name: 'Esperando triage' });
     this.unresolved = page.getByRole('region', { name: 'Por aclarar' });
@@ -234,7 +239,7 @@ export class BoardPage {
 
   /** Corta la red y adelanta el reloj del navegador hasta que la pantalla deja de dar fe. */
   async goOffline(): Promise<void> {
-    await this.page.clock.install();
+    await this.page.clock.install({ time: Date.now() });
     await this.page.context().setOffline(true);
     await this.page.clock.fastForward(STALE_MS);
     await expect(this.header).toHaveAttribute('data-health', 'stale');

@@ -2,24 +2,27 @@ import { expect, test } from './support.ts';
 
 /** Las demoras del sistema de camas son al azar: una solicitud puede tomar varias rondas. */
 const BOX_TIMEOUT = 25_000;
-const ASSIGNED = /BOX-\d+, falta pasar/;
 
-test('pide box para quien sigue y ofrece pasarla ahí, sin sacarla de la cola', async ({
+test('un clic pide el box y otro pasa a la persona, que se va sola de la lista', async ({
+  page,
   board,
   newTurn,
 }) => {
-  await board.open(await newTurn('07:00'));
+  const turn = await newTurn('07:00');
+  await board.open(turn);
   const [first = '', second = ''] = await board.patients();
-  await expect(board.now).toContainText(first);
-  await board.now.getByRole('button', { name: 'Pedir box' }).click();
-
-  const move = board.now.getByRole('button', { name: /^Pasar a BOX-\d+$/ });
-  await expect(move).toBeVisible({ timeout: BOX_TIMEOUT });
-  await expect(board.now).toContainText(first);
-  await expect(board.row(first)).toContainText(ASSIGNED);
-  await expect(board.row(first).getByRole('button', { name: /^Pedir box/ })).toHaveCount(0);
+  const row = board.row(first);
+  await expect(row).toContainText('Sigue');
+  await row.getByRole('button', { name: `Pedir box, ${first}` }).click();
+  // Pedir box no la saca de la cola ni le quita el lugar.
   expect((await board.patients())[0]).toBe(first);
-  if (!(await board.isNarrow())) await expect(board.now).toContainText(second);
+  await row.getByRole('button', { name: /^Pasar a BOX-\d+,/ }).click({ timeout: BOX_TIMEOUT });
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row).toContainText(/Pasó a BOX-\d+/);
+  await expect(board.row(second)).toContainText('Sigue');
+  await expect(row).toHaveCount(0, { timeout: 10_000 });
+  expect((await turn.board()).en_atencion.map((care) => care.paciente_id)).toContain(first);
 });
 
 test('con el sistema de camas caído queda pendiente a la vista, y al volver obtiene su box', async ({
@@ -30,32 +33,27 @@ test('con el sistema de camas caído queda pendiente a la vista, y al volver obt
   await board.open(await newTurn('09:50'));
   const patients = await board.patients();
   const patient = patients[2] ?? '';
+  const row = board.row(patient);
   const outage = (await board.controls()).getByRole('switch', { name: 'Simular una caída' });
   await outage.click();
   await expect(outage).toBeChecked();
   if (await board.isNarrow()) await page.keyboard.press('Escape');
 
-  await board
-    .row(patient)
-    .getByRole('button', { name: `Pedir box, ${patient}` })
-    .click();
-  await expect(board.row(patient)).toContainText('pendiente de box: camas no contestó');
-  await expect(board.strip).toContainText(/Camas (no responde|falla al responder)/);
+  await row.getByRole('button', { name: `Pedir box, ${patient}` }).click();
+  await expect(row).toContainText('pendiente de box');
   expect(await board.patients()).toEqual(patients);
   // Nadie tiene que esperar a que camas vuelva.
-  await expect(
-    board.row(patient).getByRole('button', { name: `Pasar a un box…, ${patient}` }),
-  ).toBeVisible();
+  await expect(row.getByRole('button', { name: `Elegir box, ${patient}` })).toBeEnabled();
 
   await (await board.controls()).getByRole('switch', { name: 'Simular una caída' }).click();
   await expect(outage).not.toBeChecked();
   if (await board.isNarrow()) await page.keyboard.press('Escape');
-  await expect(board.row(patient)).toContainText(ASSIGNED, { timeout: BOX_TIMEOUT });
-  await expect(board.strip).not.toContainText(/Camas (no responde|falla al responder)/);
+  await expect(row).not.toContainText('pendiente de box', { timeout: BOX_TIMEOUT });
+  await expect(row.locator('[data-step]')).toHaveText(/^(Pasar a|Espera) BOX-\d+$/);
   expect(await board.patients()).toEqual(patients);
 });
 
-test('si un reintento de fondo quita el botón con foco, el foco queda en su fila', async ({
+test('si la respuesta de camas cambia el botón con foco, el foco queda en su fila', async ({
   page,
   board,
   newTurn,
@@ -66,30 +64,53 @@ test('si un reintento de fondo quita el botón con foco, el foco queda en su fil
   await board.open(turn);
   const row = board.row('PAC-221');
   await expect(row).toContainText('pendiente de box');
-  await row.getByRole('button', { name: 'Reintentar, PAC-221' }).focus();
+  await row.getByRole('button', { name: 'Elegir box, PAC-221' }).focus();
   await turn.setBedSystemDown(false);
 
-  await expect(row).toContainText(ASSIGNED, { timeout: BOX_TIMEOUT });
+  await expect(row).not.toContainText('pendiente de box', { timeout: BOX_TIMEOUT });
   await expect(row.locator(':focus')).toHaveCount(1);
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
 
-test('Boxes muestra los ocho, quién figura en cada uno y desde ahí se registra su salida', async ({
+test('en «En atención», un clic registra el alta y el box queda vacío', async ({
   board,
   newTurn,
 }) => {
-  const turn = await newTurn('09:50');
-  const figures = (await turn.board()).en_atencion.filter(({ box }) => box === 'BOX-3').length;
-  await turn.move('PAC-221', 'BOX-3');
+  const turn = await newTurn('07:00');
+  await turn.receive('PAC-900', 3);
+  const box = await turn.emptyBox();
+  await turn.move('PAC-900', box);
   await board.open(turn, 'boxes');
-  const card = board.page.getByRole('region', { name: 'BOX-3', exact: true });
-  await expect(card).toContainText(figures === 0 ? 'figura 1' : `figuran ${figures + 1}`);
-  await card.getByRole('button', { name: 'Registrar salida, PAC-221' }).click();
-  await expect(board.dialog).toContainText('¿Cómo termina la atención de PAC-221 en BOX-3?');
-  await board.dialog.getByRole('button', { name: 'Alta' }).click();
+  await expect(board.page.locator('[data-card]')).toHaveCount(8);
+  const card = board.page.getByRole('region', { name: box, exact: true });
+  await expect(card).toContainText('PAC-900');
+  await card.getByRole('button', { name: 'Alta, PAC-900' }).click();
 
-  await expect(board.page.getByRole('dialog')).toHaveCount(0);
-  await expect(board.page.locator('[data-row="PAC-221"]')).toHaveCount(0);
-  expect((await turn.board()).en_atencion.map((row) => row.paciente_id)).not.toContain('PAC-221');
-  await expect(board.page.locator('body')).not.toContainText(/\blibres?\b/i);
+  await expect(card).toContainText('PAC-900 salió');
+  await expect(card.getByRole('button', { name: 'Alta, PAC-900' })).toHaveCount(0);
+  await expect(card).toContainText('Vacío');
+  expect((await turn.board()).en_atencion.map((row) => row.paciente_id)).not.toContain('PAC-900');
+});
+
+test('con los ocho boxes en uso nadie pasa por error: se espera el suyo, y al salir se ofrece', async ({
+  board,
+  newTurn,
+}) => {
+  const turn = await newTurn(undefined, { datos: 'vacio', inicio: '2026-12-16T08:00' });
+  for (let number = 1; number <= 8; number += 1) {
+    await turn.receive(`PAC-96${number}`, 3);
+    await turn.move(`PAC-96${number}`, `BOX-${number}`);
+  }
+  await turn.receive('PAC-900', 3);
+  const box = await turn.assign('PAC-900');
+  await board.open(turn);
+  const step = board.row('PAC-900').locator('[data-step]');
+  await expect(step).toHaveText(`Espera ${box}`);
+  await expect(step).toHaveAttribute('aria-disabled', 'true');
+  await expect(board.row('PAC-900')).toContainText(`${box} lo usa PAC-96${box.at(-1)}`);
+
+  await board.goTo('En atención');
+  await board.page.getByRole('button', { name: `Alta, PAC-96${box.at(-1)}` }).click();
+  await board.goTo('Cola');
+  await expect(step).toHaveText(`Pasar a ${box}`);
 });

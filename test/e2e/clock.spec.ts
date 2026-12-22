@@ -23,20 +23,20 @@ test('a las 11:05 y a las 12:00 muestra el orden oficial', async ({ page, board 
   await expect(board.rows).toHaveCount(noon.length);
   expect(await board.patients()).toEqual(noon.map((row) => row.paciente_id));
 
-  // Cada fila está bajo el título de la categoría con que se la atiende, con su lugar y su motivo.
+  // Cada fila está bajo el título de la categoría con que se la atiende, y su motivo si subió.
   const groups = await board.queue.locator('tbody tr').evaluateAll((rows) => {
     let title = '';
     return rows.flatMap((row) => {
       if (!row.hasAttribute('data-row')) title = row.textContent ?? '';
       return row.hasAttribute('data-row')
-        ? [{ title, place: row.querySelector('td')?.textContent ?? '' }]
+        ? [{ title, isNext: row.textContent?.includes('Sigue') ?? false }]
         : [];
     });
   });
   for (const [index, { paciente_id, categoria_efectiva, escalada }] of noon.entries()) {
     expect(groups[index]?.title, paciente_id).toContain(`Se atienden como C${categoria_efectiva}`);
-    expect(groups[index]?.place).toBe(index === 0 ? 'Sigue' : String(index + 1));
-    await expect(board.row(paciente_id).getByText('subió por espera')).toHaveCount(
+    expect(groups[index]?.isNext, paciente_id).toBe(index === 0);
+    await expect(board.row(paciente_id).getByText(/sube a C\d por espera/)).toHaveCount(
       escalada ? 1 : 0,
     );
   }
@@ -52,7 +52,7 @@ test('reproduce la jornada al ritmo elegido y se detiene al pausar', async ({
   const controls = await board.controls();
   await controls.getByLabel('Ritmo').selectOption('5 min por segundo');
   await controls.getByRole('button', { name: 'Reproducir' }).click();
-  await expect(board.header).toContainText('5 min/s');
+  await expect(board.header).toContainText('5 min por segundo');
 
   if (await board.isNarrow()) await page.keyboard.press('Escape');
 
@@ -64,7 +64,6 @@ test('reproduce la jornada al ritmo elegido y se detiene al pausar', async ({
   await expect(controls.getByRole('button', { name: 'Reproducir' })).toBeFocused();
   if (await board.isNarrow()) await page.keyboard.press('Escape');
   await expect(board.header).toContainText('En pausa');
-  await expect(board.strip).toContainText('En pausa');
   const { reloj } = await turn.board();
   expect(reloj.estado).toBe('en_pausa');
   await board.expectTime(reloj.hora.slice(11));
@@ -97,10 +96,10 @@ test('la jornada se detiene donde terminan sus eventos, lo dice y se puede segui
   await board.open(turn);
   await (await board.controls()).getByRole('button', { name: 'Reproducir' }).click();
   if (await board.isNarrow()) await page.keyboard.press('Escape');
-  await expect(board.strip).toContainText(/18:37/, { timeout: 15_000 });
-  await expect(board.header).toContainText('Terminó');
+  await expect(board.header).toContainText('Terminó', { timeout: 15_000 });
+  await board.expectTime('18:37');
   await page.reload();
-  await expect(board.strip).toContainText(/18:37/);
+  await expect(board.header).toContainText('Terminó');
 
   await (await board.controls())
     .getByRole('button', { name: 'Seguir después de las 18:37' })

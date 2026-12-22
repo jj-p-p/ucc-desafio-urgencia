@@ -108,16 +108,17 @@ test('las acciones de la fila están en su panel, y lo que se hace se responde a
   await board.openPatient('PAC-221');
   await board.dialog.getByRole('button', { name: 'Pedir box' }).click();
   await expect(board.dialog.getByRole('status').first()).toContainText(
-    'Se pidió box para PAC-221. Sigue en la cola.',
+    'Se pidió box para PAC-221.',
   );
   await expect(board.dialog.getByRole('button', { name: 'Reintentar' })).toBeVisible();
 
-  await board.dialog.getByRole('button', { name: 'Pasar a un box…' }).click();
-  await board.choose(/^BOX-5/);
-  await board.dialog.getByRole('button', { name: 'Pasar a BOX-5' }).click();
+  await board.dialog.getByRole('button', { name: 'Elegir box' }).click();
+  const box = await turn.emptyBox();
+  await board.choose(new RegExp(`^${box}`));
+  await board.dialog.getByRole('button', { name: `Pasar a ${box}` }).click();
   // Vuelve al panel, que ahora la muestra en atención.
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(board.dialog).toHaveAccessibleName('PAC-221');
-  await expect(board.dialog.getByRole('button', { name: 'Registrar salida' })).toBeVisible();
-  await expect(board.dialog).toContainText('PAC-221 pasó a BOX-5');
+  await expect(board.dialog.getByRole('button', { name: 'Alta' })).toBeVisible();
+  await expect(board.dialog).toContainText(`PAC-221 pasó a ${box}`);
 });

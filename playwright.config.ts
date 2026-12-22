@@ -14,6 +14,7 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     locale: 'es-CL',
     trace: 'retain-on-failure',
+    actionTimeout: 5_000,
   },
   projects: [
     { name: 'escritorio', use: { ...devices['Desktop Chrome'], channel } },

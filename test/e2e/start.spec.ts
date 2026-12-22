@@ -18,8 +18,8 @@ test('el inicio explica las cuatro señales del tablero', async ({ page }) => {
   const legend = page.getByRole('region', { name: 'Qué vas a ver' });
   await expect(legend.getByRole('listitem')).toHaveText([
     /Sigue/,
-    /Excedida, \+31 min/,
-    /subió por espera/i,
+    /atrasada 31 min/,
+    /por espera/i,
     /pendiente de box/i,
   ]);
 });
@@ -57,7 +57,7 @@ test('abre un turno vacío a la hora indicada, que avanza a hora real', async ({
 
   await board.expectTime('20:00');
   await expect(board.header).toContainText('Hora real');
-  await expect(board.now.getByText('Nadie en la cola.')).toBeVisible();
+  await expect(page.getByText('Nadie en la cola.')).toBeVisible();
 });
 
 test('empezar otro turno dice quiénes quedan, y permite arrepentirse', async ({
