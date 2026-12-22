@@ -387,8 +387,8 @@ export interface Board {
   /** Cambia cada vez que parte el servicio. */
   arranque: string;
   /**
-   * Crece con cada cambio dentro del mismo `arranque`. El cliente descarta una versión menor a la
-   * que muestra solo si el `arranque` es el mismo; si es otro, siempre acepta el tablero.
+   * Crece con cada cambio dentro del mismo `arranque`. El cliente descarta una versión igual o menor
+   * a la que muestra solo si el `arranque` es el mismo; si es otro, siempre acepta el tablero.
    */
   version: number;
   turno: TurnView;
@@ -532,6 +532,11 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
  * pendiente o requiere revisión, inicia otra ronda con la misma clave.
  *
  * `POST .../cierre` confirma que una persona liberó a mano un box sin uso.
+ */
+
+/**
+ * Evento del stream con el tablero completo. Sin cambios se repite cada 15 segundos, para que la
+ * página note un corte silencioso: un comentario del protocolo no le llega.
  */
 export const STREAM_BOARD_EVENT = 'tablero';
 

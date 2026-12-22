@@ -68,6 +68,9 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 | Caída de dos horas | 7.200 s simulados, nadie perdido; tras el primer éxito, orden por prioridad | Orden de solicitud |
 | Ritmo real | Sin eventos ni pantallas, a los 11 minutos se alerta un C2; tras reiniciar se recuperan los minutos | Pausar sin pantallas |
 | Pantalla abierta al reiniciar | Mostraba la versión 500 y acepta la 1 de otro arranque; descarta una menor del mismo | Comparar solo la versión |
+| Tablero repetido | La misma versión por la respuesta y por el stream no borra el anuncio del lector de pantalla | Descartar solo versiones menores |
+| Costo por evento | Se cuentan las revisiones, no el tiempo: muchas personas esperando y muchas visitas en un minuto | Volver a recorrer la cola en cada evento; reintentar todos los rechazados en cada vuelta |
+| Guardado durable | La conexión usa `synchronous=FULL` | Pasar a `NORMAL` |
 | Uso del turno | Con una pantalla conectada no expira; sin ella, a los 120 minutos; con box pendiente, a las 24 horas | Contar solo solicitudes |
 | Lote en el tope | El turno se llena a mitad del lote: `sin_procesar` dice desde qué línea; otra solicitud se atiende entre grupos | Guardar todo en un grupo |
 | Transacción | Si falla al guardar, la memoria no cambia | Cambiar la memoria antes |
