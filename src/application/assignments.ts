@@ -237,12 +237,26 @@ function careStartFor(
   return start?.kind === 'care_start' ? { at: Math.min(start.at, clock), box: start.box } : null;
 }
 
-/** Se anuló el paso a `box` de esa visita: sus solicitudes vuelven a estar abiertas. */
-export function reopenRequests(draft: TurnDraft, { arrivalId }: Episode, box: string): void {
+/**
+ * Se anuló el paso a `box` de esa visita: sus solicitudes vuelven a estar abiertas. Con `isMoving`
+ * pasa enseguida a otro box: la bitácora solo cuenta cómo queda al final.
+ */
+export function reopenRequests(
+  draft: TurnDraft,
+  { arrivalId }: Episode,
+  box: string,
+  isMoving: boolean,
+): void {
   const { assignments, projection } = draft.state;
   for (const record of assignments.values()) {
     if (visitOf(projection, record.arrivalId)?.arrivalId !== arrivalId) continue;
-    apply(draft, record.key, { type: 'care_annulled', box, at: draft.clock });
+    const state = assignmentMachine.next(record.state, {
+      type: 'care_annulled',
+      box,
+      at: draft.clock,
+    });
+    if (state && isMoving) draft.saveAssignment({ ...record, state });
+    else if (state) save(draft, record, { ...record, state });
   }
 }
 

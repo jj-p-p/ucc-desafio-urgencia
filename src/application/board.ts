@@ -12,6 +12,7 @@ import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
 import type { Minute } from '../domain/types.ts';
 import { alertsOf } from './alerts.ts';
+import { categoryCorrections } from './annulments.ts';
 import { isOpen, isReviewed, visitOf } from './assignments.ts';
 import { boxViews } from './boxes.ts';
 import { BACKGROUND } from './limits.ts';
@@ -58,6 +59,7 @@ export function boardOf(
 export function queueRows(state: TurnState, at: Minute): QueueRow[] {
   const assignments = assignmentsInQueue(state);
   const undoable = undoableEvents(state.projection);
+  const corrections = categoryCorrections(state);
   return engine.queueAt(state.projection, at).map((entry) => {
     // Al consultar una hora pasada, la fila puede ser de una visita anterior.
     const visits = state.projection.episodes.get(entry.patientId) ?? [];
@@ -78,7 +80,7 @@ export function queueRows(state: TurnState, at: Minute): QueueRow[] {
       visita: visit ? visitToken(state, visit) : '',
       evento_anulable: (isCurrentVisit && undoable.get(entry.patientId)) || null,
       llamado: null,
-      triage_corregido: null,
+      triage_corregido: corrections.get(visit?.triage?.eventId ?? '') ?? null,
       paso_por_registrar: null,
     };
   });

@@ -265,6 +265,117 @@ describe('anular otros pasos', () => {
   });
 });
 
+describe('corregir', () => {
+  /** P pasó a BOX-1 por error, a las 08:00. Son las 08:10. */
+  function inWrongBox() {
+    const turn = pausedTurn();
+    const visita = turn.visitOf();
+    turn.passTo('BOX-1');
+    const corrige = undoableOf(turn);
+    turn.advanceTo('08:10');
+    return { ...turn, visita, corrige };
+  }
+
+  test('el box cambia y conserva su hora; ningún tablero la muestra de vuelta en la cola', () => {
+    const { visita, corrige, ...turn } = inWrongBox();
+    const shown: boolean[] = [];
+    turn.app.subscribe(turn.turnId, {
+      board: (board) => shown.push(patients(board).includes('P')),
+      ended() {},
+    });
+    expect(turn.passTo('BOX-2', { visita, corrige })).toMatchObject({
+      isNew: true,
+      response: { episodio: { box: 'BOX-2', hora_atencion: time('08:00') } },
+    });
+    expect(shown).toEqual([false, false]);
+    expect(turn.passTo('BOX-2', { visita, corrige }).isNew).toBe(false);
+    const entries = turn.log().filter(({ paciente_id }) => paciente_id === 'P');
+    expect(entries.findLast(({ tipo }) => tipo === 'anulacion')?.detalle).toBe(
+      'Se corrigió el paso a BOX-1 de P, de las 08:00: es el paso a BOX-2.',
+    );
+    expect(entries.at(-1)).toMatchObject({ estado_nuevo: 'en_atencion', hora: time('08:00') });
+  });
+
+  test('la solicitud queda según el box correcto, sin pasos intermedios en el historial', async () => {
+    const turn = pausedTurn();
+    turn.app.requestBox(turn.turnId, 'P');
+    await turn.timers.advance(0);
+    turn.passTo('BOX-1');
+    turn.passTo('BOX-2', { corrige: undoableOf(turn) });
+    expect(requestsOf(turn)).toMatchObject([{ estado: 'box_sin_uso', box: 'BOX-1' }]);
+    turn.passTo('BOX-1', { corrige: undoableOf(turn) });
+    expect(requestsOf(turn)).toMatchObject([{ estado: 'cerrada', box: 'BOX-1' }]);
+    const states = turn.log().filter(({ tipo }) => tipo === 'asignacion');
+    expect(states.map(({ estado_nuevo }) => estado_nuevo)).toEqual([
+      'solicitando',
+      'asignado',
+      'cerrada',
+      'box_sin_uso',
+      'cerrada',
+    ]);
+  });
+
+  test('la categoría cambia con su espera, y la fila dice de cuál venía', () => {
+    const turn = pausedTurn();
+    turn.arrive('NUEVA');
+    turn.classify(4, {}, 'NUEVA');
+    turn.advanceTo('08:20');
+    turn.app.requestBox(turn.turnId, 'NUEVA');
+    const corrige = undoableOf(turn, 'NUEVA');
+    turn.classify(2, { corrige }, 'NUEVA');
+    const row = turn.board().cola.find(({ paciente_id }) => paciente_id === 'NUEVA');
+    expect(row).toMatchObject({
+      categoria_triage: 2,
+      espera_min: 20,
+      excedido_min: 10,
+      triage_corregido: { categoria_anterior: 4, hora: time('08:20') },
+      asignacion: { estado: 'solicitando' },
+    });
+    expect(turn.board().cola.find(({ paciente_id }) => paciente_id === 'P')).toMatchObject({
+      triage_corregido: null,
+    });
+  });
+
+  test('si otra pantalla ya cambió ese registro no registra nada', () => {
+    const { visita, corrige, ...turn } = inWrongBox();
+    turn.undo(corrige);
+    expect(refusal(turn, () => turn.passTo('BOX-2', { visita, corrige }))).toBe(
+      'No se corrigió nada: los datos de P cambiaron. P está en la cola. Abre P antes de seguir.',
+    );
+    // Lo último ahora es otro paso, o de otra persona.
+    turn.passTo('BOX-3');
+    turn.passTo('BOX-4', {}, 'Q');
+    for (const other of [corrige, undoableOf(turn, 'Q'), 'no-existe']) {
+      expect(refusal(turn, () => turn.passTo('BOX-2', { corrige: other }))).toContain(
+        'los datos de P cambiaron. P figura en atención en BOX-3',
+      );
+    }
+    expect(refusal(turn, () => turn.classify(1, { corrige: undoableOf(turn) }))).toContain(
+      'No se corrigió nada',
+    );
+  });
+
+  test('lo que registró otro sistema se corrige allá', () => {
+    const turn = pausedTurn();
+    expect(refusal(turn, () => turn.classify(1, { corrige: 'P-triage' }))).toBe(
+      'No se corrigió nada: ese registro de P no se hizo en este tablero. Corrígelo donde se registró; si empeoró, usa Cambiar categoría.',
+    );
+    turn.send(careStart('I', '08:00', 'P', 'BOX-3'));
+    expect(refusal(turn, () => turn.passTo('BOX-2', { corrige: 'I' }))).toBe(
+      'No se corrigió nada: ese registro de P no se hizo en este tablero. Corrígelo donde se registró.',
+    );
+  });
+
+  test('conserva la hora: no se combina con otra', () => {
+    const { visita, corrige, ...turn } = inWrongBox();
+    const hora = time('07:30');
+    expect(errorCode(() => turn.passTo('BOX-2', { visita, corrige, hora }))).toBe(
+      'solicitud_invalida',
+    );
+    expect(errorCode(() => turn.classify(2, { visita, corrige, hora }))).toBe('solicitud_invalida');
+  });
+});
+
 describe('lo que no se anula', () => {
   test('un registro con otro posterior', () => {
     const turn = pausedTurn();

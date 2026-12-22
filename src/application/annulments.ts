@@ -1,11 +1,15 @@
-import type { AnnulmentReason } from '../contract.ts';
+import type { AnnulmentReason, QueueRow } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
+import { parser } from '../domain/parse.ts';
 import type { ClinicalEvent } from '../domain/types.ts';
 import {
   alreadyAnnulledText,
   annulledText,
+  correctedText,
+  foreignCorrectionText,
   laterRecordText,
   notFromBoardText,
+  outdatedCorrectionText,
   requestedBoxText,
   UNKNOWN_RECORD_TEXT,
 } from './annulment-texts.ts';
@@ -13,7 +17,7 @@ import { assignmentFor, isOpen, reopenRequests, settleCareStarts } from './assig
 import type { TurnDraft } from './draft.ts';
 import { ApplicationError } from './errors.ts';
 import { recordFacts } from './journal.ts';
-import { answer, notAllowed } from './orders.ts';
+import { answer, notAllowed, type OrderRequest, register } from './orders.ts';
 import { originOf } from './origin.ts';
 import type { OrderResult } from './ports.ts';
 import { fieldsOf, invalid } from './requests.ts';
@@ -54,7 +58,10 @@ export function annul(turn: TurnSession, eventId: string, command: unknown): Ord
     throw notAllowed(requestedBoxText(patientId));
   }
   turn.commit((draft) => {
-    withdraw(draft, target, motivo);
+    withdraw(draft, target, motivo, null);
+    const now = engine.currentEpisode(draft.state.projection, patientId);
+    const detail = annulledText(target, now?.stage === 'waiting', draft.clock);
+    draft.log({ type: 'anulacion', patientId, detail });
     recordFacts(draft);
     settleCareStarts(draft);
   });
@@ -65,19 +72,60 @@ function isReason(value: unknown): value is AnnulmentReason {
   return REASONS.includes(value);
 }
 
-function withdraw(draft: TurnDraft, target: ClinicalEvent, reason: AnnulmentReason): void {
-  const { patientId, id } = target;
-  const before = engine.currentEpisode(draft.state.projection, patientId);
-  draft.addOrder({ type: 'annulment', patientId, eventId: id, reason, replacedBy: null });
-  const projection = engine.annul(draft.state.projection, id);
-  draft.update({ projection });
-  const isWaitingAgain = engine.currentEpisode(projection, patientId)?.stage === 'waiting';
-  draft.log({
-    type: 'anulacion',
-    patientId,
-    detail: annulledText(target, isWaitingAgain, draft.clock),
+/**
+ * Anula y registra en una transacción, con la hora original: ningún tablero muestra a la persona en
+ * otra etapa. Nunca registra un paso nuevo: si lo que se corrige ya no es lo último, no cambia nada.
+ */
+export function correct(request: OrderRequest, corrected: unknown, wanted: ClinicalEvent): void {
+  const { turn, patientId } = request;
+  const { projection, turn: record } = turn.state;
+  const target = projection.events.find(({ id }) => id === corrected);
+  if (target?.patientId === patientId && originOf(target.id) !== 'tablero') {
+    throw notAllowed(foreignCorrectionText(target));
+  }
+  const last = undoableEvents(projection).get(patientId);
+  if (!target || target.id !== last || target.kind !== wanted.kind) {
+    const visit = engine.currentEpisode(projection, patientId);
+    throw notAllowed(outdatedCorrectionText(patientId, visit, record.clock));
+  }
+  const event = { ...wanted, at: target.at };
+  turn.commit((draft) => {
+    withdraw(draft, target, null, event.id);
+    const detail = correctedText(target, event, draft.clock);
+    draft.log({ type: 'anulacion', patientId, detail });
+    register(draft, event);
   });
-  if (before && target.kind === 'care_start') reopenRequests(draft, before, target.box);
+}
+
+function withdraw(
+  draft: TurnDraft,
+  target: ClinicalEvent,
+  reason: AnnulmentReason | null,
+  replacedBy: string | null,
+): void {
+  const { patientId, id } = target;
+  const { projection } = draft.state;
+  const visit = engine.currentEpisode(projection, patientId);
+  draft.addOrder({ type: 'annulment', patientId, eventId: id, reason, replacedBy });
+  draft.update({ projection: engine.annul(projection, id) });
+  if (visit && target.kind === 'care_start') {
+    reopenRequests(draft, visit, target.box, replacedBy !== null);
+  }
+}
+
+/** Por triage vigente que reemplazó a otro: de qué categoría venía y cuándo se corrigió. */
+export function categoryCorrections({ orders, projection }: TurnState) {
+  const found = new Map<string, NonNullable<QueueRow['triage_corregido']>>();
+  for (const { order, turnClock } of orders) {
+    if (order.replacedBy === null) continue;
+    const before = projection.events.find(({ id }) => id === order.eventId);
+    if (before?.kind !== 'triage') continue;
+    found.set(order.replacedBy, {
+      categoria_anterior: before.category,
+      hora: parser.formatTime(turnClock),
+    });
+  }
+  return found;
 }
 
 /** Después de anular ese paso, nadie volvió a registrarlo: repetir la orden pide lo que ya hay. */

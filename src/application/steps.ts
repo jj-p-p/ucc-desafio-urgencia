@@ -1,6 +1,7 @@
 import { sameBox } from '../domain/boxes.ts';
 import { engine } from '../domain/engine.ts';
 import type { ClinicalEvent, Episode } from '../domain/types.ts';
+import { correct } from './annulments.ts';
 import {
   alreadyInCareText,
   alreadyLeftText,
@@ -21,12 +22,19 @@ import {
 import type { OrderResult } from './ports.ts';
 import { fieldsOf, invalid } from './requests.ts';
 import type { TurnState } from './turn-state.ts';
+import { undoableEvents } from './undoable.ts';
 
 /** Los pasos de una visita, registrados por una persona desde el tablero. */
 
 /** Con hora, repetir es pedir la misma que figura; sin hora, basta con que ya sea así. */
 const isSameTime = (time: unknown, wanted: number, known: number | undefined) =>
   time === undefined || wanted === known;
+
+function refuseCorrectedTime(corrected: unknown, time: unknown): void {
+  if (corrected !== undefined && time !== undefined) {
+    throw invalid('hora: una corrección conserva la hora original');
+  }
+}
 
 export function registerArrival(request: OrderRequest): OrderResult {
   const { turn, command } = request;
@@ -52,14 +60,17 @@ function knownCode({ projection }: TurnState, typed: string): string {
 export function registerTriage(request: OrderRequest): OrderResult {
   const { turn, patientId, command } = request;
   const { visita, categoria, hora, corrige, empeoro } = fieldsOf(command);
-  if (corrige !== undefined || empeoro !== undefined) {
-    throw invalid('corrige y empeoro todavía no se admiten');
-  }
+  if (empeoro !== undefined) throw invalid('empeoro todavía no se admite');
+  refuseCorrectedTime(corrige, hora);
   const event = eventFor(request, { tipo: 'triage', categoria }, hora);
   const visit = visitSeen(request, visita);
   const { triage, careStart, closedAt } = visit;
   if (triage?.category === categoria && isSameTime(hora, event.at, triage?.at)) {
     return answer(request, visit.arrivalId, false);
+  }
+  if (corrige !== undefined) {
+    correct(request, corrige, event);
+    return answer(request, visit.arrivalId, true);
   }
   if (closedAt !== null) throw refusal(request, event, 'episode_closed');
   if (careStart) throw refusal(request, event, 'stage_already_recorded');
@@ -72,16 +83,25 @@ export function registerTriage(request: OrderRequest): OrderResult {
 export function startCare(request: OrderRequest): OrderResult {
   const { turn, patientId, command } = request;
   const { visita, box, hora, corrige } = fieldsOf(command);
-  if (corrige !== undefined) throw invalid('corrige todavía no se admite');
+  refuseCorrectedTime(corrige, hora);
   const event = eventFor(request, { tipo: 'inicio_atencion', box: boxName(box) }, hora);
   const visit = visitSeen(request, visita);
   const { careStart, closedAt } = visit;
   if (careStart && isSameStart(careStart, event) && isSameTime(hora, event.at, careStart.at)) {
     return answer(request, visit.arrivalId, false);
   }
+  if (corrige !== undefined) {
+    correct(request, corrige, event);
+    return answer(request, visit.arrivalId, true);
+  }
   if (closedAt !== null) throw refusal(request, event, 'episode_closed');
   if (careStart) {
-    throw notAllowed(alreadyInCareText(patientId, careStart, turn.state.turn.clock));
+    const { projection, turn: record } = turn.state;
+    const advice = isSameStart(careStart, event) ? 'time' : 'box';
+    const isFromBoard = undoableEvents(projection).has(patientId);
+    throw notAllowed(
+      alreadyInCareText(patientId, careStart, record.clock, isFromBoard ? advice : null),
+    );
   }
   if (!visit.triage) throw refusal(request, event, 'no_triage');
   requireUpToDate(request, visita);

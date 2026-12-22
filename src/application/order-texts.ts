@@ -40,8 +40,14 @@ export function alreadyInCareText(
   patientId: string,
   { box, at }: NonNullable<Episode['careStart']>,
   now: Minute,
+  advice: 'box' | 'time' | null,
 ): string {
-  return `${patientId} ya pasó a ${box} a las ${timeText(at, now)}. No se cambió nada.`;
+  const refused = `${patientId} ya pasó a ${box} a las ${timeText(at, now)}. No se cambió nada.`;
+  // Solo se puede arreglar aquí lo que se registró aquí.
+  if (advice === null) return refused;
+  return advice === 'box'
+    ? `${refused} Si el box es otro, usa Corregir.`
+    : `${refused} Si la hora está mal, anula ese paso y regístralo con la correcta.`;
 }
 
 export function alreadyLeftText(patientId: string, closedAt: Minute, now: Minute): string {

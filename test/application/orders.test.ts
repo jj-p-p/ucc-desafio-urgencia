@@ -258,9 +258,20 @@ describe('atención', () => {
     turn.send(...waiting('P', '07:00'));
     turn.passTo('BOX-4');
     turn.advanceTo('08:10');
-    const refused = ['estado_no_permite', 'P ya pasó a BOX-4 a las 08:00. No se cambió nada.'];
-    expect(refusalOf(turn, () => turn.passTo('BOX-5'))).toEqual(refused);
-    expect(refusalOf(turn, () => turn.passTo('BOX-4', { hora: time('08:05') }))).toEqual(refused);
+    const refused = 'P ya pasó a BOX-4 a las 08:00. No se cambió nada.';
+    expect(refusalOf(turn, () => turn.passTo('BOX-5'))).toEqual([
+      'estado_no_permite',
+      `${refused} Si el box es otro, usa Corregir.`,
+    ]);
+    expect(refusalOf(turn, () => turn.passTo('BOX-4', { hora: time('08:05') }))).toEqual([
+      'estado_no_permite',
+      `${refused} Si la hora está mal, anula ese paso y regístralo con la correcta.`,
+    ]);
+    // Lo que informó otro sistema no se corrige aquí.
+    turn.send(...waiting('Q', '07:00'), careStart('I', '08:00', 'Q', 'BOX-4'));
+    expect(refusalOf(turn, () => turn.passTo('BOX-5', {}, 'Q'))[1]).toBe(
+      'Q ya pasó a BOX-4 a las 08:00. No se cambió nada.',
+    );
   });
 
   test('sin triage o con hora anterior a él no se registra', () => {

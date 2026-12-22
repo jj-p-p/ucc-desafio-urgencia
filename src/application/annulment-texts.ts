@@ -11,6 +11,12 @@ export function annulledText(event: ClinicalEvent, isWaitingAgain: boolean, now:
     : `Se anuló ${factText(event)} de ${patientId}, de las ${timeText(at, now)}.`;
 }
 
+/** Los dos son del mismo paso, a la misma hora. */
+export function correctedText(before: ClinicalEvent, after: ClinicalEvent, now: Minute): string {
+  const when = `de ${before.patientId}, de las ${timeText(before.at, now)}`;
+  return `Se corrigió ${factText(before)} ${when}: es ${factText(after)}.`;
+}
+
 export const UNKNOWN_RECORD_TEXT =
   'No se cambió nada: ese registro ya no figura en el turno. Actualiza la página.';
 
@@ -27,6 +33,19 @@ export function laterRecordText(patientId: string, visit: Episode | null, now: M
 
 export function alreadyAnnulledText(patientId: string, visit: Episode | null, now: Minute): string {
   return `No se anuló nada: ese registro de ${patientId} ya se había anulado o corregido. ${whereText(patientId, visit, now)} Abre ${patientId} si falta corregir algo.`;
+}
+
+export function outdatedCorrectionText(
+  patientId: string,
+  visit: Episode | null,
+  now: Minute,
+): string {
+  return `No se corrigió nada: los datos de ${patientId} cambiaron. ${whereText(patientId, visit, now)} Abre ${patientId} antes de seguir.`;
+}
+
+export function foreignCorrectionText({ kind, patientId }: ClinicalEvent): string {
+  const advice = kind === 'triage' ? '; si empeoró, usa Cambiar categoría' : '';
+  return `No se corrigió nada: ese registro de ${patientId} no se hizo en este tablero. Corrígelo donde se registró${advice}.`;
 }
 
 export function requestedBoxText(patientId: string): string {
