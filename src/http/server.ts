@@ -62,7 +62,7 @@ export async function startHttp(options: HttpOptions): Promise<RunningHttp> {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
 
     const origin = originOf(request, options.trustProxy);
-    rejectOverLimit(requests, origin, response, 'Hay demasiadas solicitudes desde tu red.');
+    rejectOverLimit(requests, origin, response, () => 'Hay demasiadas solicitudes desde tu red.');
     requests.count(origin);
 
     const { segments, query } = splitUrl(request.url ?? '');

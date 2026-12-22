@@ -44,7 +44,7 @@ test('el tope vale también para la web y las direcciones que no existen', async
   expect((await get(url, '/api/salud')).status).toBe(429);
 });
 
-test('admite 20 turnos nuevos por hora de un origen, sin contar los que fallan', async () => {
+test('admite 60 turnos nuevos por hora de un origen, sin contar los que fallan', async () => {
   const { url, timers, application } = await runHttp({ trustProxy: true });
   const create = (address = '10.0.0.1') =>
     sendJson(url, 'POST', '/api/turnos', { datos: 'oficial' }, from(address));
@@ -53,21 +53,28 @@ test('admite 20 turnos nuevos por hora de un origen, sin contar los que fallan',
   application.createTurn = () => {
     throw new ApplicationError('solicitud_invalida', 'Falta el inicio.');
   };
-  expect(await repeat(25, () => create())).toEqual([400]);
+  expect(await repeat(65, () => create())).toEqual([400]);
   application.createTurn = createTurn;
 
-  expect(await repeat(20, () => create())).toEqual([201]);
+  expect(await repeat(60, () => create())).toEqual([201]);
   const rejected = await create();
   expect(rejected.status).toBe(429);
-  expect(rejected.json).toEqual(errorOf('demasiadas_solicitudes'));
+  expect(rejected.json).toEqual({
+    error: {
+      codigo: 'demasiadas_solicitudes',
+      mensaje: 'Tu red abrió demasiados turnos. Intenta en 60 minutos.',
+    },
+  });
   expect(rejected.headers['retry-after']).toBe('3600');
-  expect(application.calls).toHaveLength(20);
+  expect(application.calls).toHaveLength(60);
   expect((await create('10.0.0.2')).status).toBe(201);
   // El resto del servicio sigue disponible para ese origen.
   expect((await get(url, '/api/salud', from('10.0.0.1'))).status).toBe(200);
 
   await timers.advance(3_599_999);
-  expect((await create()).status).toBe(429);
+  expect((await create()).json).toMatchObject({
+    error: { mensaje: 'Tu red abrió demasiados turnos. Intenta en 1 minuto.' },
+  });
   await timers.advance(1);
   expect((await create()).status).toBe(201);
 });
@@ -83,7 +90,7 @@ test('sin intermediario de confianza, X-Forwarded-For no cambia el origen', asyn
   let number = 0;
   const create = () =>
     sendJson(url, 'POST', '/api/turnos', { datos: 'oficial' }, from(`10.0.0.${number++}`));
-  expect(await repeat(20, create)).toEqual([201]);
+  expect(await repeat(60, create)).toEqual([201]);
   expect((await create()).status).toBe(429);
 });
 
@@ -92,7 +99,7 @@ test('con intermediario vale la última dirección, que es la que él agregó', 
   let number = 0;
   const create = (address: string) =>
     sendJson(url, 'POST', '/api/turnos', { datos: 'oficial' }, from(address));
-  expect(await repeat(20, () => create(`1.1.1.${number++}, 10.0.0.1`))).toEqual([201]);
+  expect(await repeat(60, () => create(`1.1.1.${number++}, 10.0.0.1`))).toEqual([201]);
   expect((await create('10.0.0.1')).status).toBe(429);
   expect((await create('10.0.0.1, 10.0.0.2')).status).toBe(201);
 });
@@ -101,7 +108,7 @@ test('con intermediario y sin la cabecera, el origen es la conexión', async () 
   const { url } = await runHttp({ trustProxy: true });
   const create = (headers = {}) =>
     sendJson(url, 'POST', '/api/turnos', { datos: 'oficial' }, headers);
-  expect(await repeat(20, () => create())).toEqual([201]);
+  expect(await repeat(60, () => create())).toEqual([201]);
   expect((await create()).status).toBe(429);
   expect((await create(from('127.0.0.1'))).status).toBe(429);
   expect((await create(from('10.0.0.1'))).status).toBe(201);
@@ -119,6 +126,6 @@ test.each([
   const { url } = await runHttp({ trustProxy: true });
   const create = (address: string) =>
     sendJson(url, 'POST', '/api/turnos', { datos: 'oficial' }, from(address));
-  expect(await repeat(20, () => create(first))).toEqual([201]);
+  expect(await repeat(60, () => create(first))).toEqual([201]);
   expect((await create(second)).status).toBe(status);
 });

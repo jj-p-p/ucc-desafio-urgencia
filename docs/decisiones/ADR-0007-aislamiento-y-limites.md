@@ -21,7 +21,7 @@ Los topes están en `src/application/limits.ts`:
 | Cliente que no lee su respuesta | Se desconecta a los 15 segundos |
 | Lote de eventos | Grupos de 50 líneas o 50 ms; entre grupos se atiende a los demás |
 | Rondas al sistema de camas a la vez | 8 por turno, 16 si quien lo pide es C1; 100 en total |
-| Turnos nuevos por origen | 20 por hora |
+| Turnos nuevos por origen | 60 por hora |
 | Solicitudes por origen | 600 por minuto |
 | Cuerpo | 16 KiB; lote de 512 KiB y 6.000 líneas |
 | Reloj sin pantallas conectadas | Se pausa a los 5 minutos, salvo a ritmo `real` |
@@ -39,5 +39,5 @@ Al llegar a un tope que se libera solo se responde 429 o 503 con `Retry-After`. 
 - El origen se toma de la conexión. Solo si se configura un intermediario de confianza se usa `X-Forwarded-For`, que debe traer la dirección sin puerto.
 - En IPv6, el origen es el bloque /64: quien lo tiene puede usar cualquiera de sus direcciones. Una IPv4 escrita dentro de una IPv6 cuenta como IPv4.
 - La pantalla número 11 de un turno queda «Sin conexión» y se actualiza cada unos 15 segundos.
-- Personas detrás de una misma red comparten los topes por origen.
+- Personas detrás de una misma red comparten los topes por origen. Con 20 turnos nuevos por hora, una sala que probaba la aplicación junta se quedaba sin poder abrir otro: por eso son 60, y la respuesta dice en cuántos minutos se puede intentar.
 - En un uso real, un turno no expiraría y habría cuentas con permisos.

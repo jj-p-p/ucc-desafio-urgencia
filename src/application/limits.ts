@@ -24,7 +24,7 @@ export const LIMITS = {
   playbackIdleMinutes: 5,
 
   // Por origen (dirección de red)
-  turnsPerOriginPerHour: 20,
+  turnsPerOriginPerHour: 60,
   requestsPerOriginPerMinute: 600,
 
   // Solicitudes HTTP

@@ -81,7 +81,7 @@ export function createRoutes(
       path: `${API_PREFIX}/turnos`,
       accepts: JSON_BODY,
       run({ body, origin, response }) {
-        rejectOverLimit(newTurns, origin, response, 'Tu red ya creó demasiados turnos.');
+        rejectOverLimit(newTurns, origin, response, tooManyTurnsText);
         const board = application.createTurn(body);
         newTurns.count(origin);
         return { status: 201, body: board };
@@ -188,12 +188,17 @@ export function rejectOverLimit(
   limit: OriginLimit,
   origin: string,
   response: ServerResponse,
-  message: string,
+  messageFor: (secondsToWait: number) => string,
 ): void {
   const seconds = limit.secondsToWait(origin);
   if (seconds === 0) return;
   response.setHeader('retry-after', seconds);
-  throw new ApplicationError('demasiadas_solicitudes', message);
+  throw new ApplicationError('demasiadas_solicitudes', messageFor(seconds));
+}
+
+function tooManyTurnsText(seconds: number): string {
+  const minutes = Math.ceil(seconds / 60);
+  return `Tu red abrió demasiados turnos. Intenta en ${minutes === 1 ? '1 minuto' : `${minutes} minutos`}.`;
 }
 
 function readInteger(
