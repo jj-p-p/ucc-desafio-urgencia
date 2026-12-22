@@ -105,6 +105,26 @@ describe('turno nuevo', () => {
     ]);
   });
 
+  test('no arrastra el corte ni la espera del anterior', async () => {
+    const { session, api, stream, ready, wait } = setup();
+    session.start();
+    await wait(0);
+    api.board.mockImplementation(offline);
+    stream().onLost();
+    await wait(60_000);
+    expect(ready().sinConexionDesde).not.toBeNull();
+
+    const next = board();
+    next.turno = { ...next.turno, turno_id: 'turno-2' };
+    api.createTurn.mockResolvedValue(next);
+    await session.create({ datos: 'oficial' });
+    expect(ready().sinConexionDesde).toBeNull();
+    api.board.mockClear();
+    stream().onLost();
+    await wait(1_000);
+    expect(api.board).toHaveBeenCalledTimes(1);
+  });
+
   test('si no se puede crear, conserva el que estaba y entrega el error', async () => {
     const { session, api, stream, ready, wait } = setup();
     session.start();
@@ -183,6 +203,20 @@ describe('cortes', () => {
     expect(api.board.mock.calls.length).toBeGreaterThan(15);
   });
 
+  test('una vez recuperada, ante otro corte vuelve a intentar pronto', async () => {
+    const { api, stream, wait } = await connected();
+    api.board.mockImplementation(offline);
+    stream().onLost();
+    await wait(60_000);
+    api.board.mockResolvedValue(board({ version: 3 }));
+    await wait(15_000);
+    stream().onBoard(board({ version: 4 }));
+    api.board.mockClear();
+    stream().onLost();
+    await wait(1_000);
+    expect(api.board).toHaveBeenCalledTimes(1);
+  });
+
   test('respeta la espera que pide el servicio', async () => {
     const { api, stream, wait } = await connected();
     api.board.mockClear();
@@ -235,19 +269,31 @@ describe('cortes', () => {
   });
 
   test('un turno quieto con el servicio sano sigue en línea', async () => {
-    const { ready, wait } = await connected();
+    const { streams, ready, wait } = await connected();
     await wait(120_000);
     expect(ready().sinConexionDesde).toBeNull();
+    expect(streams.filter(({ open }) => open)).toHaveLength(1);
   });
 
   test('sin red avisa de inmediato, y al volver no espera la pausa', async () => {
-    const { session, api, ready, wait } = await connected();
+    const { session, api, stream, ready, wait } = await connected();
     session.lose();
     expect(ready().sinConexionDesde).not.toBeNull();
+    expect(stream().open).toBe(false);
     api.board.mockResolvedValue(board({ version: 9 }));
     session.retry();
     await wait(0);
     expect(ready().board.version).toBe(9);
+  });
+
+  test('intentar a mano reemplaza al intento programado: no hay dos a la vez', async () => {
+    const { session, api, stream, wait } = await connected();
+    api.board.mockClear();
+    api.board.mockReturnValue(new Promise(() => {}));
+    stream().onLost();
+    session.retry();
+    await wait(60_000);
+    expect(api.board).toHaveBeenCalledTimes(1);
   });
 
   test('sin turno abierto, los avisos de red no hacen nada', async () => {
@@ -322,6 +368,9 @@ test('avisa a la pantalla y le deja el anuncio de lo nuevo', async () => {
   await wait(0);
   stream().onBoard(board({ version: 2, alertas: [alert({ mensaje: 'Nueva alerta.' })] }));
   expect(seen.at(-1)).toMatchObject({ fase: 'lista', anuncio: 'Nueva alerta.' });
+  // Tras una orden, el mismo tablero llega en su respuesta y por el stream.
+  stream().onBoard(board({ version: 2, alertas: [alert({ mensaje: 'Nueva alerta.' })] }));
+  expect(session.getState()).toMatchObject({ anuncio: 'Nueva alerta.' });
   leave();
   const count = seen.length;
   stream().onBoard(board({ version: 3 }));

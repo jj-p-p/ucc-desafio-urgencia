@@ -31,13 +31,17 @@ export interface SessionDependencies {
 
 export type Session = ReturnType<typeof createSession>;
 
-/** Tras un reinicio del servicio la versión parte de nuevo: solo se compara en el mismo arranque. */
-export function isOutdated(current: Board | null, incoming: Board): boolean {
+/**
+ * Tras un reinicio del servicio la versión parte de nuevo: solo se compara en el mismo arranque.
+ * La misma versión también se descarta: tras una orden llega dos veces, en su respuesta y por el
+ * stream, y la segunda borraría el anuncio para el lector de pantalla.
+ */
+function isOutdated(current: Board | null, incoming: Board): boolean {
   return (
     current !== null &&
     current.turno.turno_id === incoming.turno.turno_id &&
     current.arranque === incoming.arranque &&
-    incoming.version < current.version
+    incoming.version <= current.version
   );
 }
 
