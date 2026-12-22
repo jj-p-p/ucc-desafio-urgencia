@@ -170,7 +170,7 @@ describe('avisos', () => {
     expect(alerts(board(), 'saturacion')).toEqual([]);
     send(...waiting('E', '07:00'));
     expect(alerts(board(), 'saturacion')).toMatchObject([
-      { nivel: 2, vigente: true, mensaje: '5 personas en C3 esperando. El umbral es 5.' },
+      { nivel: 2, vigente: true, mensaje: 'Había 5 personas en C3. El umbral es 5.' },
     ]);
     expect(board().resumen.saturacion).toMatchObject({ esperando_c3: 5, sobre_umbral: true });
     send(careStart('I', '07:01', 'A'));
@@ -224,8 +224,8 @@ describe('avisos', () => {
     for (const name of ['A', 'B', 'C', 'D', 'E']) send(...waiting(name, '07:00'));
     send(...waiting('F', '07:30'), arrival('X', '08:00', 'X'));
     expect(alerts(board(), 'saturacion')).toMatchObject([
-      { vigente: true, mensaje: '6 personas en C3 esperando. El umbral es 5.' },
-      { vigente: false, mensaje: '5 personas en C3 esperando. El umbral es 5.' },
+      { vigente: true, mensaje: 'Había 6 personas en C3. El umbral es 5.' },
+      { vigente: false, mensaje: 'Había 5 personas en C3. El umbral es 5.' },
     ]);
   });
 

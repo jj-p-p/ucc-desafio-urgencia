@@ -4,11 +4,11 @@ import { engine } from '../domain/engine.ts';
 import { parser } from '../domain/parse.ts';
 import { RULES } from '../domain/rules.ts';
 import type { ClinicalEvent } from '../domain/types.ts';
+import { assignmentText, unusedBoxText } from './assignment-texts.ts';
 import { visibleStatus } from './assignments.ts';
 import { BACKGROUND } from './limits.ts';
 import type { AssignmentRecord, LogRecord } from './ports.ts';
-import { unusedBoxText } from './texts.ts';
-import { BED_SYSTEM_DOWN, type TurnState } from './turn-state.ts';
+import { BED_SYSTEM_DOWN, endedAt, type TurnState } from './turn-state.ts';
 
 /** Avisos sin vigencia que se muestran además de los vigentes. */
 const PAST_ALERTS = 50;
@@ -105,9 +105,10 @@ function noticeAlert(
 /** Lo que hay que hacer depende de ahora, así que no se guarda en la bitácora. */
 function currentText(state: TurnState, requests: RequestsByPatient, entry: LogRecord): string {
   const request = requestOf(requests, entry);
-  return request?.state.status === 'orphaned'
+  if (!request) return entry.detail;
+  return request.state.status === 'orphaned'
     ? unusedBoxText(request.state, request.patientId, peopleIn(state, request.state.box))
-    : entry.detail;
+    : assignmentText(request.state, request.patientId, endedAt(state.turn));
 }
 
 function peopleIn({ projection }: TurnState, box: string): string[] {

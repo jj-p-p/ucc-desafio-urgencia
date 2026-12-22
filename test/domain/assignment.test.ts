@@ -76,7 +76,7 @@ const allowed: Record<
   },
   orphaned: {
     round_started: { status: 'requesting', attempt: 0, pendingSince: null },
-    released_by_hand: { status: 'closed', box: 'BOX-1' },
+    released_by_hand: { status: 'closed', box: 'BOX-1', usedBox: 'BOX-9' },
   },
   closed: { round_started: { status: 'requesting', attempt: 0, pendingSince: null } },
 };

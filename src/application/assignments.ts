@@ -10,13 +10,14 @@ import type {
   Minute,
   Projection,
 } from '../domain/types.ts';
+import { assignmentText, attemptText } from './assignment-texts.ts';
 import type { TurnDraft } from './draft.ts';
 import { BACKGROUND } from './limits.ts';
 import type { AssignmentRecord } from './ports.ts';
-import { assignmentText, attemptText } from './texts.ts';
 import {
   BED_SYSTEM_DOWN,
   BED_SYSTEM_UP,
+  endedAt,
   isBedSystemFailure,
   type TurnState,
 } from './turn-state.ts';
@@ -308,7 +309,7 @@ function save(
     patientId: next.patientId,
     from,
     to,
-    detail: assignmentText(next.state, next.patientId, next.key),
+    detail: assignmentText(next.state, next.patientId, endedAt(draft.state.turn)),
   });
 }
 

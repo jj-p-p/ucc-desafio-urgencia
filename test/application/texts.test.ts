@@ -205,32 +205,28 @@ test('las solicitudes de box se cuentan con su resultado', async () => {
         detalle,
       ]),
   ).toEqual([
-    [null, 'solicitando', 'Se pidió box para P, con la clave 2026-12-16:P:P-llegada.'],
+    [null, 'solicitando', 'Se pidió box para P.'],
     [
       'solicitando',
       'requiere_revision',
-      'El sistema de camas no resuelve la solicitud de P. Revísala y vuelve a pedir box.',
+      'Camas rechazó la solicitud de P. Sigue en la cola: elige el box a mano.',
     ],
-    [
-      'requiere_revision',
-      'solicitando',
-      'Se pidió box para P, con la clave 2026-12-16:P:P-llegada.',
-    ],
+    ['requiere_revision', 'solicitando', 'Se pidió box para P.'],
     [
       'solicitando',
       'pendiente_de_box',
-      'Sin respuesta del sistema de camas. P mantiene su lugar en la cola y seguimos intentando.',
+      'Camas no contestó. P queda pendiente de box, mantiene su lugar y la solicitud se repite sola. Puedes elegir el box a mano sin esperar.',
     ],
     ['pendiente_de_box', 'pendiente_de_box', 'Se volvió a pedir box a mano para P.'],
     [
       'pendiente_de_box',
       'reemplazada',
-      'La atención de P empezó en BOX-7 sin box confirmado. Falta saber si quedó uno reservado.',
+      'P pasó a BOX-7 sin box confirmado. Si camas asignó otro a su nombre, aparecerá un aviso.',
     ],
-    ['reemplazada', 'cerrada', 'Solicitud de P cerrada: no quedó un box reservado.'],
-    [null, 'solicitando', 'Se pidió box para Q, con la clave 2026-12-16:Q:Q-llegada.'],
-    ['solicitando', 'asignado', 'BOX-1 asignado a Q.'],
-    ['asignado', 'cerrada', 'Solicitud de Q cerrada, con BOX-1.'],
+    ['reemplazada', 'cerrada', 'Solicitud de P cerrada: no quedó un box a su nombre.'],
+    [null, 'solicitando', 'Se pidió box para Q.'],
+    ['solicitando', 'asignado', 'Camas asignó BOX-1 a Q.'],
+    ['asignado', 'cerrada', 'Solicitud de Q cerrada: pasó a BOX-1.'],
   ]);
 });
 

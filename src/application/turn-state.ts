@@ -11,6 +11,7 @@ import type {
   Store,
   TurnRecord,
 } from './ports.ts';
+import { timeText } from './texts.ts';
 
 /**
  * Todo lo que el servicio sabe de un turno. Nunca se modifica: cada cambio arma otro estado, que
@@ -69,6 +70,16 @@ export function isNotice({ type, from, to }: LogRecord): boolean {
 
 export function endOf(turn: TurnRecord): Minute {
   return turn.startsAt + TURN_MINUTES;
+}
+
+/** Desde aquí nada parte solo ni se registra a la hora del turno: solo se completa lo ocurrido. */
+export function hasEnded(turn: TurnRecord): boolean {
+  return turn.clock >= endOf(turn);
+}
+
+/** Hora del fin para las frases, o null si el turno sigue. */
+export function endedAt(turn: TurnRecord): string | null {
+  return hasEnded(turn) ? timeText(endOf(turn), turn.clock) : null;
 }
 
 export function isRunning({ turn, playback }: TurnState): boolean {

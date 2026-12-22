@@ -81,7 +81,7 @@ function describe(draft: TurnDraft, fact: Fact): NewEntry {
       const { category, threshold } = RULES.saturation;
       return {
         type: noticedRecently(draft) ? 'saturacion_sin_aviso' : 'saturacion',
-        detail: `${fact.waiting} personas en C${category} esperando. El umbral es ${threshold}.`,
+        detail: `Había ${fact.waiting} personas en C${category}. El umbral es ${threshold}.`,
       };
     }
   }

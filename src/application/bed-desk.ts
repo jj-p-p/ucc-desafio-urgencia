@@ -2,6 +2,7 @@ import type { BedConnector, RoundOutcome } from '../beds/types.ts';
 import type { AssignmentView, ErrorCode } from '../contract.ts';
 import { engine } from '../domain/engine.ts';
 import {
+  abandonRound,
   assignmentFor,
   beginRound,
   finishAttempt,
@@ -17,6 +18,7 @@ import { ApplicationError } from './errors.ts';
 import { BACKGROUND, LIMITS } from './limits.ts';
 import type { ApplicationDependencies, AssignmentRecord } from './ports.ts';
 import type { TurnSession } from './turn-session.ts';
+import { endedAt, hasEnded } from './turn-state.ts';
 import { assignmentView } from './views.ts';
 
 export interface BedDesk {
@@ -134,12 +136,16 @@ export function createBedDesk(
     });
   }
 
-  /** Solicitudes que necesitan una ronda y que nadie está llevando, según la cola actual. */
+  /**
+   * Solicitudes que nadie está llevando, según la cola actual. Con el turno terminado no parten
+   * rondas nuevas: solo queda dejar como pendiente la que se cortó a medias.
+   */
   function unattended(): AssignmentRecord[] {
     const { assignments, projection, turn: record } = turn.state;
+    const ended = hasEnded(record);
     const waiting = [...assignments.values()].filter(
       ({ key, state }) =>
-        state.status === 'pending' || (state.status === 'requesting' && !live.has(key)),
+        (state.status === 'pending' && !ended) || (state.status === 'requesting' && !live.has(key)),
     );
     if (waiting.length < 2) return waiting;
     const queue = engine.queueAt(projection, record.clock);
@@ -181,6 +187,14 @@ export function createBedDesk(
       sync();
     } else if (next.state.status === 'superseded') {
       probe(next.key, checkReservation(next.key));
+    } else if (hasEnded(turn.state.turn)) {
+      const { key } = next;
+      try {
+        turn.commit((draft) => abandonRound(draft, key));
+      } catch (error) {
+        couldNotSave(error);
+        arm(pauseMs);
+      }
     } else if (reachedLimit(next.patientId) === null) {
       const { key } = next;
       try {
@@ -266,6 +280,13 @@ export function createBedDesk(
       throw new ApplicationError(
         'estado_no_permite',
         `${patientId} no está en la cola: solo se pide box para quien ya tiene triage y espera atención.`,
+      );
+    }
+    const end = endedAt(state.turn);
+    if (end !== null) {
+      throw new ApplicationError(
+        'estado_no_permite',
+        `No se pidió box para ${patientId}: el turno terminó a las ${end}. Extiende el turno y pídelo otra vez.`,
       );
     }
     const known = assignmentFor(state, episode);

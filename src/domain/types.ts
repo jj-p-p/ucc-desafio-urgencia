@@ -279,7 +279,12 @@ export type AssignmentState =
   | { readonly status: 'superseded'; readonly usedBox: string }
   /** El sistema de camas reservó un box que nadie usó. */
   | { readonly status: 'orphaned'; readonly box: string; readonly usedBox: string }
-  | { readonly status: 'closed'; readonly box: string | null };
+  | {
+      readonly status: 'closed';
+      readonly box: string | null;
+      /** Solo si alguien marcó `box` como revisado: el box al que pasó de verdad. */
+      readonly usedBox?: string;
+    };
 
 export type AssignmentSignal =
   /**

@@ -219,7 +219,7 @@ describe('sistema de camas con fallas', () => {
     await timers.advance(FAILED_ROUND);
     beds.reply = () => 'ok';
     expect(request()).toMatchObject({ estado: 'solicitando', rondas: 2, clave: keyFor('P') });
-    expect(log().filter(({ detalle }) => detalle.includes('a mano'))).toHaveLength(1);
+    expect(log().filter(({ detalle }) => detalle.startsWith('Se volvió a pedir'))).toHaveLength(1);
     await timers.advance(0);
     expect(assignmentOf(board())?.estado).toBe('asignado');
   });
@@ -652,7 +652,7 @@ describe('empieza la atención', () => {
   });
 
   test('liberar a mano cierra la solicitud una sola vez', async () => {
-    const { send, request, timers, board, app, turnId } = pausedTurn();
+    const { send, request, timers, board, app, turnId, log } = pausedTurn();
     send(...waiting('P', '07:00'));
     request();
     await timers.advance(0);
@@ -663,6 +663,9 @@ describe('empieza la atención', () => {
 
     expect(release()).toMatchObject({ estado: 'cerrada', box: 'BOX-1' });
     expect(alerts(board(), 'box_sin_uso')).toMatchObject([{ vigente: false }]);
+    expect(log().at(-1)?.detalle).toBe(
+      'Solicitud de P cerrada: pasó a BOX-7. BOX-1 se marcó como revisado.',
+    );
     const { version } = board();
     expect(errorCode(() => release())).toBe('estado_no_permite');
     expect(board().version).toBe(version);

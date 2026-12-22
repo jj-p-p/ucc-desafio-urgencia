@@ -29,7 +29,9 @@ function next(state: AssignmentState, signal: AssignmentSignal): AssignmentState
       return signal.type === 'reservation_checked' ? settle(signal.box, state.usedBox) : null;
     case 'orphaned':
       if (signal.type === 'round_started') return start();
-      return signal.type === 'released_by_hand' ? { status: 'closed', box: state.box } : null;
+      return signal.type === 'released_by_hand'
+        ? { status: 'closed', box: state.box, usedBox: state.usedBox }
+        : null;
     case 'closed':
       return signal.type === 'round_started' ? start() : null;
   }
