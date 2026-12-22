@@ -897,6 +897,11 @@
     display: none;
   }
 
+  /* Cabe el estado más largo con su botón: así pedir box no cambia el alto de las filas. */
+  .cell-box .assign {
+    min-inline-size: 13em;
+  }
+
   .cell-box .assign:not(:has(.error-text)) {
     flex-wrap: nowrap;
     column-gap: 0;

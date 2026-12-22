@@ -110,3 +110,23 @@ test.describe('a 768 px, con la banda fija arriba', () => {
     expect(covered).toEqual([]);
   });
 });
+
+test('pedir box no cambia el alto de las filas ni corre los botones', async ({
+  page,
+  board,
+  newTurn,
+}, { project }) => {
+  test.skip(project.name === 'movil', 'En teléfono cada fila es una tarjeta que crece.');
+  const turn = await newTurn('11:05');
+  await board.open(turn);
+  const heights = () =>
+    page
+      .locator('.queue tbody tr')
+      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
+  const before = await heights();
+
+  await turn.setBedSystemDown(true);
+  for (const patient of ['PAC-204', 'PAC-221', 'PAC-223']) await turn.requestBox(patient);
+  await expect(board.row('PAC-223')).toContainText('Reintentar');
+  expect(await heights()).toEqual(before);
+});
