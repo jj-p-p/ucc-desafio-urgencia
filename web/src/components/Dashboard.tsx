@@ -1,0 +1,137 @@
+import { useState } from 'react';
+import type { Board } from '../../../src/contract.ts';
+import type { Api } from '../lib/api.ts';
+import type { View } from '../lib/preferences.ts';
+import { AlertBand } from './AlertBand.tsx';
+import { DemoControls } from './DemoControls.tsx';
+import { AlertList, EventLog, UnresolvedList, UntriagedList } from './lists.tsx';
+import { LiveMetrics } from './MetricsView.tsx';
+import { NextPatientCard } from './NextPatientCard.tsx';
+import { PatientPanel } from './PatientPanel.tsx';
+import { EmptyState } from './pieces.tsx';
+import { QueueTable } from './QueueTable.tsx';
+import { SummaryStrip } from './SummaryStrip.tsx';
+
+interface DashboardProps {
+  api: Api;
+  board: Board;
+  view: View;
+  onBoard: (board: Board) => void;
+  /** El puntero se mueve sobre la cola: conviene no cambiarla todavía. */
+  onPointer: () => void;
+  onNewTurn: () => void;
+}
+
+/** Accesos a lo que en pantallas angostas queda debajo de la cola. */
+function SectionNav({ board }: { board: Board }) {
+  const current = board.alertas.filter((alert) => alert.vigente).length;
+  return (
+    <nav className="section-nav" aria-label="Secciones">
+      {board.por_aclarar.length > 0 && (
+        <a href="#por-aclarar">Por aclarar ({board.por_aclarar.length})</a>
+      )}
+      <a href="#esperando-triage">Triage ({board.esperando_triage.length})</a>
+      <a href="#alertas">Alertas ({current})</a>
+      <a href="#demostracion">Demo</a>
+    </nav>
+  );
+}
+
+function emptyText({ reloj }: Board): string {
+  const waiting = reloj.estado === 'en_pausa' && reloj.eventos_por_reproducir > 0;
+  return waiting
+    ? 'No hay personas en la cola. Reproduce la jornada desde «Demostración».'
+    : 'No hay personas en la cola.';
+}
+
+export function Dashboard({ api, board, view, onBoard, onPointer, onNewTurn }: DashboardProps) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [metricsOpen, setMetricsOpen] = useState(false);
+  const turnId = board.turno.turno_id;
+  const room = view === 'sala';
+  const now = board.reloj.hora;
+  const requestBox = (patientId: string) => api.requestBox(turnId, patientId);
+
+  function closePanel() {
+    setSelected(null);
+    // El navegador devuelve el foco a la fila. Si la persona ya salió de la cola, no tiene adónde.
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused.closest('dialog')) {
+      document.getElementById('cola')?.focus();
+    }
+  }
+
+  return (
+    <>
+      <AlertBand alerts={board.alertas} onOpen={setSelected} />
+      {!room && <SectionNav board={board} />}
+      <div className="layout">
+        <main className="queue-area" onPointerMove={onPointer} onPointerDown={onPointer}>
+          <NextPatientCard
+            queue={board.cola}
+            nextWithoutBox={board.siguiente_sin_box}
+            readOnly={room}
+            onOpen={setSelected}
+            onRequest={requestBox}
+          />
+          <SummaryStrip summary={board.resumen} />
+          <section className="queue-section" aria-labelledby="cola">
+            <h2 id="cola" tabIndex={-1}>
+              Cola
+            </h2>
+            {board.cola.length === 0 ? (
+              <EmptyState>{emptyText(board)}</EmptyState>
+            ) : (
+              <QueueTable
+                queue={board.cola}
+                alerts={board.alertas}
+                readOnly={room}
+                onOpen={setSelected}
+                onRequest={requestBox}
+              />
+            )}
+          </section>
+        </main>
+        {!room && (
+          <aside className="side" aria-label="Seguimiento">
+            <UnresolvedList rows={board.por_aclarar} now={now} onOpen={setSelected} />
+            <UntriagedList rows={board.esperando_triage} now={now} onOpen={setSelected} />
+            <DemoControls api={api} board={board} onBoard={onBoard} onNewTurn={onNewTurn} />
+            <AlertList rows={board.alertas} now={now} onOpen={setSelected} />
+            <details className="section">
+              <summary>
+                <h2>Eventos recibidos</h2>
+              </summary>
+              <EventLog rows={board.eventos_recientes} now={now} onOpen={setSelected} />
+            </details>
+            <details
+              className="section"
+              onToggle={(event) => setMetricsOpen(event.currentTarget.open)}
+            >
+              <summary>
+                <h2>Métricas</h2>
+              </summary>
+              {metricsOpen && (
+                <LiveMetrics
+                  api={api}
+                  turnId={turnId}
+                  version={`${board.arranque}:${board.version}`}
+                />
+              )}
+            </details>
+          </aside>
+        )}
+      </div>
+      {selected && (
+        <PatientPanel
+          key={selected}
+          api={api}
+          board={board}
+          patientId={selected}
+          onRequest={requestBox}
+          onClose={closePanel}
+        />
+      )}
+    </>
+  );
+}

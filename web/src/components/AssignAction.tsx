@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from 'react';
+import type { AssignmentView } from '../../../src/contract.ts';
+import { useAction } from '../hooks.ts';
+import { BoxStatus, boxStatus } from './pieces.tsx';
+
+/** Texto del botón según la solicitud, o null si no hay nada que pedir. */
+export function requestLabel(assignment: AssignmentView | null): string | null {
+  if (boxStatus(assignment) === null) return 'Pedir box';
+  const stopped =
+    assignment?.estado === 'pendiente_de_box' || assignment?.estado === 'requiere_revision';
+  return stopped ? 'Reintentar' : null;
+}
+
+interface AssignActionProps {
+  patientId: string;
+  assignment: AssignmentView | null;
+  primary?: boolean;
+  onRequest: (patientId: string) => Promise<unknown>;
+}
+
+export function AssignAction({ patientId, assignment, primary, onRequest }: AssignActionProps) {
+  const { busy, error, run } = useAction();
+  /** El servicio aceptó, pero el tablero que lo muestra todavía no llega. */
+  const [accepted, setAccepted] = useState(false);
+  const asked = useRef(false);
+  const container = useRef<HTMLDivElement>(null);
+  const label = requestLabel(assignment);
+  const waiting = busy || accepted;
+
+  // Solo depende de la asignación: cada tablero trae una nueva y con ella termina la espera.
+  useEffect(() => {
+    setAccepted(false);
+    if (!asked.current || label !== null) return;
+    asked.current = false;
+    // El botón que tenía el foco desapareció: sin esto, el teclado volvería al inicio de la página.
+    if (document.activeElement === document.body) container.current?.focus();
+  }, [assignment]);
+
+  async function request() {
+    if (waiting) return;
+    asked.current = true;
+    // Si el tablero llegó antes que esta respuesta, el botón ya no está y no hay nada que esperar.
+    if (await run(() => onRequest(patientId))) setAccepted(asked.current);
+    else asked.current = false;
+  }
+
+  return (
+    <div className="assign" ref={container} tabIndex={-1}>
+      <BoxStatus assignment={assignment} />
+      {label && (
+        <button
+          type="button"
+          className={primary ? 'button button-primary' : 'button'}
+          aria-disabled={waiting}
+          onClick={request}
+        >
+          {waiting ? 'Pidiendo' : label}
+          <span className="visually-hidden"> para {patientId}</span>
+        </button>
+      )}
+      {error && (
+        <p className="error-text" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
