@@ -22,7 +22,7 @@ Para correrlo sin Docker, respaldarlo o cambiar opciones, está [operación](doc
 
 ## Recorrido de tres minutos
 
-1. **La cola a las 11:05.** Pulsa «Ver la jornada de ejemplo» y luego «Ir a las 11:05». La primera fila dice «Sigue». Arriba, cada categoría muestra cuántas personas están atrasadas; al tocarla quedan solo ellas. PAC-103, PAC-104, PAC-101 y PAC-102, las del primer ejemplo oficial, aparecen en ese orden entre las 26 de la jornada completa.
+1. **La cola a las 11:05.** Pulsa «Ver la jornada de ejemplo» y luego «Ir a las 11:05». La primera fila dice «Sigue». Arriba, cada categoría muestra cuántas personas están atrasadas; al tocarla queda solo esa categoría. PAC-103, PAC-104, PAC-101 y PAC-102, las del primer ejemplo oficial, aparecen en ese orden entre las 26 de la jornada completa.
 2. **Por qué alguien subió.** Abre PAC-104: es C4 y se atiende como C3, porque espera 245 min > 2 x 120 min.
 3. **La cola a las 12:00.** En «Demostración», «Ir a las 12:00». Quedan 25 personas, en el orden del ejemplo oficial. En «Historial», «Métricas», están los 161 eventos: 152 aceptados, 5 repetidos y 4 rechazados.
 4. **Se cae el sistema de camas, de verdad.** Ejecuta `docker compose stop camas` y pide box para la primera persona. En unos 10 segundos se agotan los tres intentos: queda «pendiente de box», conserva su lugar, y el resto del tablero sigue funcionando. Con «Elegir box» puedes pasarla a mano.

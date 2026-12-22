@@ -48,7 +48,7 @@ Para cada pista, en su copia: `pnpm typecheck`, `pnpm lint` y `pnpm test` pasan;
 Para el conjunto, los [criterios de éxito](vision-y-arquitectura.md#criterios-de-éxito) y:
 
 - toda cifra de los documentos tiene una prueba, un comando o un cálculo a la vista que la repite;
-- la [verificación manual](verificacion-manual.md) está hecha y anotada.
+- la [verificación manual](verificacion-manual.md) dice qué se hizo y qué queda pendiente.
 
 ## Riesgos
 

@@ -11,7 +11,7 @@ Para un tablero que se mira muchas veces y pocos segundos cada vez. Los valores 
 5. Lo que falla se ve: pendiente de box, sistema de camas caído, datos desactualizados.
 6. Nada se mueve bajo el cursor ni parpadea.
 7. Solo se muestran códigos `PAC-###`.
-8. Los colores y la letra se inspiran en una identidad existente del sector. Es un prototipo no oficial, sin logotipo, y lo dice en todas sus pantallas.
+8. Es un prototipo con datos ficticios, y lo dice en todas sus pantallas.
 
 Morado dice dónde estoy; azul dice qué puedo hacer. El morado nunca va en un botón ni en el estado de una persona.
 
@@ -72,7 +72,7 @@ Por defecto sigue al sistema. `data-theme="light"` o `"dark"` en `<html>` lo fij
 - Montserrat, en un solo archivo variable de 38 kB que entrega el propio servicio ([dependencias](dependencias.md)). Mientras carga, una letra del equipo ajustada al mismo ancho evita que el texto cambie de línea. Horas, esperas y códigos usan `font-variant-numeric: tabular-nums`.
 - Texto de 16 px y secundario de 14; en teléfono, 12 solo en pestañas y fichas. La hora del turno, 28. En la pantalla del personal a 1920, entre 30 y 84 px.
 - Espacio en múltiplos de 4 px. Radio de 4 px en insignias, 8 en campos y 12 en tarjetas; los botones son redondos en sus extremos.
-- Todo control mide al menos 44 px de alto. Un enlace dentro de una frase es la excepción.
+- En pantallas angostas los controles miden al menos 42 px de alto; en escritorio, 36. Las excepciones son los enlaces dentro de una frase y el código de cada persona, que abre su ficha y mide 22 px.
 - Sombras solo en lo que se abre encima. Movimiento de 160 ms, solo en cambios que la persona provoca; con movimiento reducido, ninguno.
 
 Falta [probar los tamaños con personas y en pantallas reales](verificacion-manual.md).
@@ -94,7 +94,7 @@ Pasar a alguien y darle el alta son un clic, sin pregunta. Durante 6 segundos la
 
 ## Qué interrumpe
 
-1. **En el encabezado, en todas las vistas:** C1 esperando, alguien por aclarar con triage C1 o C2, C2 atrasadas, camas que no responde y falta de conexión. Se ve el primero; los demás se cuentan.
+1. **En el encabezado, en todas las vistas:** C1 esperando, alguien por aclarar con triage C1 o C2, una C2 que acaba de pasar su plazo, camas que no responde, alguien pendiente de box y cuántas C2 van atrasadas, en ese orden. Sin conexión, eso va primero. Se ve el primero; los demás se cuentan.
 2. **En su fila o su tarjeta:** el resto. «En atención» marca en amarillo a quien lleva más de 90 minutos y pregunta si ya salió.
 3. **En las pestañas:** un número con lo que hay que hacer en ella. Historial no cuenta nunca.
 

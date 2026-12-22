@@ -41,7 +41,7 @@ con personas o equipos reales, en [verificacion-manual.md](verificacion-manual.m
 | El sistema de camas simulado corría dentro del mismo proceso, y la cola le decía qué box estaba ocupado | Lo vio la persona: un sistema aparte no comparte proceso | Dos contenedores que solo se hablan por HTTP. La cola pide y camas indica |
 | El tablero dejaba pasar a dos personas al mismo box, y seguía mostrando a quien ya había pasado | Lo vio la persona al usarlo | Un box en uso no se puede elegir, y quien pasa se va solo de la lista |
 | La interfaz creció con avisos y vistas que no respondían las dos preguntas del problema | Lo dijo la persona: «sobrecomplicaste la necesidad» | Se quitó la mitad de la pantalla, la sala de espera y los llamados |
-| En teléfono, las tarjetas de «En atención» se encimaban y el menú aparecía dos veces | Al poner al día las pruebas de navegador, después de simplificar | Se corrigió y se agregó una prueba para tres anchos |
+| En teléfono, las tarjetas de «En atención» se encimaban y el menú aparecía dos veces | Al poner al día las pruebas de navegador, después de simplificar | Se corrigió y se agregó una prueba para tres anchos. La revisión final encontró que el título del box seguía encimado, y la prueba ahora también lo mide |
 | No se podía teclear una hora en «Avanzar hasta»: el campo se corregía mientras se escribía | Al usar el tablero en un navegador | El campo respeta lo escrito y la hora se valida al enviar |
 | Varias pruebas pasaban por la razón equivocada o fallaban solo con el equipo ocupado | Al romper el código a propósito y repetir la suite con carga | Se reescribieron para esperar el hecho y no un tiempo |
 

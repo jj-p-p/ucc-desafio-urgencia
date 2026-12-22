@@ -151,7 +151,7 @@ La bitácora es de solo agregar; la base de datos rechaza modificarla. Cada entr
 
 | Reloj | Para qué | Quién lo mueve |
 |---|---|---|
-| Hora clínica del turno | Esperas, cola, escalamiento, alertas | Los eventos aceptados y el avance: a ritmo `real` o a 1, 5 o 15 minutos por segundo |
+| Hora clínica del turno | Esperas, cola, escalamiento, alertas | Los eventos aceptados y el avance: a ritmo `real` o a 0,5, 1, 5 o 15 minutos por segundo |
 | Tiempo del proceso | Límites y pausas del conector | El sistema operativo; en pruebas, un reloj manual |
 
 No se mezclan. Al reproducir rápido, una ronda sin respuesta, de hasta unos 10 segundos reales, equivale a muchos minutos clínicos; el tablero lo advierte.

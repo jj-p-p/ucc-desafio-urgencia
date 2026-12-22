@@ -13,7 +13,7 @@ Los datos son de un día fijo. Hay que poder reproducirlo rápido, detenerlo a l
 | Ritmo | Uso | Sin pantallas |
 |---|---|---|
 | `real`: un minuto por minuto | Turnos con eventos externos; parten así | Sigue |
-| 1, 5 o 15 minutos por segundo | Reproducir la jornada | Se pausa a los 5 minutos |
+| 0,5, 1, 5 o 15 minutos por segundo | Reproducir la jornada | Se pausa a los 5 minutos |
 
 A ritmo `real` se guarda desde cuándo corre. Tras un reinicio se recuperan los minutos que pasaron y se registran los tiempos excedidos y escalamientos de ese lapso con su hora de cruce.
 
