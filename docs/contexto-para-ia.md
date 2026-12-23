@@ -39,8 +39,8 @@ plan. Si el código y un documento no coinciden, se corrige el que está mal y e
 
 ## 2. Cómo se orquestó
 
-El trabajo se repartió en flujos de varios agentes, escritos como scripts con fases explícitas. Cada flujo
-separa a quienes construyen de quienes revisan: el revisor es otro agente, que no escribió esa pista y
+El trabajo se repartió en flujos de varios agentes, escritos como scripts con fases explícitas. En las pistas
+críticas se separa a quienes construyen de quienes revisan: el revisor es otro agente, que no escribió esa pista y
 tiene el encargo de romperla, por ejemplo con su propio generador de secuencias hostiles. Los resultados vuelven con un esquema fijo (qué quedó hecho, qué se
 ejecutó de verdad y contra qué, qué no se verificó, defectos encontrados) y se contrastan antes de integrarlos.
 

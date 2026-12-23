@@ -15,7 +15,7 @@ La jornada de ejemplo trae 103 llegadas y 57 inicios de atención. Después de l
 5. **El reloj avanza por un solo camino.** También cuando un evento externo con hora posterior lo mueve: si no, la simulación se saltaría esos minutos.
 6. **Se detiene sola cuando nadie decide.** Con «Tú decides», tras 60 minutos sin pasos, con un box disponible y alguien en la cola. Avanzar a una hora no se detiene: lo pidió una persona.
 7. **Cerca del tope de registros deja de traer personas,** pero quienes están siguen pasando y saliendo ([ADR-0007](ADR-0007-aislamiento-y-limites.md)). Si aun así un paso o una salida no cabe, el reloj se queda en ese minuto y lo dice: seguir de largo dejaría a esa persona donde está, sin que se note.
-8. **Con el sistema de camas caído, la simulación solo pasa a C1 y C2.** Es una regla suya, no de R6: una persona puede pasar a cualquiera a mano.
+8. **Con el sistema de camas caído, la simulación solo pasa a C1, C2 y a quien ya tenía su box.** Es una regla suya, no de R6: una persona puede pasar a cualquiera a mano.
 
 ## Alternativas
 

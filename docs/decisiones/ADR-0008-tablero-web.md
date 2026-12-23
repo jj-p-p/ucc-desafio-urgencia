@@ -21,7 +21,7 @@ Estado: aceptada
 
 ## Consecuencias
 
-- El JavaScript construido pesa 115 kB comprimido. Se probó cargar por partes: ahorraba unos 20 kB en la primera visita, pero una pestaña abierta durante una actualización pedía archivos que ya no existían y quedaba en blanco.
+- El JavaScript construido pesa 116 kB comprimido. Se probó cargar por partes: ahorraba unos 20 kB en la primera visita, pero una pestaña abierta durante una actualización pedía archivos que ya no existían y quedaba en blanco.
 - La licencia de la letra acompaña al archivo y se publica con la web construida.
 - Tras un corte, la página se reconecta y el primer mensaje ya trae todo.
 - El cliente descarta versiones menores a la que muestra solo si son del mismo arranque. Tras un reinicio la cuenta parte de nuevo y el tablero siempre se acepta; si no, la pantalla quedaría congelada con datos viejos.

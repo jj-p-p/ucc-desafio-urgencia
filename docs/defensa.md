@@ -11,7 +11,7 @@ Respuestas a preguntas de diseño previsibles. Cada afirmación remite al códig
 - **La cola.** Se calcula desde los eventos del turno. Un box asignado, pendiente o rechazado no cambia el orden ([docs/vision-y-arquitectura.md](vision-y-arquitectura.md), sección «Nadie se pierde»). Solo `inicio_atencion` saca a alguien de la cola ([docs/supuestos.md](supuestos.md), «¿Tener box saca de la cola?»).
 - **Escalamientos.** Se deducen de la espera y no llaman al sistema de camas ([ADR-0002](decisiones/ADR-0002-escalamiento-y-saturacion.md)).
 - **Alertas de tiempo excedido.** La prueba de dos horas comprueba que hay al menos cuatro avisos de tiempo excedido durante la caída, sin distinguir categoría (`test/application/assignments.test.ts`, «dos horas sin sistema de camas»).
-- **Alerta de saturación.** Depende de los eventos de llegada, no de las camas. Su límite de cuándo se evalúa está en la pregunta 3.
+- **Alerta de saturación.** Depende de los eventos que se reciben, de cualquier tipo, no de las camas. Su límite de cuándo se evalúa está en la pregunta 3.
 - **Registro de eventos.** La bitácora y el reloj se guardan igual. La caída y la vuelta quedan anotadas en la bitácora.
 
 ### Qué pasa con cada pedido de box
@@ -22,7 +22,7 @@ Respuestas a preguntas de diseño previsibles. Cada afirmación remite al códig
 - **Respuestas inválidas.** Tras 3 rondas seguidas con respuestas inválidas, la solicitud pasa a `requiere_revision` y ya no se repite sola (`src/application/limits.ts`, `invalidRoundsToReview`).
 - **Segundo plano.** Hay un solo proceso por turno. Toma la primera persona pendiente según la cola actual que no haya probado en esa vuelta. Si la ronda falla, espera 15 segundos antes de la siguiente. Si responde, la vuelta empieza de nuevo sin pausa (`src/application/bed-desk.ts`, `settle` y `arm`). La pausa se escala con `URGENCIA_BED_TIME_SCALE` ([docs/operacion.md](operacion.md)).
 - **Límite de carga.** Como máximo 8 rondas en curso por turno, 16 si la persona es C1, y 100 en todo el servicio (`src/application/limits.ts`). Una solicitud que siempre falla no detiene a las demás, porque la vuelta sigue con la siguiente.
-- **Consultas de estado.** Si quedó una solicitud en vuelo, se consulta `GET /estado` 10 segundos después del último envío, para saber si quedó un box reservado (`src/application/bed-desk.ts`, `reservationCheckMs`). Si la consulta también falla, se repite en el mismo proceso de fondo.
+- **Consultas de estado.** Si la atención empieza con la solicitud sin resolver, no se envía nada más: se consulta `GET /estado` 10 segundos después del último envío, para saber si quedó un box reservado (`src/application/bed-desk.ts`, `reservationCheckMs`). Las que siguen pendientes no se consultan: se repiten con la misma clave. Si la consulta también falla, se repite en el mismo proceso de fondo.
 
 ### Cuándo y cómo se alerta
 
@@ -40,7 +40,7 @@ Con tres intentos por ronda, las 15 fallas seguidas equivalen a cinco rondas fal
 - **Tablero.** Muestra el estado del sistema de camas, la hora del último éxito, quién está pendiente de box y desde cuándo. Las métricas dan `pendientes` y `pendiente_mas_antiguo_min`.
 - **Elegir box a mano.** El paso a un box que hace la jefatura en el tablero entra al mismo motor que el inicio de atención, y ese inicio cierra la solicitud, aunque el box no sea el que tenía reservado ([ADR-0010](decisiones/ADR-0010-ordenes-del-tablero.md)). Si el reservado era otro, queda anotado y cuenta en `boxes_sin_uso`, sin alerta (`test/application/assignments.test.ts`, «en el box asignado cierra la solicitud; en otro también, sin avisar, y queda anotado»). Desde el tablero no se puede elegir un box en uso, salvo que una C1 lo comparta ([docs/supuestos.md](supuestos.md)).
 - **Pedir box de nuevo.** Pedirlo a mano no espera la pausa y queda anotado (`test/application/assignments.test.ts`, «pedir de nuevo a mano no espera la pausa y queda anotado»).
-- **Turno simulado.** Solo aplica a turnos simulados. Con el sistema de camas caído, la simulación pasa a C1 y C2 y a quien ya tiene box. Los demás los decide una persona ([ADR-0011](decisiones/ADR-0011-turno-simulado-y-fin-de-jornada.md), punto 8).
+- **Turno simulado.** Solo aplica a turnos simulados. Con el sistema de camas caído, la simulación pasa a C1 y C2 y a quien ya tiene box. Los demás los decide una persona ([docs/supuestos.md](supuestos.md), «¿Y con el sistema de camas caído?»).
 
 ### Cómo se recupera al volver el sistema
 
@@ -92,7 +92,7 @@ Respuesta corta: la cuenta de C3 se mantiene al día, y el tablero siempre muest
 
 ## 4. Qué pasa con 5.000 personas o con varias urgencias
 
-**5.000 personas.** Un turno acepta como máximo 2.000 eventos y 6.000 recepciones, contando duplicados (`src/application/limits.ts`, `maxEventsPerTurn` y `maxReceiptsPerTurn`). El camino normal de una persona son cuatro eventos como mínimo: llegada, triage, inicio de atención y alta, y la hospitalización suma uno más. Con 5.000 personas en un día hay del orden de 20.000 eventos o más, es decir, al menos diez turnos de 2.000 eventos.
+**5.000 personas.** Un turno acepta como máximo 2.000 eventos y 6.000 recepciones, contando duplicados (`src/application/limits.ts`, `maxEventsPerTurn` y `maxReceiptsPerTurn`). El camino completo de una persona son cuatro eventos: llegada, triage, inicio de atención y alta u hospitalización. Con 5.000 personas en un día hay del orden de 20.000 eventos, es decir, al menos diez turnos de 2.000 eventos.
 
 - Un turno lleno deja de aceptar llegadas nuevas. Las personas que ya están en el turno siguen pasando y saliendo, y las llegadas siguientes se registran en un turno nuevo ([docs/supuestos.md](supuestos.md), «¿Qué pasa cuando un turno se llena?»).
 - El servicio admite hasta 100 turnos a la vez (`maxTurns`).

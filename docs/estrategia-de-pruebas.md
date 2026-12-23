@@ -96,7 +96,7 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 - Mutación: 80 % o más en el dominio y 80 % o más en el conector, medidas por separado. Cada mutante vivo se corrige o se explica.
 - axe sin faltas en tema claro, oscuro y pantalla del personal.
 
-Estado de las metas: el dominio tiene 100 % de líneas y 99 % de ramas; el resto del servidor, 99 % de líneas o más y 92 % de ramas o más en cada carpeta (`pnpm test:coverage`). La mutación llega a 96,76 % en el dominio y 97,80 % en el conector. En la interfaz, la lógica de `web/src/lib` tiene 95 % de líneas; las pantallas se comprueban sobre todo en `test/e2e`, que no cuenta en esa cifra.
+Estado de las metas: el dominio tiene 100 % de líneas y 99 % de ramas; el resto del servidor, 99 % de líneas o más y 92 % de ramas o más en cada carpeta (`pnpm test:coverage`). La mutación llega a 96,76 % en el dominio y 97,80 % en el conector, pero los mutantes que siguen vivos no se explicaron uno por uno: esa parte queda pendiente. En la interfaz, la lógica de `web/src/lib` tiene 95 % de líneas; las pantallas se comprueban sobre todo en `test/e2e`, que no cuenta en esa cifra.
 
 La cobertura indica qué no se probó, no que lo probado esté bien. Por eso la meta exigente es la de mutación.
 
@@ -136,7 +136,7 @@ Medida en la línea base del proyecto, antes de agregar las órdenes del tablero
 
 ## Resultado final
 
-Medido en el mismo equipo, con la versión que se entrega.
+Medido en el mismo equipo, con la versión que se entrega, salvo la mutación, que es anterior a los últimos cambios.
 
 | Comprobación | Resultado |
 |---|---|

@@ -1,7 +1,7 @@
 # Uso de IA
 
 El código, las pruebas y los documentos de este repositorio los escribió Claude Opus 5.6 desde
-Claude Code. La persona que entrega eligió el problema, fijó las reglas de trabajo y las
+Claude Code, con Sonnet 5.6 como apoyo en análisis y revisión. La persona que entrega eligió el problema, fijó las reglas de trabajo y las
 prioridades, decidió qué cambiar y responde por el resultado.
 
 El contexto que recibió la IA, los encargos más relevantes y lo que se rechazó o corrigió de cada uno

@@ -102,7 +102,7 @@ Los datos de [test/fixtures](test/fixtures) son el paquete de datos ficticio del
 
 ## Uso de IA
 
-El código, las pruebas y los documentos los escribió Claude Opus 5.6 desde Claude Code. La persona que entrega eligió el problema, fijó las reglas de trabajo, decidió las prioridades y usó el tablero para encontrar lo que había que cambiar. Lo que la IA propuso y se corrigió, y cómo se comprobó, está en [uso de IA](docs/uso-de-ia.md). Los encargos representativos y su contexto están en [contexto entregado a la IA](docs/contexto-para-ia.md).
+El código, las pruebas y los documentos los escribió Claude Opus 5.6 desde Claude Code, con Sonnet 5.6 como apoyo en análisis y revisión. La persona que entrega eligió el problema, fijó las reglas de trabajo, decidió las prioridades y usó el tablero para encontrar lo que había que cambiar. Lo que la IA propuso y se corrigió, y cómo se comprobó, está en [uso de IA](docs/uso-de-ia.md). Los encargos representativos y su contexto están en [contexto entregado a la IA](docs/contexto-para-ia.md).
 
 ## Licencia
 
