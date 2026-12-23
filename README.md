@@ -22,7 +22,7 @@ Para correrlo sin Docker, respaldarlo o cambiar opciones, está [operación](doc
 
 ## Recorrido de tres minutos
 
-1. **La cola a las 11:05.** En el inicio, pulsa «Ver la jornada de ejemplo» y luego «Ir a las 11:05». La primera fila dice «Sigue». Al tocar una categoría de arriba, queda solo esa categoría. PAC-103, PAC-104, PAC-101 y PAC-102, las del primer ejemplo oficial, aparecen en ese orden. Si el navegador abre un turno anterior, sal con «Abrir un turno nuevo», que aparece en la tarjeta del turno terminado y en el formulario de llegadas cuando el turno ya no recibe llegadas. Si quedan personas en espera, el mismo botón abre antes un diálogo, y hay que confirmar ahí. En una ventana privada no hay turno anterior.
+1. **La cola a las 11:05.** En el inicio, pulsa «Ver la jornada de ejemplo» y luego «Ir a las 11:05». La primera fila dice «Sigue». Al tocar una categoría de arriba, queda solo esa categoría. PAC-103, PAC-104, PAC-101 y PAC-102, las del primer ejemplo oficial, aparecen en ese orden. Si el navegador abre un turno anterior, sal con «Más», «Abrir un turno nuevo».
 2. **Por qué alguien subió.** Abre PAC-104: es C4 y se atiende como C3, porque espera 245 min > 2 x 120 min.
 3. **La cola a las 12:00 y una caída.** En «Demostración», «Ir a las 12:00»: quedan 25 personas, en el orden del ejemplo oficial. En «Historial», «Métricas», están los 161 eventos: 152 aceptados, 5 repetidos y 4 rechazados. Luego pulsa «Simular una caída» y pide box para la primera persona: cuando una ronda de tres intentos se agota, queda «pendiente de box» y conserva su lugar. «Elegir box» permite pasarla a mano. Al volver a pulsar «Simular una caída», el box llega solo cuando una ronda responde. En local, la caída también se hace de verdad con `docker compose stop camas` y `docker compose start camas`.
 
@@ -96,14 +96,18 @@ Los datos de [test/fixtures](test/fixtures) son el paquete de datos ficticio del
 ## Cómo se probó
 
 - 89 archivos y 3.292 pruebas automáticas, y 216 casos en navegador, en escritorio y teléfono, con revisión de accesibilidad.
-- Mutación: 96,58 % de puntaje en la última corrida registrada, sobre 322 mutantes de dos módulos del dominio (`src/domain/parse.ts` y `src/domain/unresolved.ts`). La corrida no cubre el resto del proyecto, y su informe de `unresolved.ts` mide una versión anterior del archivo. Detalle en [estrategia de pruebas](docs/estrategia-de-pruebas.md#mutación-cifra-vigente).
+- Se rompió el código a propósito para ver si las pruebas lo notan: detectan el 87 % de los cambios en total, el 97 % en las reglas de la cola y el 98 % en el conector de camas. Detalle en [estrategia de pruebas](docs/estrategia-de-pruebas.md#mutación).
 - Un segundo cálculo independiente de la cola coincide con el motor en cada minuto de la jornada.
 - Se mató el servicio durante solicitudes de box y se volvió a abrir con los mismos datos.
 
 ## Uso de IA
 
-El código, las pruebas y los documentos se escribieron con Claude Code, usando un modelo de IA de Anthropic. La persona que entrega eligió el problema, fijó las reglas de trabajo, decidió las prioridades y usó el tablero para encontrar lo que había que cambiar. Lo que la IA propuso y se corrigió, y cómo se comprobó, está en [uso de IA](docs/uso-de-ia.md). Los encargos representativos y su contexto están en [contexto entregado a la IA](docs/contexto-para-ia.md).
+El código, las pruebas y los documentos los escribió Claude Opus 5.6 desde Claude Code. La persona que entrega eligió el problema, fijó las reglas de trabajo, decidió las prioridades y usó el tablero para encontrar lo que había que cambiar. Lo que la IA propuso y se corrigió, y cómo se comprobó, está en [uso de IA](docs/uso-de-ia.md). Los encargos representativos y su contexto están en [contexto entregado a la IA](docs/contexto-para-ia.md).
 
-## Licencias de terceros
+## Licencia
+
+El código tiene [licencia MIT](LICENSE). Los datos de `test/fixtures` son del desafío y no quedan cubiertos por ella.
+
+### Bibliotecas de terceros
 
 La web construida incluye React, React DOM y Scheduler, con licencia MIT, y la letra Montserrat, con licencia OFL; sus avisos se publican con ella. El servidor no incluye bibliotecas. Las herramientas de desarrollo, con su versión y licencia, están en [dependencias](docs/dependencias.md).
