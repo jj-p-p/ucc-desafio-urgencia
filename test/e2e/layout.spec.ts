@@ -417,6 +417,7 @@ for (const { width, height } of [
     await look('personal');
 
     await page.goto('/');
+    await expect(board.rows.first()).toBeVisible();
     const [first = ''] = await board.patients();
     await board.openPatient(first);
     await look('panel');
