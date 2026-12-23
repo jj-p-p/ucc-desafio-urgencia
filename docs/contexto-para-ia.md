@@ -93,8 +93,8 @@ cómo se verificó el resultado.
 - **Restricciones.** El orden sale de las reglas de categoría y de tiempo de espera. No se ajusta la
   prueba al resultado del código.
 - **Criterio de aceptación.** Las pruebas de los criterios 1 y 2 pasan, y fallan si se cambia el orden.
-- **Verificación.** `test/acceptance/criteria.test.ts`. La cobertura de mutación vigente no cubre todos los
-  módulos; ver [estrategia-de-pruebas.md](estrategia-de-pruebas.md).
+- **Verificación.** `test/acceptance/criteria.test.ts`. Las pruebas detectan el 97 % de los cambios hechos a
+  propósito en el dominio; ver [estrategia-de-pruebas.md](estrategia-de-pruebas.md#mutación).
 
 ### 4.3 Buscar defectos en el conector del sistema de camas
 
@@ -153,9 +153,10 @@ cómo se verificó el resultado.
 Lo que propuso la IA y se cambió, con la forma de comprobar el cambio. La tabla completa está en
 [uso-de-ia.md](uso-de-ia.md).
 
-- **Recalcular la cola entera en cada evento.** Se cambió por una proyección que se rehace con tope de 2.000
-  eventos por turno y una cuenta de saturación incremental. Comprobación: `node test/domain/measure.ts`, cuyas
-  cifras y alternativas están en [ADR-0001](decisiones/ADR-0001-proyeccion-por-hora-clinica.md).
+- **Un evento que podía detener el servicio unos 700 ms.** El informe de la IA decía 17 ms en el peor caso: no
+  había medido muchas visitas en un mismo minuto. Se corrigió el recuento y el caso quedó en
+  `node test/domain/measure.ts`; las cifras actuales están en
+  [ADR-0001](decisiones/ADR-0001-proyeccion-por-hora-clinica.md).
 - **Reenviar solicitudes con `fetch`.** Se reemplazó por `node:http`. Comprobación: prueba de códigos 408,
   421, 429 y 503 en `test/beds/http-transport.test.ts`.
 - **Sistema de camas dentro del mismo proceso.** Se separó en un servicio aparte. Comprobación: pruebas de
@@ -176,6 +177,4 @@ Validación general, aplicada a todos los encargos:
 - Quien revisa un resultado contrasta la afirmación con el código o con la salida del comando, no solo con
   el informe.
 
-Límite declarado: la cifra de mutación vigente cubre solo dos módulos del dominio; el resto del dominio, el
-servidor y la interfaz no tienen una cifra vigente en [estrategia-de-pruebas.md](estrategia-de-pruebas.md).
 Lo que falta comprobar con personas y equipos reales está en [verificacion-manual.md](verificacion-manual.md).

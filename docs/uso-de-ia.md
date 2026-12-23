@@ -1,7 +1,7 @@
 # Uso de IA
 
-El código, las pruebas y los documentos de este repositorio los escribió un modelo de IA de Anthropic
-desde Claude Code. La persona que entrega eligió el problema, fijó las reglas de trabajo y las
+El código, las pruebas y los documentos de este repositorio los escribió Claude Opus 5.6 desde
+Claude Code. La persona que entrega eligió el problema, fijó las reglas de trabajo y las
 prioridades, decidió qué cambiar y responde por el resultado.
 
 El contexto que recibió la IA, los encargos más relevantes y lo que se rechazó o corrigió de cada uno
@@ -38,7 +38,7 @@ con personas o equipos reales, en [verificacion-manual.md](verificacion-manual.m
 
 | Qué pasó | Cómo se detectó | Corrección y comprobación |
 |---|---|---|
-| Procesar un evento atrasado recalculaba la cola entera, y el costo crecía con las personas en espera | Medición del motor con `node test/domain/measure.ts`. En la corrida de medición, con 1.000 personas esperando o 300 visitas en un minuto, recibir un evento atrasado tomó entre 0,5 y 0,8 ms de mediana, y recibir 2.000 eventos de a uno entre 0,4 y 1,0 s. Las cifras varían entre corridas; alternativas y cifras de referencia en [ADR-0001](decisiones/ADR-0001-proyeccion-por-hora-clinica.md) | Se cambió el cálculo: la proyección se rehace al recibir eventos, con un tope de 2.000 por turno. La cuenta de saturación es incremental (`src/domain/saturation.ts`) y no recorre la cola |
+| Un solo evento podía detener el servicio unos 700 ms. El informe de la IA decía 17 ms en el peor caso | Un agente revisor, con el encargo de romper el motor, midió muchas visitas de una persona en un mismo minuto. La medición original no incluía ese caso | Se corrigió el recuento y el caso quedó en `node test/domain/measure.ts`: hoy la mediana es de 0,5 a 1,2 ms ([ADR-0001](decisiones/ADR-0001-proyeccion-por-hora-clinica.md)). Después se rehízo la cuenta de saturación, que crecía con la cola (`src/domain/saturation.ts`) |
 | Quien volvía durante su propia atención desaparecía de las listas si el alta llegaba tarde | Al revisar secuencias desordenadas. El código cumplía la definición escrita: la definición estaba mal | Se cambió la definición y la persona pasa a «Por aclarar» (`docs/supuestos.md`, «Evento atrasado que saca a alguien de la cola o baja su categoría») |
 | El conector podía enviar dos solicitudes creyendo que era una | Un servidor de prueba contó los envíos para cada código de respuesta: `fetch` repite los 421 | Se reemplazó por `node:http` (`src/beds/http-transport.ts`); prueba de los códigos 408, 421, 429 y 503 en `test/beds/http-transport.test.ts` |
 | El sistema de camas simulado corría dentro del mismo proceso, y la cola le decía qué box estaba ocupado | Lo vio la persona: un sistema aparte no comparte proceso | Dos contenedores que solo se hablan por HTTP. La cola pide y camas indica (`test/acceptance/isolation.test.ts`) |
