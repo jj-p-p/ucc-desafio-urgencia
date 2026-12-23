@@ -21,7 +21,7 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 ## Reglas
 
 - Los límites y las pausas se comprueban con `FakeTimers`, no esperando. Las pruebas del servicio completo sí corren en tiempo real, con el sistema de camas acelerado.
-- El conector recibe su reloj. En Node 24.14, los temporizadores simulados no controlan `AbortSignal.timeout`, así que el servidor no lo usa.
+- El conector recibe su reloj: el tiempo límite de cada intento sale de `timers.after` (`src/beds/connector.ts`), que las pruebas controlan con `FakeTimers`. El conector de camas (`src/beds/http-transport.ts`) no usa `AbortSignal.timeout`. El control de la demostración (`src/bed-system-control.ts`) sí lo usa, con tiempo real.
 - Ninguna prueba exige porcentajes sobre HTTP real. Las proporciones se miden en el generador con semilla.
 - `test/fixtures` no se edita.
 - fast-check informa la semilla al fallar; el caso encontrado se agrega como prueba fija.
@@ -96,11 +96,34 @@ Ayudas compartidas en `test/support`: lectura de los datos oficiales y `FakeTime
 - Mutación: 80 % o más en el dominio y 80 % o más en el conector, medidas por separado. Cada mutante vivo se corrige o se explica.
 - axe sin faltas en tema claro, oscuro y pantalla del personal.
 
+Estado de las metas: la cobertura solo se midió en forma global (85 % de líneas en la línea base final), no por área, así que no se afirma que se cumplan las metas de cobertura por área. La única cifra de mutación vigente cubre dos módulos del dominio; las metas de mutación del dominio y del conector no están verificadas.
+
 La cobertura indica qué no se probó, no que lo probado esté bien. Por eso la meta exigente es la de mutación.
+
+## Mutación: cifra vigente
+
+Informe de la última corrida registrada, generado por `pnpm test:mutation` en `reports/mutation/mutation.json`. La carpeta `reports/` no va en el repositorio. La corrida cubre solo dos módulos del dominio.
+
+| Módulo | Muertos | Vivos | Sin cobertura | Timeouts | Puntaje |
+|---|---|---|---|---|---|
+| `src/domain/parse.ts` | 141 | 1 | 0 | 0 | 99,30 % |
+| `src/domain/unresolved.ts` | 170 | 10 | 0 | 0 | 94,44 % |
+| Total | 311 | 11 | 0 | 0 | 96,58 % |
+
+Puntaje = (muertos + timeouts) / (muertos + timeouts + vivos + sin cobertura). Son 322 mutantes.
+
+Ninguno de los dos módulos queda bajo el umbral de 80 %. El resto del dominio, el servidor y la interfaz no tienen cifra vigente: esta corrida no los mide.
+
+Mutantes vivos:
+
+- `parse.ts` (1): en `parseTime`, la guarda `typeof value === 'string'` cambiada por `true`. Es un mutante equivalente: si el valor no es texto, la comparación `formatTime(at) === value` ya es falsa, así que el resultado no cambia.
+- `unresolved.ts` (10): el informe mide una versión anterior de este archivo, y sus líneas no coinciden con `src/domain/unresolved.ts`. Dos de sus vivos son equivalentes: los arreglos vacíos de respaldo (`[]`) cambiados por un arreglo con un texto: las consultas que se les hacen (`some`, `includes`) dan el mismo resultado que con el vacío. Los otros ocho son cambios de comparación (`<`, `<=`, `>`, `>=`), tres condiciones y un cambio de método en la lógica de explicación y de orden. Su causa queda por explicar hasta repetir la corrida sobre el código actual.
+
+Para tener una cifra vigente del proyecto completo hace falta repetir `pnpm test:mutation` sobre el código actual.
 
 ## Línea base
 
-Medida el 2026-12-22 en el commit `19e83d5`, etiqueta `linea-base`, antes de agregar las órdenes del tablero y la simulación. Equipo: Windows 11, Node 24.14.1, procesador i5-14600KF de 20 hilos.
+Medida en la línea base del proyecto, antes de agregar las órdenes del tablero y la simulación. Equipo de escritorio de 20 hilos, con Windows y Node 24.14.1. Cifras históricas: no son la medición vigente.
 
 | Comprobación | Resultado |
 |---|---|
@@ -108,25 +131,25 @@ Medida el 2026-12-22 en el commit `19e83d5`, etiqueta `linea-base`, antes de agr
 | Interfaz comprimida | 83,31 kB de JavaScript |
 | `pnpm test:e2e` | 135 pasan, 3 omitidas |
 | `node test/acceptance/measure.ts` | `GET /tablero`: p50 0,5 ms, p95 0,8 ms, máximo 3,1 ms. Lote de 2.000 eventos: 1.813 ms. Con 100 turnos a 15 min por segundo y una pantalla en cada uno: p95 32,2 ms |
-| `pnpm test:mutation` | 96,49 %: 4.597 detectados y 330 por tiempo, 153 vivos y 26 sin cobertura. Dominio 99,26 %. Tardó 38 minutos |
+| `pnpm test:mutation` (histórico) | 96,49 %: 4.597 detectados y 330 por tiempo, 153 vivos y 26 sin cobertura. Dominio 99,26 % |
 
 ## Resultado final
 
-Medido el 2026-12-22 en el mismo equipo, con la versión que se entrega.
+Medido en el mismo equipo, con la versión que se entrega.
 
 | Comprobación | Resultado |
 |---|---|
-| `pnpm check` | En verde: 3.292 pruebas, cobertura de líneas 85 % |
+| `pnpm check` | En verde: 89 archivos y 3.292 pruebas, cobertura de líneas 85 % |
 | Interfaz comprimida | 116 kB de JavaScript |
 | `pnpm test:e2e` | 216 casos: 214 pasan, 1 se omite y 1 falló por medir antes de que cargara la letra. Se corrigió la prueba y pasó al repetirla |
 | `node test/acceptance/measure.ts` | `GET /tablero`: p50 0,5 ms, p95 0,9 ms, máximo 4,8 ms. Lote de 1.000 eventos: entre 546 y 568 ms. Con 100 turnos a 15 min por segundo y una pantalla en cada uno: p95 entre 75 y 88 ms |
-| `pnpm test:mutation` | 86,60 % en total. Dominio 96,76 %, servidor completo 92,22 %, textos y lógica de la interfaz 69,12 %. Tardó 3 h 49 min, con otras pruebas corriendo a la vez |
+| `pnpm test:mutation` (histórico, no comparable con la cifra vigente: mide otros módulos; ver [Mutación: cifra vigente](#mutación-cifra-vigente)) | 86,60 % en total. Dominio 96,76 %, servidor completo 92,22 %, textos y lógica de la interfaz 69,12 % |
 
-Después de esa corrida se reforzaron las pruebas de cuatro archivos y se repitió solo en ellos: los avisos leídos en voz alta subieron de 45 a 88 %, el encabezado de 65 a 82 % y la conexión con camas de 78 a 83 %; lo que se puede deshacer quedó en 79 %. Lo que sigue sin detectarse en la interfaz es, sobre todo, la redacción exacta de textos.
+Después de esa corrida histórica se reforzaron las pruebas de cuatro archivos y se repitió solo en ellos: los avisos leídos en voz alta subieron de 45 a 88 %, el encabezado de 65 a 82 % y la conexión con camas de 78 a 83 %; lo que se puede deshacer quedó en 79 %. Lo que sigue sin detectarse en la interfaz es, sobre todo, la redacción exacta de textos.
 
 La carga extrema es más lenta que en la línea base porque ahora cada movimiento de pacientes se envía también al sistema de camas, que es otro proceso. Un turno normal no lo nota.
 
-Los archivos que fijan los resultados oficiales no cambian desde la etiqueta `linea-base`: `test/fixtures`, la jornada oficial en `test/domain` y `test/acceptance`, el cálculo de referencia y los criterios de aceptación.
+Los archivos que fijan los resultados oficiales no se modifican para hacer pasar una prueba: `test/fixtures`, la jornada oficial en `test/domain` y `test/acceptance`, el cálculo de referencia y los criterios de aceptación.
 
 ## Verificación manual
 
