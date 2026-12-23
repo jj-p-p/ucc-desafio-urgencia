@@ -2,6 +2,7 @@
   "name": "urgencia",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Cola priorizada de urgencia con escalamiento, alertas y asignación de box tolerante a fallas",
   "type": "module",
   "packageManager": "pnpm@11.7.0",

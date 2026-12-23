@@ -60,5 +60,4 @@ Para el conjunto, los [criterios de éxito](vision-y-arquitectura.md#criterios-d
 
 ## Pendiente de decidir
 
-- Licencia del repositorio.
 - Dónde se publicaría y con qué disco: sin disco persistente, un reinicio pierde los turnos.
