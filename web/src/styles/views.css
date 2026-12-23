@@ -1369,9 +1369,11 @@ footer:has(.done) .when-idle {
     line-height: 1.125rem;
   }
 
+  /* Con 10 horas o más, las dos cifras apenas caben: el espacio entre palabras cede. */
   .row :is(.wait, .left) {
     grid-area: 2 / 1;
     font-size: 0.8125rem;
+    word-spacing: -0.1em;
   }
 
   .row .left {
